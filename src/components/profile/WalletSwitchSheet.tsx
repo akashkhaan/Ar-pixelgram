@@ -35,8 +35,7 @@ const CSS = `
 .wss.opened .scrim{opacity:1;pointer-events:auto}
 .wss.opened .sh{transform:none}
 .wss .grab{display:block;width:44px;height:5px;border-radius:3px;background:#dcdff0;margin:2px auto 12px;border:0;cursor:pointer}
-.wss .grab{position:relative;z-index:6}.wss .sh-t{z-index:5;pointer-events:none;display:flex;align-items:center;justify-content:center;position:relative;padding:4px 0 10px}
-.wss .sh-t h2{margin:0;font-size:17px;font-weight:800;background:linear-gradient(100deg,var(--g1),var(--g2),#ff9a3c);-webkit-background-clip:text;background-clip:text;color:transparent}
+.wss .grab{position:relative;z-index:6}.wss .sh-t{z-index:5;pointer-events:none;display:flex;align-items:center;justify-content:center;position:relative;min-height:32px;padding:4px 0 10px}
 .wss .x{pointer-events:auto;position:absolute;right:0;top:0;border:0;background:var(--tint);width:32px;height:32px;border-radius:50%;display:grid;place-items:center;cursor:pointer}
 .wss .x svg{width:16px;height:16px;stroke-width:2.4}
 .wss .in{opacity:0;transform:translateY(34px) scale(.96)}
@@ -243,7 +242,6 @@ const WalletSwitchSheet: React.FC<Props> = ({ isOpen, onClose }) => {
       <div className="sh" role="dialog" aria-modal="true" aria-hidden={!opened}>
         <button className="grab" type="button" aria-label="Close" onClick={close} />
         <div className="sh-t in" style={{ ['--i' as any]: 0 }}>
-          <h2>Switch accounts</h2>
           <button className="x" type="button" aria-label="Close" onClick={close}><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
         </div>
 
