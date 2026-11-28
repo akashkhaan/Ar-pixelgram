@@ -30,7 +30,7 @@ const CSS = `
 .wss svg{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 @property --ang{syntax:"<angle>";initial-value:0deg;inherits:false}
 .wss .scrim{position:fixed;inset:0;background:rgba(20,23,43,.4);opacity:0;pointer-events:none;transition:opacity .35s;z-index:80}
-.wss .sh{position:fixed;left:0;right:0;bottom:0;z-index:81;max-width:560px;margin:0 auto;max-height:92%;overflow-y:auto;background:var(--bg);border-radius:30px 30px 0 0;box-shadow:0 -22px 50px -20px rgba(40,30,120,.4);padding:8px 16px max(16px,env(safe-area-inset-bottom));transform:translateY(106%);transition:transform .5s cubic-bezier(.2,.9,.25,1.02);overscroll-behavior:contain}
+.wss .sh{position:fixed;left:0;right:0;bottom:0;z-index:81;max-width:560px;margin:0 auto;max-height:92%;overflow-y:auto;background:var(--bg);border-radius:30px 30px 0 0;box-shadow:0 -22px 50px -20px rgba(40,30,120,.4);padding:8px 16px 0;transform:translateY(106%);transition:transform .5s cubic-bezier(.2,.9,.25,1.02);overscroll-behavior:contain}
 .wss.opened .scrim{opacity:1;pointer-events:auto}
 .wss.opened .sh{transform:none}
 .wss .grab{display:block;width:44px;height:5px;border-radius:3px;background:#dcdff0;margin:2px auto 12px;border:0;cursor:pointer}
@@ -41,7 +41,7 @@ const CSS = `
 .wss.opened .in{opacity:1;transform:none;transition:opacity .5s,transform .65s cubic-bezier(.2,.9,.25,1.1);transition-delay:calc(.22s + var(--i) * .08s)}
 .wss .vt{flex:none;width:16px;height:16px;overflow:visible}
 .wss .vt circle{fill:#1d9bf0;stroke:none}.wss .vt path{stroke:#fff;stroke-width:2.6}
-.wss .stack{position:relative;margin:-76px 0 4px;overflow-y:auto;overflow-x:hidden;max-height:calc(min(56vh,430px) + 76px);overscroll-behavior:contain;scrollbar-width:none;padding:82px 0 18px}
+.wss .stack{position:relative;margin:-76px 0 0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:none;padding:82px 0 0;max-height:calc(80vh - 56px)}
 .wss .stack::-webkit-scrollbar{display:none}
 .wss .sw2{position:relative}
 .wss .srch{position:relative;margin:0 0 6px}
@@ -99,7 +99,7 @@ const CSS = `
 .wss .pp input{flex:1;min-width:0;height:40px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg);color:var(--text);padding:0 12px;font:600 14px inherit;font-family:inherit;outline:none}
 .wss .pp button{height:40px;padding:0 14px;border:0;border-radius:12px;color:#fff!important;font-weight:800;background:linear-gradient(120deg,var(--g1),var(--g2));cursor:pointer}
 .wss .cw{display:inline-flex;align-items:center;gap:7px}
-.wss .cwi{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-weight:800;font-size:11px;color:#fff;background:rgba(255,255,255,.26);box-shadow:0 0 0 1.5px rgba(255,255,255,.55)}
+.wss .cwi{width:22px;height:22px;border-radius:7px;object-fit:contain;background:#fff;padding:1px;box-shadow:0 2px 6px -2px rgba(0,0,0,.45);flex:none;display:block}
 .wss .addacc{display:flex;align-items:center;gap:6px;height:32px;padding:0;border:0;background:transparent;cursor:pointer;color:#fff}
 .wss .addacc .aa-t{font-size:11px;font-weight:700;white-space:nowrap;max-width:150px;overflow:hidden;opacity:1;transition:max-width .45s ease,opacity .3s,margin .45s}
 .wss .addacc .aa-p{flex:none;width:30px;height:30px;border-radius:50%;background:#fff;display:grid;place-items:center;color:hsl(var(--h) 80% 48%);box-shadow:0 4px 10px -4px rgba(0,0,0,.4)}
@@ -333,7 +333,16 @@ const WalletSwitchSheet: React.FC<Props> = ({ isOpen, onClose }) => {
                   </div>
                   <div className="cbd">
                     <span className="act">Active</span>
-                    <span className="cw"><i className="cwi">P</i><span>Pixelgram</span></span>
+                    <span className="cw">
+                      <img
+                        className="cwi"
+                        src="/icon-192.png"
+                        alt=""
+                        draggable={false}
+                        onError={(e) => { (e.currentTarget as HTMLImageElement).src = '/favicon.png'; }}
+                      />
+                      <span>Pixelgram</span>
+                    </span>
                   </div>
                   <i className="deco d1" /><i className="deco d2" /><i className="shine" />
                 </div>
