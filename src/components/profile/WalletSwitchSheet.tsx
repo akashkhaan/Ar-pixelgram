@@ -21,7 +21,6 @@ const hueOf = (s: string) => { let h = 0; for (let i = 0; i < s.length; i++) h =
 
 const VT = () => (<svg className="vt" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" /><path d="M7 12.5l3.2 3.2L17 9" /></svg>);
 const ARR = () => (<svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6" /></svg>);
-const CHK = () => (<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>);
 const TRASH = () => (<svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6" /></svg>);
 
 const CSS = `
@@ -42,7 +41,7 @@ const CSS = `
 .wss.opened .in{opacity:1;transform:none;transition:opacity .5s,transform .65s cubic-bezier(.2,.9,.25,1.1);transition-delay:calc(.22s + var(--i) * .08s)}
 .wss .vt{flex:none;width:16px;height:16px;overflow:visible}
 .wss .vt circle{fill:#1d9bf0;stroke:none}.wss .vt path{stroke:#fff;stroke-width:2.6}
-.wss .stack{position:relative;margin:-76px 0 12px;overflow-y:auto;overflow-x:hidden;max-height:calc(min(46vh,350px) + 76px);overscroll-behavior:contain;scrollbar-width:none;padding:82px 0 14px}
+.wss .stack{position:relative;margin:-76px 0 4px;overflow-y:auto;overflow-x:hidden;max-height:calc(min(56vh,430px) + 76px);overscroll-behavior:contain;scrollbar-width:none;padding:82px 0 18px}
 .wss .stack::-webkit-scrollbar{display:none}
 .wss .sw2{position:relative}
 .wss .srch{position:relative;margin:0 0 6px}
@@ -99,6 +98,26 @@ const CSS = `
 .wss .pp form{display:flex;gap:8px}
 .wss .pp input{flex:1;min-width:0;height:40px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg);color:var(--text);padding:0 12px;font:600 14px inherit;font-family:inherit;outline:none}
 .wss .pp button{height:40px;padding:0 14px;border:0;border-radius:12px;color:#fff!important;font-weight:800;background:linear-gradient(120deg,var(--g1),var(--g2));cursor:pointer}
+.wss .cw{display:inline-flex;align-items:center;gap:7px}
+.wss .cwi{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-weight:800;font-size:11px;color:#fff;background:rgba(255,255,255,.26);box-shadow:0 0 0 1.5px rgba(255,255,255,.55)}
+.wss .addacc{display:flex;align-items:center;gap:6px;height:32px;padding:0;border:0;background:transparent;cursor:pointer;color:#fff}
+.wss .addacc .aa-t{font-size:11px;font-weight:700;white-space:nowrap;max-width:150px;overflow:hidden;opacity:1;transition:max-width .45s ease,opacity .3s,margin .45s}
+.wss .addacc .aa-p{flex:none;width:30px;height:30px;border-radius:50%;background:#fff;display:grid;place-items:center;color:hsl(var(--h) 80% 48%);box-shadow:0 4px 10px -4px rgba(0,0,0,.4)}
+.wss .addacc .aa-p svg{width:16px;height:16px;stroke-width:3}
+.wss .addacc.only .aa-t{max-width:0;opacity:0;margin-right:-6px}
+.wss .addacc:active .aa-p{transform:scale(.9)}
+.wss .cfw{position:fixed;inset:0;z-index:130;display:grid;place-items:center;padding:24px}
+.wss .cf-scrim{position:absolute;inset:0;background:rgba(12,14,26,.55);backdrop-filter:blur(3px)}
+.wss .cf{position:relative;width:100%;max-width:330px;border-radius:22px;background:var(--bg);color:var(--text);padding:18px 18px 14px;box-shadow:0 30px 60px -20px rgba(10,8,30,.6);animation:wsscf .22s cubic-bezier(.2,.9,.3,1.1)}
+@keyframes wsscf{from{transform:scale(.92);opacity:0}}
+.wss .cf-t{margin:0 0 6px;font-weight:800;font-size:16px}
+.wss .cf-c{margin:0 0 16px;font-size:13px;line-height:1.55;color:var(--muted)}
+.wss .cf-c b{color:var(--text)}
+.wss .cf-b{display:flex;gap:9px}
+.wss .cf-b button{flex:1;height:42px;border-radius:13px;border:0;font-weight:800;font-size:13.5px;cursor:pointer;font-family:inherit}
+.wss .cf-cancel{background:var(--tint);color:var(--text)}
+.wss .cf-ok{background:linear-gradient(120deg,#ef4444,#f97316);color:#fff}
+.wss .cf-ok:active,.wss .cf-cancel:active{transform:scale(.97)}
 .wss .empty{text-align:center;color:var(--muted);font-size:13px;font-weight:600;padding:18px 0}
 .dark .wss{--bg:hsl(248 28% 9%);--tint:hsl(248 24% 15%);--text:hsl(250 20% 95%);--muted:hsl(250 15% 62%);--line:hsl(248 20% 22%)}
 .dark .wss .grab{background:hsl(248 20% 28%)}
@@ -116,6 +135,10 @@ const WalletSwitchSheet: React.FC<Props> = ({ isOpen, onClose }) => {
   const [loadingId, setLoadingId] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const [passFor, setPassFor] = useState<SavedAccount | null>(null);
+  // Delete confirmation (card se account hatane se pehle)
+  const [confirmFor, setConfirmFor] = useState<SavedAccount | null>(null);
+  // Active card ke right me pehle text, phir sirf "+" (jaisa bola gaya)
+  const [addTxtGone, setAddTxtGone] = useState(false);
   const [pass, setPass] = useState('');
   const busy = useRef(false);
   const stackRef = useRef<HTMLDivElement>(null);
@@ -135,6 +158,8 @@ const WalletSwitchSheet: React.FC<Props> = ({ isOpen, onClose }) => {
       setMounted(true);
       requestAnimationFrame(() => requestAnimationFrame(() => setOpened(true)));
       setTimeout(() => setEntered(true), 280);
+      // "Log in to another account" text 2.2s dikhe, phir sirf + reh jaye
+      const txtTimer = setTimeout(() => setAddTxtGone(true), 2200);
       const prev = document.body.style.overflow;
       document.body.style.overflow = 'hidden';
 
@@ -151,7 +176,7 @@ const WalletSwitchSheet: React.FC<Props> = ({ isOpen, onClose }) => {
             });
           }, () => {});
       }
-      return () => { document.body.style.overflow = prev; };
+      return () => { clearTimeout(txtTimer); document.body.style.overflow = prev; };
     } else {
       setOpened(false);
       const t = setTimeout(() => setMounted(false), 500);
@@ -188,6 +213,12 @@ const WalletSwitchSheet: React.FC<Props> = ({ isOpen, onClose }) => {
       setRemoving(null);
       toast.success(`Removed ${a.full_name || a.username} from saved accounts`);
     }, 420);
+  };
+
+  const openAddAccount = async () => {
+    onClose();
+    toast.info('Opening login to add account...');
+    await logInToAnotherAccount();
   };
 
   const doSwitch = (a: SavedAccount) => {
@@ -241,9 +272,7 @@ const WalletSwitchSheet: React.FC<Props> = ({ isOpen, onClose }) => {
       <div className="scrim" onClick={close} />
       <div className="sh" role="dialog" aria-modal="true" aria-hidden={!opened}>
         <button className="grab" type="button" aria-label="Close" onClick={close} />
-        <div className="sh-t in" style={{ ['--i' as any]: 0 }}>
-          <button className="x" type="button" aria-label="Close" onClick={close}><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
-        </div>
+        <div className="sh-t in" style={{ ['--i' as any]: 0 }} />
 
         {passFor && (
           <div className="pp">
@@ -276,7 +305,7 @@ const WalletSwitchSheet: React.FC<Props> = ({ isOpen, onClose }) => {
                 <div key={id} ref={(r) => { cardRefs.current[id] = r; }} className={`card${on ? ' isCur' : ''}${loadingId === id ? ' loading' : ''}`} style={style}
                   onClick={(e) => {
                     if (busy.current) return;
-                    if ((e.target as HTMLElement).closest('.trash')) { remove(a); return; }
+                    if ((e.target as HTMLElement).closest('.trash')) { setConfirmFor(a); return; }
                     if (!on) doSwitch(a);
                   }}>
                   <div className="chd">
@@ -286,13 +315,26 @@ const WalletSwitchSheet: React.FC<Props> = ({ isOpen, onClose }) => {
                       <div className="ch">@{a.username}</div>
                     </div>
                     <div className="cr">
-                      {on ? <span className="fck"><CHK /></span> : (<>
+                      {on ? (
+                        <button
+                          className={`addacc${addTxtGone ? ' only' : ''}`}
+                          type="button"
+                          onClick={(e) => { e.stopPropagation(); void openAddAccount(); }}
+                          aria-label="Log in to another account"
+                        >
+                          <span className="aa-t">Log in to another account</span>
+                          <span className="aa-p"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg></span>
+                        </button>
+                      ) : (<>
                         <span className="sp">Switch <ARR /></span>
                         <button className="trash" type="button" aria-label="Remove"><TRASH /></button>
                       </>)}
                     </div>
                   </div>
-                  <div className="cbd"><span className="act">Active</span><span className="cw">Pixelgram</span></div>
+                  <div className="cbd">
+                    <span className="act">Active</span>
+                    <span className="cw"><i className="cwi">P</i><span>Pixelgram</span></span>
+                  </div>
                   <i className="deco d1" /><i className="deco d2" /><i className="shine" />
                 </div>
               );
@@ -301,15 +343,31 @@ const WalletSwitchSheet: React.FC<Props> = ({ isOpen, onClose }) => {
           {!n && <div className="empty">No accounts found</div>}
         </div>
 
-        <div className="in" style={{ ['--i' as any]: 4 }}>
-          <button className="addrow" type="button" onClick={async () => { onClose(); toast.info('Opening login to add account...'); await logInToAnotherAccount(); }}>
-            <span className="pl"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg></span>
-            <span className="txt"><div className="nm">Log in to another account</div><div className="hd">Create new or login another account</div></span>
-            <span className="ar"><ARR /></span>
-          </button>
-        </div>
-        <div className="in" style={{ ['--i' as any]: 5 }}><div className="foot"><i>P</i><span>Pixelgram</span></div></div>
       </div>
+      {/* Delete confirm */}
+      {confirmFor && (
+        <div className="cfw" role="dialog" aria-modal="true" aria-label="Remove account">
+          <div className="cf-scrim" onClick={() => setConfirmFor(null)} />
+          <div className="cf">
+            <p className="cf-t">Account hata dein?</p>
+            <p className="cf-c">
+              <b>{confirmFor.full_name || confirmFor.username}</b> yahan se hat jayega — delete ho jayega.
+              Iske baad dobara login karke add kar sakte hain.
+            </p>
+            <div className="cf-b">
+              <button type="button" className="cf-cancel" onClick={() => setConfirmFor(null)}>Cancel</button>
+              <button
+                type="button"
+                className="cf-ok"
+                onClick={() => { const a = confirmFor; setConfirmFor(null); if (a) remove(a); }}
+              >
+                Confirm
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="wv" ref={wvRef} />
     </div>,
     document.body
