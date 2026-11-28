@@ -10,6 +10,7 @@ import useGoBack from '@/hooks/use-go-back';
 import {
   confirmAccessToken, getDeviceId, listDevices, logoutDevices, registerDevice, startAccessToken, type DeviceInfo,
 } from '@/services/accessToken';
+import { displayDevice, resolvePhoneNames } from '@/services/deviceNames';
 
 const ERR: Record<string, string> = {
   invalid_credentials: 'Email ya password galat hai',
@@ -37,6 +38,7 @@ const AccessTokenPage: React.FC = () => {
   const [devices, setDevices] = useState<DeviceInfo[]>([]);
   const [active, setActive] = useState<{ token_prefix: string; device_name: string | null; expires_at: string } | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
+  const [names, setNames] = useState<Record<string, string>>({});
 
   const load = async () => {
     try {
@@ -44,6 +46,9 @@ const AccessTokenPage: React.FC = () => {
       const r = await listDevices();
       setDevices(r.devices);
       setActive(r.activeToken);
+      const models = r.devices.map(d => displayDevice(d.user_agent, d.device_name).model).filter(Boolean);
+      if (r.activeToken?.device_name) models.push(r.activeToken.device_name);
+      if (models.length) void resolvePhoneNames(models).then(setNames);
     } catch { /* ignore */ }
   };
   useEffect(() => { load(); }, []);
@@ -89,7 +94,7 @@ const AccessTokenPage: React.FC = () => {
           <section className="space-y-3 rounded-xl border border-border bg-card p-4">
             <div className="flex items-center gap-2"><KeyRound className="h-5 w-5 text-primary" /><h2 className="font-semibold">Apna token</h2></div>
             {active && step !== 'token' && (
-              <p className="text-sm text-muted-foreground">Active token: <span className="font-mono">{active.token_prefix}…</span> ({active.device_name}) — expire: {fmt(active.expires_at)}</p>
+              <p className="text-sm text-muted-foreground">Active token: <span className="font-mono">{active.token_prefix}…</span> ({names[active.device_name || ''] || active.device_name}) — expire: {fmt(active.expires_at)}</p>
             )}
             {step === 'creds' && (
               <>
@@ -145,7 +150,8 @@ const AccessTokenPage: React.FC = () => {
             <ul className="divide-y divide-border">
               {devices.map((d) => {
                 const mine = d.device_id === myId;
-                const Icon = /Android|iOS/.test(d.device_name ?? '') ? Smartphone : Monitor;
+                const info = displayDevice(d.user_agent, d.device_name, names);
+                const Icon = info.kind === 'phone' || info.kind === 'tablet' ? Smartphone : Monitor;
                 return (
                   <li key={d.device_id} className="flex items-center gap-3 py-3">
                     {!mine && (
@@ -154,7 +160,8 @@ const AccessTokenPage: React.FC = () => {
                     )}
                     <Icon className="h-5 w-5 text-muted-foreground" />
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium">{d.device_name ?? 'Unknown device'} {mine && <span className="text-xs text-primary">(Ye device)</span>}</p>
+                      <p className="break-words text-sm font-medium">{info.title} {mine && <span className="text-xs text-primary">(Ye device)</span>}</p>
+                      {info.model && <p className="text-xs text-muted-foreground">Model {info.model}</p>}
                       <p className="text-xs text-muted-foreground">{[d.city, d.country].filter(Boolean).join(', ') || 'Location unknown'} · {fmt(d.last_seen_at)}</p>
                     </div>
                   </li>

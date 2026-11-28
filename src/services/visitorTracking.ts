@@ -1,4 +1,5 @@
 import { supabase } from '@/db/supabase';
+import { getDeviceModel } from '@/services/deviceNames';
 
 export interface VisitorSession {
   id: string;
@@ -115,6 +116,8 @@ export async function logVisit(userId?: string | null, username?: string | null)
 
   const geo = await getGeo();
   const device = detectDevice();
+  const model = await getDeviceModel();
+  if (model) device.device_name = model;
 
   try {
     await db.from('visitor_sessions').insert({

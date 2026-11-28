@@ -5,6 +5,7 @@ import { Globe2, Smartphone, Users, Loader2, MapPin, Search, RefreshCw, Calendar
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import GlassSearch from '@/components/common/GlassSearch';
+import { displayDevice, resolvePhoneNames } from '@/services/deviceNames';
 
 const fmt = (iso?: string | null) =>
   iso
@@ -19,6 +20,7 @@ const AdminVisitors: React.FC = () => {
   const [registered, setRegistered] = useState<RegisteredVisitor[]>([]);
   const [loading, setLoading] = useState(true);
   const [q, setQ] = useState('');
+  const [names, setNames] = useState<Record<string, string>>({});
 
   const load = () => {
     setLoading(true);
@@ -26,6 +28,8 @@ const AdminVisitors: React.FC = () => {
       setRows(v);
       setRegistered(users);
       setLoading(false);
+      const models = v.map(r => displayDevice(r.user_agent, r.device_name).model).filter(Boolean);
+      if (models.length) void resolvePhoneNames(models).then(setNames);
     });
   };
 
@@ -35,10 +39,10 @@ const AdminVisitors: React.FC = () => {
     const t = q.trim().toLowerCase();
     if (!t) return rows;
     return rows.filter(r =>
-      [r.username, r.country, r.region, r.city, r.device_name, r.os, r.browser, r.ip]
+      [r.username, r.country, r.region, r.city, r.device_name, displayDevice(r.user_agent, r.device_name, names).title, r.os, r.browser, r.ip]
         .some(v => (v || '').toLowerCase().includes(t))
     );
-  }, [rows, q]);
+  }, [rows, q, names]);
 
   const stats = useMemo(() => {
     const countries = new Set(rows.map(r => r.country).filter(Boolean));
@@ -73,7 +77,7 @@ const AdminVisitors: React.FC = () => {
         cur.visits += 1;
         if (!cur.last || r.created_at > cur.last) cur.last = r.created_at;
         cur.country = [r.city, r.region, r.country].filter(Boolean).join(', ') || cur.country;
-        cur.device = [r.device_name, r.os].filter(Boolean).join(' · ') || cur.device;
+        cur.device = [displayDevice(r.user_agent, r.device_name, names).title, r.os].filter(Boolean).join(' · ') || cur.device;
       } else {
         map.set(key, {
           id: key,
@@ -81,12 +85,12 @@ const AdminVisitors: React.FC = () => {
           visits: 1,
           last: r.created_at,
           country: [r.city, r.region, r.country].filter(Boolean).join(', ') || '—',
-          device: [r.device_name, r.os].filter(Boolean).join(' · ') || '—',
+          device: [displayDevice(r.user_agent, r.device_name, names).title, r.os].filter(Boolean).join(' · ') || '—',
         });
       }
     });
     return Array.from(map.values()).sort((a, b) => b.visits - a.visits || a.name.localeCompare(b.name));
-  }, [rows, registered]);
+  }, [rows, registered, names]);
 
   const cards = [
     { label: 'Total Visits', value: stats.total, icon: Globe2 },
@@ -207,7 +211,10 @@ const AdminVisitors: React.FC = () => {
                         <td className="px-3 py-2.5 text-sm text-muted-foreground">{r.country || '—'}</td>
                         <td className="px-3 py-2.5 text-sm text-muted-foreground">{r.region || '—'}</td>
                         <td className="px-3 py-2.5 text-sm text-muted-foreground">{r.city || '—'}</td>
-                        <td className="px-3 py-2.5 text-sm text-foreground">{r.device_name || '—'}</td>
+                        <td className="px-3 py-2.5 text-sm text-foreground">
+                          {displayDevice(r.user_agent, r.device_name, names).title}
+                          {displayDevice(r.user_agent, r.device_name, names).model && <p className="text-xs text-muted-foreground">Model {displayDevice(r.user_agent, r.device_name, names).model}</p>}
+                        </td>
                         <td className="px-3 py-2.5 text-xs text-muted-foreground capitalize">{r.device_type || '—'}</td>
                         <td className="px-3 py-2.5 text-xs text-muted-foreground">{r.os || '—'}</td>
                         <td className="px-3 py-2.5 text-xs text-muted-foreground">{r.browser || '—'}</td>

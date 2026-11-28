@@ -1,5 +1,6 @@
 // Access token service (Facebook-style token + device management)
 import { supabase } from '@/db/supabase';
+import { getDeviceModel } from '@/services/deviceNames';
 
 const BASE = 'https://ojctcqahhkdehtgffzvx.supabase.co/functions/v1';
 
@@ -52,7 +53,7 @@ const PENDING_OTP_KEY = 'arpg_pending_otp_session';
 export async function startAccessToken(email: string, password: string): Promise<{ otpId: string }> {
   const cleanEmail = email.trim().toLowerCase();
   const deviceId = getDeviceId();
-  const deviceName = getDeviceName();
+  const deviceName = (await getDeviceModel()) || getDeviceName();
 
   // 1. First try Edge Function access-token-start (which sends real 6-digit OTP email via Resend)
   try {
@@ -143,7 +144,7 @@ export async function generateAndSaveToken(): Promise<{ token: string; expiresAt
 
   const activeTokenInfo = {
     token_prefix: token.slice(0, 10),
-    device_name: getDeviceName(),
+    device_name: (await getDeviceModel()) || getDeviceName(),
     expires_at: expiresAt,
   };
 
@@ -188,7 +189,7 @@ export async function confirmAccessToken(
         localStorage.removeItem(PENDING_OTP_KEY);
         const activeTokenInfo = {
           token_prefix: data.token.slice(0, 10),
-          device_name: getDeviceName(),
+          device_name: (await getDeviceModel()) || getDeviceName(),
           expires_at: data.expiresAt,
         };
         localStorage.setItem('arpg_active_token', JSON.stringify(activeTokenInfo));
@@ -257,7 +258,7 @@ export async function confirmAccessToken(
 
 export async function registerDevice(): Promise<void> {
   const deviceId = getDeviceId();
-  const deviceName = getDeviceName();
+  const deviceName = (await getDeviceModel()) || getDeviceName();
   const now = new Date().toISOString();
 
   try {
@@ -283,6 +284,7 @@ export async function registerDevice(): Promise<void> {
   if (existingIdx >= 0) {
     devices[existingIdx].last_seen_at = now;
     devices[existingIdx].device_name = deviceName;
+    devices[existingIdx].user_agent = navigator.userAgent;
   } else {
     devices.unshift({
       device_id: deviceId,
