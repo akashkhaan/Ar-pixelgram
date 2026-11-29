@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useLanguage, LANGUAGES, type LangCode } from '@/contexts/LanguageContext';
 
+const LANG_PAGE_VERSION = '2';
+
 const LanguagePage: React.FC = () => {
   const { lang, setLang } = useLanguage();
 
@@ -23,7 +25,7 @@ const LanguagePage: React.FC = () => {
     <iframe
       ref={frameRef}
       title="Language"
-      src={`/language.html?lang=${initialLang}`}
+      src={`/language.html?lang=${initialLang}&v=${LANG_PAGE_VERSION}`}
       className="fixed inset-0 z-50 w-full h-[100dvh] border-0 block"
     />
   );
