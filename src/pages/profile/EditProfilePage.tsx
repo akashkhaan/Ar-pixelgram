@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { proDashboardEnabled } from '@/lib/profile/professionalStats';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
@@ -6,27 +6,9 @@ import { supabase } from '@/db/supabase';
 import MobileLayout from '@/components/layouts/MobileLayout';
 import useGoBack from '@/hooks/use-go-back';
 import { updateProfile, uploadImage, checkUsernameAvailable } from '@/services/api';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
-import { Switch } from '@/components/ui/switch';
 import { toast } from 'sonner';
-import {
-  Camera,
-  Loader2,
-  ArrowLeft,
-  CheckCircle2,
-  XCircle,
-  Link2,
-  Globe,
-  Instagram,
-  Facebook,
-  Youtube,
-  ChevronRight,
-  X,
-  Trash2,
-} from 'lucide-react';
+import { Loader2, CheckCircle2, XCircle } from 'lucide-react';
+import { EP_CSS, DobPicker, buzz, tone, sparks, center, parseDob, fmtDob } from './editProfileFx';
 
 const EditProfilePage: React.FC = () => {
   const { user, profile, refreshProfile } = useAuth();
@@ -59,6 +41,13 @@ const EditProfilePage: React.FC = () => {
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [linksSaving, setLinksSaving] = useState(false);
+  const [saveDone, setSaveDone] = useState(false);
+  const [bump, setBump] = useState(0);
+  const [dobOpen, setDobOpen] = useState(false);
+  const avRef = useRef<HTMLButtonElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const saveRef = useRef<HTMLButtonElement>(null);
+  const saveLRef = useRef<HTMLButtonElement>(null);
   const [usernameStatus, setUsernameStatus] = useState<'idle' | 'checking' | 'available' | 'taken' | 'invalid'>('idle');
 
   useEffect(() => {
@@ -104,9 +93,12 @@ const EditProfilePage: React.FC = () => {
   const handleAvatarSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 2 * 1024 * 1024) { toast.error('Avatar must be under 2MB'); return; }
+    const av = avRef.current;
+    if (file.size > 2 * 1024 * 1024) { if (av) { av.classList.remove('shake'); void av.offsetWidth; av.classList.add('shake'); } buzz([30, 30, 30]); e.target.value = ''; toast.error('Avatar must be under 2MB'); return; }
     setAvatarFile(file);
     setAvatarPreview(URL.createObjectURL(file));
+    if (av) { av.animate([{ transform: 'scale(1)' }, { transform: 'scale(.82) rotate(-8deg)', offset: .3 }, { transform: 'scale(1.14) rotate(4deg)', offset: .65 }, { transform: 'scale(1)' }], { duration: 650, easing: 'cubic-bezier(.34,1.7,.5,1)' }); const r = av.getBoundingClientRect(); sparks(r.left + r.width / 2, r.top + r.height / 2, 280, 18); }
+    buzz([10, 30, 16]); tone([[660, 0], [990, .08]]); e.target.value = '';
   };
 
   // Open links modal with fresh form data
@@ -169,8 +161,10 @@ const EditProfilePage: React.FC = () => {
       } catch {}
 
       await refreshProfile();
+      { const b = saveLRef.current; if (b) { const r = b.getBoundingClientRect(); sparks(r.left + r.width / 2, r.top + r.height / 2, 260, 14); } }
+      tone([[660, 0], [990, .08]]); buzz([10, 30, 14]);
       toast.success('Links save ho gaye ✨');
-      setShowLinksModal(false);
+      setShowLinksModal(false); setBump(b => b + 1);
     } catch {
       toast.error('Links save nahi huye, dobara koshish karein');
     } finally {
@@ -235,8 +229,11 @@ const EditProfilePage: React.FC = () => {
       }
 
       await refreshProfile();
+      setSaveDone(true);
+      { const b = saveRef.current; if (b) { const r = b.getBoundingClientRect(); sparks(r.left + r.width / 2, r.top + r.height / 2, 160, 26); } }
+      tone([[523, 0], [659, .09], [784, .18]]); buzz([12, 40, 20]);
       toast.success('Profile update हो गया!');
-      navigate('/profile');
+      setTimeout(() => navigate('/profile'), 900);
     } catch {
       toast.error('Profile update नहीं हुआ, दोबारा कोशिश करें।');
     } finally {
@@ -251,311 +248,134 @@ const EditProfilePage: React.FC = () => {
     form.instagram_url,
     form.facebook_url,
   ].filter(l => Boolean(l && l.trim())).length;
+  const linkNames = [['YouTube', form.website_link_1], ['Insta', form.instagram_url], ['FB', form.facebook_url], ['Website', form.website_link_2]].filter(([, v]) => v && v.trim()).map(([n]) => n);
+
+  const sheetOpen = showLinksModal || dobOpen;
+  useEffect(() => {
+    document.body.style.overflow = sheetOpen ? 'hidden' : '';
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { setShowLinksModal(false); setDobOpen(false); } };
+    document.addEventListener('keydown', k);
+    return () => { document.body.style.overflow = ''; document.removeEventListener('keydown', k); };
+  }, [sheetOpen]);
+
+  useEffect(() => {
+    const id = 'ep-font';
+    if (!document.getElementById(id)) { const l = document.createElement('link'); l.id = id; l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;800&display=swap'; document.head.append(l); }
+    const sp = 'cubic-bezier(.2,.9,.25,1.05)';
+    const root = document.querySelector('.ep'); if (!root) return;
+    root.querySelector('.bk')?.animate([{ transform: 'translateX(-18px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 500, delay: 120, easing: sp, fill: 'backwards' });
+    root.querySelector('h1')?.animate([{ transform: 'translateX(-24px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 600, delay: 200, easing: sp, fill: 'backwards' });
+    avRef.current?.animate([{ transform: 'scale(0) rotate(-120deg)' }, { transform: 'scale(1.12) rotate(6deg)', offset: .65 }, { transform: 'none' }], { duration: 850, delay: 300, easing: 'cubic-bezier(.34,1.5,.5,1)', fill: 'backwards' });
+    root.querySelectorAll('.avw small').forEach(e => e.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 500, delay: 700, fill: 'backwards' }));
+    root.querySelectorAll('.rv').forEach((e, i) => e.animate([{ transform: 'translateY(30px) scale(.97)', opacity: 0 }, { transform: 'translateY(-3px)', opacity: 1, offset: .7 }, { transform: 'none', opacity: 1 }], { duration: 650, delay: 420 + i * 75, easing: sp, fill: 'backwards' }));
+  }, []);
+
+  const toggleSw = (e: React.MouseEvent<HTMLButtonElement>, key: 'is_private' | 'show_pro_dashboard', emo: string[]) => {
+    const on = !form[key];
+    setForm(p => ({ ...p, [key]: on }));
+    buzz(10); tone([[on ? 700 : 480, 0]]);
+    if (on) { const c = center(e.currentTarget); sparks(c.x + 12, c.y, 270, 8, emo); }
+  };
+
+  const clearLink = (e: React.MouseEvent<HTMLButtonElement>, key: keyof typeof modalLinks) => {
+    buzz(10); const c = center(e.currentTarget); sparks(c.x, c.y, 350, 6);
+    const inp = e.currentTarget.closest('.lk')?.querySelector('input');
+    if (inp) inp.animate([{ transform: 'translateX(0)', opacity: 1 }, { transform: 'translateX(40px)', opacity: 0 }], { duration: 260, easing: 'ease-in' }).onfinish = () => setModalLinks(p => ({ ...p, [key]: '' }));
+    else setModalLinks(p => ({ ...p, [key]: '' }));
+  };
+
+  const dobDate = parseDob(form.dob);
+  const bioLen = [...form.bio].length;
+  const globe = <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20" /></svg>;
+  const igIco = <svg viewBox="0 0 24 24" style={{ color: '#e1306c' }}><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><path d="M17.5 6.5h.01" /></svg>;
+  const fbIco = <svg viewBox="0 0 24 24" style={{ color: '#1877f2' }}><path d="M14 21v-8h2.7l.5-3.2H14V7.8c0-.9.3-1.6 1.7-1.6h1.6V3.3c-.3 0-1.3-.1-2.4-.1-2.4 0-4 1.5-4 4.1v2.5H8V13h2.9v8z" fill="currentColor" stroke="none" /></svg>;
+  const linkFields: { key: keyof typeof modalLinks; label: string; lead: React.ReactNode; fld: React.ReactNode; ph: string; type?: string }[] = [
+    { key: 'website_link_1', label: 'Link 1 (YouTube ya Website URL)', lead: <svg viewBox="0 0 24 24" style={{ color: '#ff2d2d' }}><rect x="2" y="5" width="20" height="14" rx="4" /><path d="M10 9l5 3-5 3z" fill="currentColor" stroke="none" /></svg>, fld: globe, ph: 'https://youtube.com/@channel ya website', type: 'url' },
+    { key: 'website_link_2', label: 'Link 2 (Website URL)', lead: <span style={{ color: '#2b7de9', display: 'flex' }}>{globe}</span>, fld: globe, ph: 'https://yourwebsite.com', type: 'url' },
+    { key: 'instagram_url', label: 'Instagram Account (Link ya @handle)', lead: igIco, fld: igIco, ph: 'https://instagram.com/username ya @username' },
+    { key: 'facebook_url', label: 'Facebook Account (Profile URL ya Username)', lead: fbIco, fld: fbIco, ph: 'https://facebook.com/username' },
+  ];
+  const linkIco = <svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></svg>;
 
   return (
     <MobileLayout hideNav>
-      <div className="p-4 page-transition">
-        <button onClick={goBack} className="flex items-center gap-2 mb-5 text-muted-foreground hover:text-foreground transition-colors">
-          <ArrowLeft className="w-5 h-5" />
-          <span className="text-sm font-medium">Back</span>
+      <style>{EP_CSS}</style>
+      <form className="ep" onSubmit={handleSubmit}>
+        <button className="bk" type="button" onClick={() => { buzz(8); goBack(); }}><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7" /></svg>Back</button>
+        <h1>Edit Profile</h1>
+
+        <div className="avw">
+          <button className="av" ref={avRef} type="button" aria-label="Change photo" onClick={() => fileRef.current?.click()}>
+            {avatarPreview ? <img src={avatarPreview} alt="" /> : (profile?.username?.[0]?.toUpperCase() || 'P')}
+            <span className="cam"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z" /><circle cx="12" cy="13" r="3.5" /></svg></span>
+          </button>
+          <small>Tap to change photo (max 2MB)</small>
+          <input ref={fileRef} type="file" accept="image/*" hidden onChange={handleAvatarSelect} />
+        </div>
+
+        <div className="rv"><label className="fl"><span className="t">Full Name</span><div className="in"><input id="full_name" type="text" value={form.full_name} onChange={e => setForm(p => ({ ...p, full_name: e.target.value }))} placeholder="Your full name" maxLength={50} /></div></label></div>
+
+        <div className="rv"><label className="fl"><span className="t">Username</span><div className="in"><span className="pre">@</span>
+          <input id="username" type="text" value={form.username} onChange={e => setForm(p => ({ ...p, username: e.target.value.replace(/\s/g, '').toLowerCase() }))} placeholder="your_username" maxLength={30} autoCapitalize="none" spellCheck={false} />
+          {usernameStatus === 'checking' && <Loader2 className="w-4 h-4 animate-spin" style={{ color: '#7b8099', fill: 'none' }} />}
+          {usernameStatus === 'available' && <CheckCircle2 className="w-4 h-4" style={{ color: '#16b87a', fill: 'none' }} />}
+          {(usernameStatus === 'taken' || usernameStatus === 'invalid') && <XCircle className="w-4 h-4" style={{ color: '#e5384f', fill: 'none' }} />}
+        </div></label>
+          {usernameStatus === 'taken' && <p className="hint" style={{ color: '#e5384f' }}>यह username पहले से लिया जा चुका है</p>}
+          {usernameStatus === 'invalid' && <p className="hint" style={{ color: '#e5384f' }}>3-30 अक्षर, केवल a-z, 0-9, _ और . allowed</p>}
+          {usernameStatus === 'available' && <p className="hint" style={{ color: '#16b87a' }}>Username available है!</p>}
+        </div>
+
+        <div className="rv"><label className="fl"><span className="t">Bio</span><div className="in ta"><textarea id="bio" maxLength={150} value={form.bio} onChange={e => setForm(p => ({ ...p, bio: e.target.value }))} placeholder="Tell something about yourself…" /></div></label>
+          <div className={`cnt${form.bio.length >= 135 ? ' hot' : ''}`}><span key={bioLen}>{bioLen}</span>/150</div></div>
+
+        <div className="rv"><div className="fl"><span className="t">Date of Birth</span>
+          <button className={`in dob${dobOpen ? ' open' : ''}`} type="button" onClick={() => { setDobOpen(true); buzz(10); }}>
+            <span className="v flip" key={form.dob}>{dobDate ? fmtDob(dobDate) : ''}</span><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" /></svg>
+          </button></div></div>
+
+        <button className="rowc rv" type="button" onClick={() => { handleOpenLinksModal(); buzz(10); }}>
+          <span className="ri">{linkIco}</span>
+          <span className="rt"><b>Add Links</b><span key={'s' + bump}>{activeLinksCount > 0 ? `${activeLinksCount} link${activeLinksCount > 1 ? 's' : ''} added (${linkNames.join(', ')})` : 'Website, YouTube, Instagram, Facebook'}</span></span>
+          {activeLinksCount > 0 && <span className={`bdg${bump ? ' bump' : ''}`} key={'b' + bump}>{activeLinksCount}</span>}
+          <svg className="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" /></svg>
         </button>
 
-        <h2 className="text-xl font-bold text-foreground mb-6">Edit Profile</h2>
+        <div className="rowc rv"><span className="rt"><b>Private Account</b><span>Only approved followers can see your posts</span></span>
+          <button className={`sw${form.is_private ? ' on' : ''}`} type="button" role="switch" aria-checked={form.is_private} aria-label="Private Account" onClick={e => toggleSw(e, 'is_private', ['🔒', '✨'])} /></div>
+        <div className="rowc rv"><span className="rt"><b>Professional dashboard</b><span>Show views of your reels &amp; videos on profile.</span></span>
+          <button className={`sw${form.show_pro_dashboard ? ' on' : ''}`} type="button" role="switch" aria-checked={form.show_pro_dashboard} aria-label="Professional dashboard" onClick={e => toggleSw(e, 'show_pro_dashboard', ['📈', '✨'])} /></div>
 
-        <form onSubmit={handleSubmit} className="space-y-5">
-          {/* Avatar */}
-          <div className="flex flex-col items-center gap-3">
-            <div className="relative">
-              {avatarPreview ? (
-                <img src={avatarPreview} alt="Avatar" className="w-24 h-24 rounded-full object-cover ring-4 ring-primary/30" />
-              ) : (
-                <div className="w-24 h-24 rounded-full bg-primary/20 flex items-center justify-center text-primary font-bold text-2xl">
-                  {profile?.username?.[0]?.toUpperCase()}
-                </div>
-              )}
-              <label className="absolute bottom-0 right-0 w-8 h-8 rounded-full bg-primary flex items-center justify-center cursor-pointer shadow-lg hover:bg-primary/90 transition-colors">
-                <Camera className="w-4 h-4 text-primary-foreground" />
-                <input type="file" accept="image/*" className="hidden" onChange={handleAvatarSelect} />
-              </label>
-            </div>
-            <p className="text-xs text-muted-foreground">Tap to change photo (max 2MB)</p>
+        <button ref={saveRef} className={`save rv${loading && !saveDone ? ' busy' : ''}${saveDone ? ' done' : ''}`} type="submit" disabled={loading || saveDone} onClick={() => buzz(14)}>
+          <span className="lb">Save Changes</span><i className="spn" /><span className="ok"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></span>
+        </button>
+      </form>
+
+      <div className={`ep-scr${sheetOpen ? ' on' : ''}`} onClick={() => { setShowLinksModal(false); setDobOpen(false); }} />
+
+      <section className={`eps${showLinksModal ? ' on' : ''}`} aria-hidden={!showLinksModal}>
+        <div className="grab" />
+        <div className="sh-h"><span className="ri">{linkIco}</span>
+          <span className="rt"><b>Add Links</b><span>YouTube, Instagram, Facebook &amp; Website URLs</span></span>
+          <button className="xx" type="button" aria-label="Close" onClick={() => setShowLinksModal(false)}><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></svg></button></div>
+        {linkFields.map((l, i) => (
+          <div className="lk" key={l.key} style={{ ['--k' as any]: i }}>
+            <div className="lh"><b>{l.lead}<span>{l.label}</span></b>
+              <button className={`clr${modalLinks[l.key].trim() ? '' : ' hid'}`} type="button" onClick={e => clearLink(e, l.key)}><svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6" /></svg>Clear</button></div>
+            <div className="lin">{l.fld}<input type={l.type || 'text'} autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder={l.ph} value={modalLinks[l.key]} onChange={e => setModalLinks(p => ({ ...p, [l.key]: e.target.value }))} /></div>
           </div>
-
-          {/* Full Name */}
-          <div className="space-y-1.5">
-            <Label htmlFor="full_name">Full Name</Label>
-            <Input id="full_name" value={form.full_name} onChange={e => setForm(p => ({ ...p, full_name: e.target.value }))} placeholder="Your full name" className="h-11" maxLength={50} />
-          </div>
-
-          {/* Username field with live uniqueness check */}
-          <div className="space-y-1.5">
-            <Label htmlFor="username">Username</Label>
-            <div className="relative">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground font-medium text-sm">@</span>
-              <Input
-                id="username"
-                value={form.username}
-                onChange={e => setForm(p => ({ ...p, username: e.target.value.replace(/\s/g, '').toLowerCase() }))}
-                placeholder="your_username"
-                className="h-11 pl-7 pr-10"
-                maxLength={30}
-                autoCapitalize="none"
-                spellCheck={false}
-              />
-              <div className="absolute right-3 top-1/2 -translate-y-1/2">
-                {usernameStatus === 'checking' && <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />}
-                {usernameStatus === 'available' && <CheckCircle2 className="w-4 h-4 text-green-500" />}
-                {(usernameStatus === 'taken' || usernameStatus === 'invalid') && <XCircle className="w-4 h-4 text-destructive" />}
-              </div>
-            </div>
-            {usernameStatus === 'taken' && <p className="text-xs text-destructive">यह username पहले से लिया जा चुका है</p>}
-            {usernameStatus === 'invalid' && <p className="text-xs text-destructive">3-30 अक्षर, केवल a-z, 0-9, _ और . allowed</p>}
-            {usernameStatus === 'available' && <p className="text-xs text-green-500">Username available है!</p>}
-          </div>
-
-          {/* Bio */}
-          <div className="space-y-1.5">
-            <Label htmlFor="bio">Bio</Label>
-            <Textarea id="bio" value={form.bio} onChange={e => setForm(p => ({ ...p, bio: e.target.value }))} placeholder="Tell something about yourself…" rows={3} maxLength={150} className="resize-none" />
-            <p className="text-xs text-muted-foreground text-right">{form.bio.length}/150</p>
-          </div>
-
-          {/* Date of Birth */}
-          <div className="space-y-1.5">
-            <Label htmlFor="dob">Date of Birth</Label>
-            <Input id="dob" type="date" value={form.dob} onChange={e => setForm(p => ({ ...p, dob: e.target.value }))} className="h-11" />
-          </div>
-
-          {/* Links Row (Instagram Style: Tap to open 4-box modal) */}
-          <div className="pt-1">
-            <button
-              type="button"
-              onClick={handleOpenLinksModal}
-              className="w-full flex items-center justify-between p-3.5 rounded-xl bg-card border border-border hover:bg-muted/40 transition-colors group cursor-pointer text-left shadow-xs"
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-9 h-9 rounded-full bg-primary/10 flex items-center justify-center text-primary shrink-0 group-hover:scale-105 transition-transform">
-                  <Link2 className="w-4 h-4" />
-                </div>
-                <div className="min-w-0">
-                  <p className="font-semibold text-sm text-foreground">Add Links</p>
-                  <p className="text-xs text-muted-foreground truncate">
-                    {activeLinksCount > 0
-                      ? `${activeLinksCount} link${activeLinksCount > 1 ? 's' : ''} added (YouTube, Insta, FB, Web)`
-                      : 'Website, YouTube, Instagram, Facebook'}
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center gap-1.5 text-muted-foreground shrink-0">
-                {activeLinksCount > 0 && (
-                  <span className="text-xs font-semibold text-primary px-2.5 py-0.5 rounded-full bg-primary/10">
-                    {activeLinksCount}
-                  </span>
-                )}
-                <ChevronRight className="w-4 h-4 text-muted-foreground group-hover:text-foreground transition-colors" />
-              </div>
-            </button>
-          </div>
-
-          {/* Private Account */}
-          <div className="flex items-center justify-between py-3 px-4 rounded-xl bg-card border border-border">
-            <div>
-              <p className="font-semibold text-sm text-foreground">Private Account</p>
-              <p className="text-xs text-muted-foreground">Only approved followers can see your posts</p>
-            </div>
-            <Switch checked={form.is_private} onCheckedChange={v => setForm(p => ({ ...p, is_private: v }))} />
-          </div>
-
-          {/* Professional dashboard — on karne par hi profile par dikhta hai */}
-          <div className="flex items-center justify-between py-3 px-4 rounded-xl bg-card border border-border">
-            <div>
-              <p className="font-semibold text-sm text-foreground">Professional dashboard</p>
-              <p className="text-xs text-muted-foreground">Profile par apne reels & videos ke views dikhayein</p>
-            </div>
-            <Switch checked={form.show_pro_dashboard} onCheckedChange={v => setForm(p => ({ ...p, show_pro_dashboard: v }))} />
-          </div>
-
-          <Button type="submit" className="w-full h-11 font-semibold" disabled={loading}>
-            {loading ? <><Loader2 className="w-4 h-4 animate-spin mr-2" />Saving…</> : 'Save Changes'}
-          </Button>
-        </form>
-      </div>
-
-      {/* 4-Box Links Modal (Instagram Style Dialog) */}
-      {showLinksModal && (
-        <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className="w-full max-w-lg bg-card border border-border rounded-t-3xl sm:rounded-2xl p-5 shadow-2xl max-h-[90vh] overflow-y-auto space-y-4 animate-in slide-in-from-bottom-5 duration-200">
-            {/* Modal Header */}
-            <div className="flex items-center justify-between pb-2 border-b border-border/70">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-primary">
-                  <Link2 className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="font-bold text-base text-foreground">Add Links</h3>
-                  <p className="text-xs text-muted-foreground">YouTube, Instagram, Facebook & Website URLs</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowLinksModal(false)}
-                className="p-1.5 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* 4 Input Boxes */}
-            <div className="space-y-3.5 pt-1">
-              {/* Box 1: Link 1 (Website / YouTube) */}
-              <div className="space-y-1">
-                <div className="flex items-center justify-between">
-                  <Label htmlFor="m_link1" className="text-xs font-semibold text-foreground flex items-center gap-1.5">
-                    <Youtube className="w-3.5 h-3.5 text-red-500" />
-                    <span>Link 1 (YouTube ya Website URL)</span>
-                  </Label>
-                  {modalLinks.website_link_1 && (
-                    <button
-                      type="button"
-                      onClick={() => setModalLinks(p => ({ ...p, website_link_1: '' }))}
-                      className="text-[11px] text-destructive hover:underline flex items-center gap-0.5"
-                    >
-                      <Trash2 className="w-3 h-3" /> Clear
-                    </button>
-                  )}
-                </div>
-                <div className="relative">
-                  <Globe className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
-                  <Input
-                    id="m_link1"
-                    type="url"
-                    value={modalLinks.website_link_1}
-                    onChange={e => setModalLinks(p => ({ ...p, website_link_1: e.target.value }))}
-                    placeholder="https://youtube.com/@channel ya website"
-                    className="h-10 pl-9 text-xs"
-                  />
-                </div>
-              </div>
-
-              {/* Box 2: Link 2 (Website URL) */}
-              <div className="space-y-1">
-                <div className="flex items-center justify-between">
-                  <Label htmlFor="m_link2" className="text-xs font-semibold text-foreground flex items-center gap-1.5">
-                    <Globe className="w-3.5 h-3.5 text-blue-500" />
-                    <span>Link 2 (Website URL)</span>
-                  </Label>
-                  {modalLinks.website_link_2 && (
-                    <button
-                      type="button"
-                      onClick={() => setModalLinks(p => ({ ...p, website_link_2: '' }))}
-                      className="text-[11px] text-destructive hover:underline flex items-center gap-0.5"
-                    >
-                      <Trash2 className="w-3 h-3" /> Clear
-                    </button>
-                  )}
-                </div>
-                <div className="relative">
-                  <Globe className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
-                  <Input
-                    id="m_link2"
-                    type="url"
-                    value={modalLinks.website_link_2}
-                    onChange={e => setModalLinks(p => ({ ...p, website_link_2: e.target.value }))}
-                    placeholder="https://yourwebsite.com"
-                    className="h-10 pl-9 text-xs"
-                  />
-                </div>
-              </div>
-
-              {/* Box 3: Instagram */}
-              <div className="space-y-1">
-                <div className="flex items-center justify-between">
-                  <Label htmlFor="m_insta" className="text-xs font-semibold text-foreground flex items-center gap-1.5">
-                    <Instagram className="w-3.5 h-3.5 text-pink-500" />
-                    <span>Instagram Account (Link ya @handle)</span>
-                  </Label>
-                  {modalLinks.instagram_url && (
-                    <button
-                      type="button"
-                      onClick={() => setModalLinks(p => ({ ...p, instagram_url: '' }))}
-                      className="text-[11px] text-destructive hover:underline flex items-center gap-0.5"
-                    >
-                      <Trash2 className="w-3 h-3" /> Clear
-                    </button>
-                  )}
-                </div>
-                <div className="relative">
-                  <Instagram className="w-4 h-4 text-pink-500 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <Input
-                    id="m_insta"
-                    value={modalLinks.instagram_url}
-                    onChange={e => setModalLinks(p => ({ ...p, instagram_url: e.target.value }))}
-                    placeholder="https://instagram.com/username ya @username"
-                    className="h-10 pl-9 text-xs"
-                    autoCapitalize="none"
-                    spellCheck={false}
-                  />
-                </div>
-              </div>
-
-              {/* Box 4: Facebook */}
-              <div className="space-y-1">
-                <div className="flex items-center justify-between">
-                  <Label htmlFor="m_fb" className="text-xs font-semibold text-foreground flex items-center gap-1.5">
-                    <Facebook className="w-3.5 h-3.5 text-blue-600" />
-                    <span>Facebook Account (Profile URL ya Username)</span>
-                  </Label>
-                  {modalLinks.facebook_url && (
-                    <button
-                      type="button"
-                      onClick={() => setModalLinks(p => ({ ...p, facebook_url: '' }))}
-                      className="text-[11px] text-destructive hover:underline flex items-center gap-0.5"
-                    >
-                      <Trash2 className="w-3 h-3" /> Clear
-                    </button>
-                  )}
-                </div>
-                <div className="relative">
-                  <Facebook className="w-4 h-4 text-blue-600 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <Input
-                    id="m_fb"
-                    value={modalLinks.facebook_url}
-                    onChange={e => setModalLinks(p => ({ ...p, facebook_url: e.target.value }))}
-                    placeholder="https://facebook.com/username"
-                    className="h-10 pl-9 text-xs"
-                    autoCapitalize="none"
-                    spellCheck={false}
-                  />
-                </div>
-              </div>
-
-              <p className="text-[11px] text-muted-foreground pt-1 bg-muted/30 p-2.5 rounded-lg border border-border/40">
-                💡 <b>Tip:</b> Kisi link ko profile se hatane ke liye uska box khali (delete) karke <b>Save Links</b> par click karein.
-              </p>
-            </div>
-
-            {/* Modal Actions */}
-            <div className="flex items-center gap-2 pt-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setShowLinksModal(false)}
-                className="flex-1 h-10 text-xs"
-              >
-                Cancel
-              </Button>
-              <Button
-                type="button"
-                onClick={handleSaveLinksModal}
-                disabled={linksSaving}
-                className="flex-1 h-10 text-xs font-semibold"
-              >
-                {linksSaving ? <><Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />Saving…</> : 'Save Links'}
-              </Button>
-            </div>
-          </div>
+        ))}
+        <div className="tip lk" style={{ ['--k' as any]: 4 }}>💡 <b>Tip:</b> Kisi link ko profile se hatane ke liye uska box khali (delete) karke <b>Save Links</b> par click karein.</div>
+        <div className="btns lk" style={{ ['--k' as any]: 5 }}>
+          <button className="b1" type="button" onClick={() => setShowLinksModal(false)}>Cancel</button>
+          <button className="b2" ref={saveLRef} type="button" disabled={linksSaving} onClick={handleSaveLinksModal}>{linksSaving ? <><Loader2 className="w-4 h-4 animate-spin" style={{ fill: 'none' }} />Saving…</> : 'Save Links'}</button>
         </div>
-      )}
+      </section>
+
+      <DobPicker open={dobOpen} value={form.dob} onClose={() => setDobOpen(false)} onSet={v => {
+        setForm(p => ({ ...p, dob: v }));
+        if (v) { const b = document.querySelector('.ep .dob'); if (b) { const c = center(b); sparks(c.x, c.y, 285, 12); } }
+      }} />
     </MobileLayout>
   );
 };
