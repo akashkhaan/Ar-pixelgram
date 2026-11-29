@@ -1,4 +1,5 @@
 import ChatWallpaperModal from '@/components/chat/ChatWallpaperModal';
+import { decryptRow } from '@/services/e2ee';
 import PhotoViewer from '@/components/common/PhotoViewer';
 import StoryRing from '@/components/common/StoryRing';
 import { ChatMediaRenderer, isMediaMessage } from '@/components/chat/ChatMediaRenderer';
@@ -266,9 +267,9 @@ const ChatPage: React.FC = () => {
         'postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'messages', filter: `receiver_id=eq.${user.id}` },
         payload => {
-          const msg = payload.new as Message;
-          if (msg.sender_id === receiverId) {
-            setMessages(prev => [...prev, msg]);
+          const raw = payload.new as Message;
+          if (raw.sender_id === receiverId) {
+            void decryptRow(raw).then(msg => setMessages(prev => (prev.some(m => m.id === msg.id) ? prev : [...prev, msg])));
             markConversationSeen(receiverId, user.id);
           }
         }
@@ -277,8 +278,7 @@ const ChatPage: React.FC = () => {
         'postgres_changes',
         { event: 'UPDATE', schema: 'public', table: 'messages', filter: `sender_id=eq.${user.id}` },
         payload => {
-          const updated = payload.new as Message;
-          setMessages(prev => prev.map(m => (m.id === updated.id ? updated : m)));
+          void decryptRow(payload.new as Message).then(updated => setMessages(prev => prev.map(m => (m.id === updated.id ? updated : m))));
         }
       )
       .on('broadcast', { event: 'typing' }, payload => {

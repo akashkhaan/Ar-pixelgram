@@ -1,5 +1,6 @@
 import { supabase } from '@/db/supabase';
 import { createNotification, sendPushTo } from '@/services/api';
+import { decryptRows, encryptForGroup, ENCRYPTED_PREVIEW, isEncrypted } from '@/services/e2ee';
 import { getGroupNumericUid, resolveGroupId } from '@/services/groupUid';
 import type { Profile } from '@/types/types';
 import type { Group, GroupMember, GroupMedia, GroupMessage, GroupMessageReaction, GroupPinnedMessage, GroupPermissions, GroupRole, GroupSummary, GroupCall, GroupCallParticipant } from '@/types/groups';
@@ -90,7 +91,8 @@ export async function getGroupMessages(groupId: string): Promise<GroupMessage[]>
     .order('created_at', { ascending: true })
     .limit(300);
   throwIfError(error);
-  return ((data || []) as Array<GroupMessage & { group_message_reactions?: GroupMessageReaction[] }>).map(message => ({
+  const rows = await decryptRows((data || []) as Array<GroupMessage & { group_message_reactions?: GroupMessageReaction[] }>);
+  return rows.map(message => ({
     ...message,
     reactions: message.group_message_reactions || [],
   }));
@@ -131,7 +133,7 @@ export async function getGroupPinnedMessages(groupId: string): Promise<GroupPinn
   if (!rows.length) return [];
   const { data: messages, error: messageError } = await supabase.from('group_messages').select('*, group_message_reactions(*)').in('id', rows.map(pin => pin.message_id)).is('deleted_at', null);
   throwIfError(messageError);
-  const messageMap = new Map((messages || []).map(raw => { const message = raw as GroupMessage & { group_message_reactions?: GroupMessageReaction[] }; return [message.id, { ...message, reactions: message.group_message_reactions || [] } as GroupMessage]; }));
+  const messageMap = new Map((await decryptRows((messages || []) as GroupMessage[])).map(raw => { const message = raw as GroupMessage & { group_message_reactions?: GroupMessageReaction[] }; return [message.id, { ...message, reactions: message.group_message_reactions || [] } as GroupMessage]; }));
   return rows.flatMap(pin => { const message = messageMap.get(pin.message_id); return message ? [{ ...pin, message }] : []; });
 }
 
@@ -143,6 +145,8 @@ export async function sendGroupMessage(groupId: string, content: string, replyTo
   if (!sender) throw new Error('Not authenticated');
 
   const cleanContent = content.trim();
+  const lockedContent = await encryptForGroup(cleanContent, actualId);
+  const locked = isEncrypted(lockedContent);
   const mentionedIds = [...new Set(mentionUserIds)].filter(id => id && id !== sender.id);
 
   let message: GroupMessage | null = null;
@@ -151,7 +155,7 @@ export async function sendGroupMessage(groupId: string, content: string, replyTo
   try {
     const { data: rpcData, error: rpcError } = await supabase.rpc('send_group_message', {
       p_group_id: actualId,
-      p_content: cleanContent,
+      p_content: lockedContent,
       p_reply_to_id: replyToId || null,
       p_mention_user_ids: mentionedIds,
     });
@@ -169,7 +173,7 @@ export async function sendGroupMessage(groupId: string, content: string, replyTo
       .insert({
         group_id: actualId,
         sender_id: sender.id,
-        content: cleanContent,
+        content: lockedContent,
         reply_to_id: replyToId || null,
       })
       .select('*')
@@ -218,7 +222,7 @@ export async function sendGroupMessage(groupId: string, content: string, replyTo
         const groupAvatar = grp?.avatar_url || null;
         const senderName = senderProf?.username || senderProf?.full_name || (sender.user_metadata?.username as string | undefined) || 'Member';
         const senderAvatar = senderProf?.avatar_url || null;
-        const snippet = phonePreview(cleanContent);
+        const snippet = locked ? ENCRYPTED_PREVIEW : phonePreview(cleanContent);
 
         for (const uid of otherMemberIds) {
           const isMention = mentionedIds.includes(uid);
@@ -226,7 +230,7 @@ export async function sendGroupMessage(groupId: string, content: string, replyTo
             ? `🏷️ ${senderName} mentioned you in ${groupTitle}`
             : `${groupTitle} · ${senderName} 💬`;
           const notifBody = isMention
-            ? `@${senderName}: ${cleanContent}`
+            ? `@${senderName}: ${locked ? ENCRYPTED_PREVIEW : cleanContent}`
             : snippet;
 
           void createNotification(
@@ -260,11 +264,13 @@ export async function sendGroupMessage(groupId: string, content: string, replyTo
     })();
   }
 
-  return message;
+  return message ? { ...message, content: cleanContent } : message;
 }
 
 export async function editGroupMessage(messageId: string, content: string): Promise<void> {
-  const { error } = await supabase.from('group_messages').update({ content: content.trim(), edited_at: new Date().toISOString() }).eq('id', messageId);
+  const { data: row } = await supabase.from('group_messages').select('group_id').eq('id', messageId).maybeSingle();
+  const nextContent = row?.group_id ? await encryptForGroup(content.trim(), row.group_id) : content.trim();
+  const { error } = await supabase.from('group_messages').update({ content: nextContent, edited_at: new Date().toISOString() }).eq('id', messageId);
   throwIfError(error);
 }
 

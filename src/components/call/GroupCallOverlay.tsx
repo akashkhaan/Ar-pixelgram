@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import E2EELabel from '@/components/chat/E2EELabel';
 import { useAuth } from '@/contexts/AuthContext';
 import { useGroupCall } from '@/contexts/GroupCallContext';
 import {
@@ -496,6 +497,7 @@ export const GroupCallOverlay: React.FC = () => {
                 <span>
                   Group {callModeLabel} call · {totalInCall} in call{members && members.length > 0 ? ` (${members.length} members)` : ''}
                 </span>
+                <E2EELabel className="justify-start text-white" />
               </div>
             </div>
 

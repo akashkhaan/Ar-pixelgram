@@ -1,4 +1,5 @@
 import { toast } from 'sonner';
+import { decryptText } from '@/services/e2ee';
 import { useEffect, useRef } from 'react';
 import { supabase } from '@/db/supabase';
 import { notifyPhone, dismissPhoneNotification } from '@/lib/notifyPhone';
@@ -215,6 +216,7 @@ export function useNativeNotifications(userId: string | undefined) {
         async (payload) => {
           if (cancelled) return;
           const newMsg = payload.new as { sender_id: string; content: string; id: string };
+          newMsg.content = await decryptText(newMsg.content);
           if (newMsg.content?.startsWith('📞') || newMsg.content?.startsWith('📵')) return;
 
           let senderName = 'Someone';
@@ -273,7 +275,7 @@ export function useNativeNotifications(userId: string | undefined) {
             senderAvatar = data?.avatar_url || null;
           } catch { /* noop */ }
 
-          const content = newMsg.content || '';
+          const content = await decryptText(newMsg.content);
           const myUsername = currentUsernameRef.current;
           const isMentioned = Boolean(
             myUsername && content.toLowerCase().includes(`@${myUsername}`)

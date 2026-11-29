@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import E2EELabel from '@/components/chat/E2EELabel';
 import { useNavigate } from 'react-router-dom';
 import { groupInviteShareUrl } from '@/lib/shareLinks';
 import type { Group, GroupMember, GroupMedia, GroupPinnedMessage, GroupPermissions } from '@/types/groups';
@@ -2405,6 +2406,7 @@ export const MessengerGroupSettings: React.FC<MessengerGroupSettingsProps> = ({
               </div>
 
               <h2>{group.name}</h2>
+              <E2EELabel className="sub" />
               <p className="sub">Active now · {members.length} members</p>
 
               {/* Members Stack */}

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import E2EELabel from '@/components/chat/E2EELabel';
 import { useCall } from '@/contexts/CallContext';
 import {
   PhoneOff,
@@ -262,6 +263,7 @@ export const CallOverlay: React.FC = () => {
           <div className="pcall-who">
             <b>{name}</b>
             <span id="sub">{statusSubtitle}</span>
+            <E2EELabel className="mt-0.5 flex justify-start text-white" />
           </div>
 
           <div className={badgeClass} id="badge">

@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
+import E2EELabel from '@/components/chat/E2EELabel';
 import ChatWallpaperModal from './ChatWallpaperModal';
 import { HelloTuneSettings } from './HelloTuneSettings';
 import { useNavigate } from 'react-router-dom';
@@ -333,6 +334,7 @@ export const MessengerDirectSettings: React.FC<MessengerDirectSettingsProps> = (
           </h1>
           {!hideIdentity && profile.is_verified && <BadgeCheck className="h-5 w-5 text-sky-500 shrink-0" />}
         </div>
+        <E2EELabel className="mt-0.5 text-muted-foreground" />
 
         {!hideIdentity && (
           <p className="direct-settings-status mt-0.5 text-xs text-muted-foreground font-medium">

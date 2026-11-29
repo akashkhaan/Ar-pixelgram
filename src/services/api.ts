@@ -1,5 +1,6 @@
 import { markPostDeleted, markReelDeleted, filterDeletedPosts, filterDeletedReels } from '@/lib/hiddenContent';
 import { decodeStoryText } from '@/lib/storyText';
+import { decryptRows, encryptForUsers, ENCRYPTED_PREVIEW, isEncrypted } from '@/services/e2ee';
 import { dropLegacyPosts, dropLegacyReels } from '@/lib/legacyCleanup';
 import { dropRestrictedRows, isAccountRestricted } from '@/lib/accountStatus';
 import { decodeStoryShare, encodeStoryShare, sharedStoryImage, type SharedStoryRef } from '@/lib/storyShare';
@@ -627,9 +628,10 @@ export async function sendMessage(
   const { data: auth } = await supabase.auth.getUser();
   const senderId = auth?.user?.id;
 
+  const lockedContent = await encryptForUsers(content, [receiverId]);
   const payload: { receiver_id: string; content: string; sender_id?: string } = {
     receiver_id: receiverId,
-    content,
+    content: lockedContent,
   };
   if (senderId) {
     payload.sender_id = senderId;
@@ -650,7 +652,7 @@ export async function sendMessage(
     throw error;
   }
 
-  const msg: Message = (data || {
+  const msg: Message = (data ? { ...(data as Message), content } : {
     id: `msg_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
     sender_id: senderId || '',
     receiver_id: receiverId,
@@ -662,7 +664,7 @@ export async function sendMessage(
   // Receiver ko notification + phone push (app band ho tab bhi).
   try {
     if (senderId && senderId !== receiverId) {
-      const preview = phonePreview(content);
+      const preview = isEncrypted(lockedContent) ? ENCRYPTED_PREVIEW : phonePreview(content);
       await createNotification(receiverId, 'message', senderId, undefined, undefined, preview);
     }
   } catch (e) {
@@ -679,7 +681,7 @@ export async function getMessages(userAId: string, userBId: string, limit = 100)
     .or(`and(sender_id.eq.${userAId},receiver_id.eq.${userBId}),and(sender_id.eq.${userBId},receiver_id.eq.${userAId})`)
     .order('created_at', { ascending: limit !== 1 })
     .limit(limit);
-  return Array.isArray(data) ? data : [];
+  return Array.isArray(data) ? decryptRows(data as Message[]) : [];
 }
 
 export async function markMessagesAsSeen(senderId: string, receiverId: string): Promise<void> {
