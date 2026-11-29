@@ -1,39 +1,39 @@
 import useGoBack from '@/hooks/use-go-back';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import MobileLayout from '@/components/layouts/MobileLayout';
 import { useLanguage, LANGUAGES, type LangCode } from '@/contexts/LanguageContext';
-import { Input } from '@/components/ui/input';
-import { ArrowLeft, Check, Search } from 'lucide-react';
-import { cn } from '@/lib/utils';
-import { toast } from 'sonner';
+import { ArrowLeft } from 'lucide-react';
 import GlassSearch from '@/components/common/GlassSearch';
 
 const LanguagePage: React.FC = () => {
   const navigate = useNavigate();
   const goBack = useGoBack("/settings");
-  const { lang, setLang, currentLanguage } = useLanguage();
+  const { lang, setLang } = useLanguage();
   const [query, setQuery] = useState('');
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return LANGUAGES;
-    return LANGUAGES.filter(
-      l =>
-        l.name.toLowerCase().includes(q) ||
-        l.nativeName.toLowerCase().includes(q) ||
-        l.code.toLowerCase().includes(q)
-    );
+  const frameRef = useRef<HTMLIFrameElement>(null);
+  const [initialLang] = useState(lang);
+
+  useEffect(() => {
+    frameRef.current?.contentWindow?.postMessage({ type: 'filter', q: query }, '*');
   }, [query]);
 
-  const handleSelect = (code: LangCode, name: string) => {
-    setLang(code);
-    toast.success(`${name} selected`);
-  };
+  useEffect(() => {
+    const onMsg = (e: MessageEvent) => {
+      if (e.source !== frameRef.current?.contentWindow) return;
+      const d = e.data;
+      if (d?.type === 'lang-select' && LANGUAGES.some(l => l.code === d.code)) {
+        setLang(d.code as LangCode);
+      }
+    };
+    window.addEventListener('message', onMsg);
+    return () => window.removeEventListener('message', onMsg);
+  }, [setLang]);
 
   return (
     <MobileLayout>
-      <div className="page-transition pb-24">
+      <div className="page-transition">
         <div className="sticky top-0 z-10 bg-background/90 backdrop-blur border-b border-border px-3 py-3">
           <div className="flex items-center gap-2">
             <button
@@ -53,46 +53,14 @@ const LanguagePage: React.FC = () => {
           </div>
         </div>
 
-        <div className="px-4 pt-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">Current</p>
-          <div className="flex items-center gap-3 glass-card rounded-xl px-4 py-3 mb-5">
-            <span className="text-2xl">{currentLanguage.flag}</span>
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-semibold text-foreground truncate">{currentLanguage.nativeName}</p>
-              <p className="text-xs text-muted-foreground truncate">{currentLanguage.name}</p>
-            </div>
-            <Check className="w-4 h-4 text-primary" />
-          </div>
-
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">All languages</p>
-          <div className="space-y-1.5">
-            {filtered.map(language => {
-              const isSelected = lang === language.code;
-              return (
-                <button
-                  key={language.code}
-                  onClick={() => handleSelect(language.code, language.name)}
-                  className={cn(
-                    'w-full flex items-center gap-3 px-4 py-3 rounded-xl border transition-colors text-left',
-                    isSelected ? 'border-primary bg-primary/10' : 'border-border hover:bg-muted/60'
-                  )}
-                >
-                  <span className="text-xl shrink-0">{language.flag}</span>
-                  <div className="flex-1 min-w-0">
-                    <p className={cn('text-sm font-medium truncate', isSelected ? 'text-primary' : 'text-foreground')}>
-                      {language.nativeName}
-                    </p>
-                    <p className="text-xs text-muted-foreground truncate">{language.name}</p>
-                  </div>
-                  {isSelected && <Check className="w-4 h-4 text-primary shrink-0" />}
-                </button>
-              );
-            })}
-            {filtered.length === 0 && (
-              <p className="text-sm text-muted-foreground text-center py-8">No language found</p>
-            )}
-          </div>
-        </div>
+        <iframe
+          ref={frameRef}
+          title="Language"
+          src={`/language.html?lang=${initialLang}`}
+          onLoad={() => frameRef.current?.contentWindow?.postMessage({ type: 'filter', q: query }, '*')}
+          className="w-full border-0 block"
+          style={{ height: 'calc(100dvh - 120px)' }}
+        />
       </div>
     </MobileLayout>
   );
