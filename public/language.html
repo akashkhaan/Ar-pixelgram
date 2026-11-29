@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<title>Language</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--text:#14172b;--mut:#7b8099;--line:#eceef7;--tint:#f4f5fb;--g1:#6a5cff;--g2:#ff5fa2;color-scheme:light}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{font-family:"Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans","Noto Sans Devanagari","Noto Sans Tamil","Noto Sans Telugu","Noto Sans Bengali","Noto Sans Gujarati","Noto Sans Gurmukhi","Noto Naskh Arabic","Noto Sans Kannada",sans-serif;
+  color:var(--text);background:#fff;overflow:hidden}
+button{font-family:inherit;color:inherit;border:0;background:transparent;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+svg{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+
+.page{position:fixed;inset:0;display:flex;flex-direction:column;background:#fff}
+.scroll{flex:1;overflow-y:auto;padding:max(10px,env(safe-area-inset-top)) 20px 40px;scrollbar-width:none;overscroll-behavior:contain}
+.scroll::-webkit-scrollbar{display:none}
+.lab{font-size:12.5px;font-weight:800;letter-spacing:.12em;color:var(--mut);padding:18px 2px 10px}
+.flip{display:inline-block;animation:flp .6s cubic-bezier(.2,.9,.25,1.1)}
+@keyframes flp{from{transform:rotateX(90deg) translateY(10px);opacity:0}}
+
+/* flags */
+.fg{flex:none;width:44px;height:32px;border-radius:7px;overflow:hidden;box-shadow:0 3px 8px -2px rgba(20,23,43,.4),0 0 0 1px rgba(20,23,43,.08);display:block;will-change:transform}
+.fg svg{width:100%;height:100%;display:block;stroke:none}
+
+/* current card */
+.cur{position:relative;display:flex;align-items:center;gap:16px;padding:18px 18px;border-radius:26px;overflow:hidden;contain:paint;
+  background:linear-gradient(120deg,hsl(var(--h) 90% 96%),hsl(calc(var(--h) + 40) 90% 93%));box-shadow:0 10px 24px -14px hsl(var(--h) 75% 45%),0 0 0 1.5px hsl(var(--h) 80% 88%)}
+.cur::after{content:"";position:absolute;top:0;bottom:0;left:0;width:60%;background:linear-gradient(110deg,transparent,rgba(255,255,255,.8),transparent);transform:translateX(-130%);animation:shn 5s ease-in-out 1.2s infinite;will-change:transform;pointer-events:none}
+@keyframes shn{30%,100%{transform:translateX(230%)}}
+.cur .fg{width:56px;height:40px;border-radius:10px}
+.cur .nm{flex:1;min-width:0}
+.nm b{display:block;font-size:19px;font-weight:800;letter-spacing:-.01em;line-height:1.25}
+.nm span{display:block;font-size:14px;color:var(--mut);font-weight:600;margin-top:3px}
+.ck{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:#fff;background:linear-gradient(135deg,var(--g1),var(--g2));box-shadow:0 5px 10px -4px rgba(106,92,255,.8)}
+.ck svg{width:18px;height:18px;stroke-width:3}
+.ck path{stroke-dasharray:24;stroke-dashoffset:0}
+.ck.draw{animation:ckp .7s cubic-bezier(.34,1.8,.5,1)}
+.ck.draw path{animation:dr .5s ease-out .15s backwards}
+@keyframes ckp{from{transform:scale(0) rotate(-120deg)}}
+@keyframes dr{from{stroke-dashoffset:24}}
+
+/* list */
+.list{display:flex;flex-direction:column;gap:4px}
+.lr{position:relative;display:flex;align-items:center;gap:16px;width:100%;padding:13px 14px;border-radius:20px;text-align:left;border:2px solid transparent;overflow:hidden;contain:layout paint;will-change:transform}
+.lr:active{background:var(--tint)}
+.lr .nm{flex:1;min-width:0}
+.lr .ck{opacity:0;transform:scale(0)}
+.lr.sel{background:linear-gradient(120deg,hsl(var(--h) 90% 96%),hsl(calc(var(--h) + 40) 90% 95%)) padding-box,linear-gradient(120deg,hsl(var(--h) 90% 62%),hsl(calc(var(--h) + 70) 90% 62%)) border-box}
+.lr.sel .ck{opacity:1;transform:none}
+.lr .tap{position:absolute;border-radius:50%;pointer-events:none;background:hsl(var(--h) 90% 70%);opacity:.35;transform:scale(0);will-change:transform,opacity}
+
+.wv{position:fixed;left:0;top:0;z-index:50;pointer-events:none;visibility:hidden;border-radius:50%;will-change:transform;backface-visibility:hidden}
+.hi{position:fixed;inset:0;z-index:51;pointer-events:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:#fff;text-align:center;opacity:0;padding:20px;transition:opacity .22s}
+.hi.show{opacity:1}
+.hi .g{font-size:46px;font-weight:800;letter-spacing:-.02em;line-height:1.25;text-shadow:0 6px 18px rgba(0,0,0,.25);transform:scale(.4);will-change:transform}
+.hi .e{font-size:15px;font-weight:800;opacity:0;letter-spacing:.08em;text-transform:uppercase;transform:translateY(12px)}
+.hi.show .g{animation:gp .75s cubic-bezier(.34,1.7,.5,1) forwards}
+.hi.show .e{animation:ep .45s ease-out .25s forwards}
+@keyframes gp{to{transform:none}}
+@keyframes ep{to{opacity:.92;transform:none}}
+.hi .fgb{width:88px;height:62px;border-radius:12px;overflow:hidden;box-shadow:0 8px 20px -6px rgba(0,0,0,.4),0 0 0 3px rgba(255,255,255,.9);transform:scale(0);will-change:transform}
+.hi.show .fgb{animation:gp .75s cubic-bezier(.34,1.7,.5,1) .05s forwards,wob 2.2s ease-in-out .8s infinite}
+@keyframes wob{0%,100%{transform:perspective(300px) rotateY(-16deg) rotateZ(-3deg)}50%{transform:perspective(300px) rotateY(16deg) rotateZ(3deg)}}
+.hi .fgb svg{width:100%;height:100%;display:block;stroke:none}
+.pt{position:fixed;z-index:90;pointer-events:none;will-change:transform,opacity;font-weight:800}
+.rg{position:fixed;z-index:60;pointer-events:none;border-radius:50%;border:3px solid var(--g2);will-change:transform,opacity}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute"><defs>
+  <symbol id="f-in" viewBox="0 0 34 24"><rect width="34" height="8" fill="#ff9933"/><rect y="8" width="34" height="8" fill="#fff"/><rect y="16" width="34" height="8" fill="#138808"/><circle cx="17" cy="12" r="3.2" fill="none" stroke="#000080" stroke-width="1"/><circle cx="17" cy="12" r=".9" fill="#000080"/></symbol>
+  <symbol id="f-uk" viewBox="0 0 34 24"><rect width="34" height="24" fill="#012169"/><path d="M0 0L34 24M34 0L0 24" stroke="#fff" stroke-width="4.5"/><path d="M0 0L34 24M34 0L0 24" stroke="#c8102e" stroke-width="1.8"/><path d="M17 0V24M0 12H34" stroke="#fff" stroke-width="7"/><path d="M17 0V24M0 12H34" stroke="#c8102e" stroke-width="4"/></symbol>
+  <symbol id="f-pk" viewBox="0 0 34 24"><rect width="34" height="24" fill="#01411c"/><rect width="8.5" height="24" fill="#fff"/><circle cx="21.5" cy="12" r="6" fill="#fff"/><circle cx="23.5" cy="10.8" r="5.1" fill="#01411c"/><path d="M25.2 8.2l.7 1.9 2 .1-1.6 1.2.6 1.9-1.7-1.1-1.7 1.1.6-1.9-1.6-1.2 2-.1z" fill="#fff"/></symbol>
+</defs></svg>
+
+<main class="page">
+  <div class="scroll" id="scroll">
+    <div class="lab"><span id="l1">CURRENT</span></div>
+    <div class="cur" id="cur"></div>
+    <div class="lab"><span id="l2">ALL LANGUAGES</span></div>
+    <div class="list" id="list"></div>
+  </div>
+</main>
+
+<div class="wv" id="wv"></div>
+<div class="hi" id="hi"><span class="fgb"><svg id="hiF"><use href="#f-in"/></svg></span><div class="g" id="hiG"></div><div class="e" id="hiE"></div></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const langs = [
+  {id:'hi', n:'हिन्दी', e:'Hindi', f:'in', h:28, hello:'नमस्ते', t:['वर्तमान','सभी भाषाएँ','भाषा']},
+  {id:'en', n:'English', e:'English', f:'uk', h:225, hello:'Hello', t:['CURRENT','ALL LANGUAGES','Language']},
+  {id:'ta', n:'தமிழ்', e:'Tamil', f:'in', h:350, hello:'வணக்கம்', t:['தற்போதைய','அனைத்து மொழிகள்','மொழி']},
+  {id:'te', n:'తెలుగు', e:'Telugu', f:'in', h:165, hello:'నమస్కారం', t:['ప్రస్తుతం','అన్ని భాషలు','భాష']},
+  {id:'bn', n:'বাংলা', e:'Bengali', f:'in', h:190, hello:'নমস্কার', t:['বর্তমান','সব ভাষা','ভাষা']},
+  {id:'mr', n:'मराठी', e:'Marathi', f:'in', h:12, hello:'नमस्कार', t:['सध्याची','सर्व भाषा','भाषा']},
+  {id:'gu', n:'ગુજરાતી', e:'Gujarati', f:'in', h:48, hello:'નમસ્તે', t:['વર્તમાન','બધી ભાષાઓ','ભાષા']},
+  {id:'pa', n:'ਪੰਜਾਬੀ', e:'Punjabi', f:'in', h:95, hello:'ਸਤ ਸ੍ਰੀ ਅਕਾਲ', t:['ਮੌਜੂਦਾ','ਸਾਰੀਆਂ ਭਾਸ਼ਾਵਾਂ','ਭਾਸ਼ਾ']},
+  {id:'ur', n:'اردو', e:'Urdu', f:'pk', h:140, hello:'آداب', t:['موجودہ','تمام زبانیں','زبان']},
+  {id:'kn', n:'ಕನ್ನಡ', e:'Kannada', f:'in', h:5, hello:'ನಮಸ್ಕಾರ', t:['ಪ್ರಸ್ತುತ','ಎಲ್ಲಾ ಭಾಷೆಗಳು','ಭಾಷೆ']}
+];
+const _q = new URLSearchParams(location.search).get('lang');
+let sel = langs.find(l => l.id === _q) || langs[0], busy = false;
+
+const flag = f => `<span class="fg"><svg viewBox="0 0 34 24"><use href="#f-${f}"/></svg></span>`;
+const CHK = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+
+/* ---------- effects ---------- */
+let AC;
+const warm = () => { try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); AC.state === 'suspended' && AC.resume(); } catch (e) {} };
+addEventListener('pointerdown', warm, {once:true, passive:true});
+function tone(list){ try { warm(); list.forEach(([f,t]) => { const o = AC.createOscillator(), g = AC.createGain(); o.type = 'sine'; o.frequency.value = f; o.connect(g); g.connect(AC.destination); const T = AC.currentTime + t; g.gain.setValueAtTime(.0001,T); g.gain.exponentialRampToValueAtTime(.07,T+.02); g.gain.exponentialRampToValueAtTime(.0001,T+.2); o.start(T); o.stop(T+.22); }); } catch (e) {} }
+const buzz = p => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} };
+const center = el => { const r = el.getBoundingClientRect(); return {x:r.left + r.width / 2, y:r.top + r.height / 2, r}; };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const seg = (() => { try { const s = new Intl.Segmenter(undefined, {granularity:'grapheme'}); return t => [...s.segment(t)].map(x => x.segment); } catch (e) { return t => [t]; } })();
+
+/* particles: the greeting's own letters + colour dots fly out (transform/opacity only) */
+function burst(x, y, h, letters){
+  const items = [];
+  letters.forEach(ch => { if (ch.trim()) items.push({t:ch, big:true}); });
+  for (let k = 0; k < 16; k++) items.push({t:'', big:false});
+  items.forEach((it, k) => {
+    const d = document.createElement('i'); d.className = 'pt';
+    if (it.big) { d.textContent = it.t; d.style.cssText = `left:${x}px;top:${y}px;font-style:normal;font-size:${22 + Math.random() * 14}px;color:hsl(${(h + Math.random() * 60) % 360} 85% 52%)`; }
+    else { const z = 6 + Math.random() * 7; d.style.cssText = `left:${x}px;top:${y}px;width:${z}px;height:${z}px;border-radius:${Math.random() > .5 ? '50%' : '2px'};background:hsl(${(h + Math.random() * 180 - 20 + 360) % 360} 90% 60%)`; }
+    document.body.append(d);
+    const a = Math.random() * 6.283, v = 60 + Math.random() * 110, rot = (Math.random() - .5) * 360;
+    d.animate([
+      {transform:'translate(-50%,-50%) scale(.2)', opacity:1},
+      {transform:`translate(calc(-50% + ${Math.cos(a) * v}px),calc(-50% + ${Math.sin(a) * v}px)) scale(1) rotate(${rot}deg)`, opacity:1, offset:.55},
+      {transform:`translate(calc(-50% + ${Math.cos(a) * v * 1.15}px),calc(-50% + ${Math.sin(a) * v + 70}px)) scale(.5) rotate(${rot * 1.4}deg)`, opacity:0}
+    ], {duration:1000 + Math.random() * 500, easing:'cubic-bezier(.2,.8,.3,1)'}).onfinish = () => d.remove();
+  });
+}
+function ring(x, y, h){
+  for (let k = 0; k < 2; k++) {
+    const d = document.createElement('i'); d.className = 'rg'; d.style.cssText = `left:${x}px;top:${y}px;width:40px;height:40px;margin:-20px 0 0 -20px;border-color:hsl(${h} 90% 60%)`; document.body.append(d);
+    d.animate([{transform:'scale(.6)',opacity:.85},{transform:'scale(4)',opacity:0}],{duration:850,delay:k * 140,easing:'ease-out',fill:'backwards'}).onfinish = () => d.remove();
+  }
+}
+
+/* ---------- render ---------- */
+function paintCurrent(l){
+  const c = $('cur'); c.style.setProperty('--h', l.h);
+  c.innerHTML = flag(l.f) + `<div class="nm"><b></b><span></span></div><span class="ck">${CHK}</span>`;
+  c.querySelector('b').textContent = l.n; c.querySelector('.nm span').textContent = l.e;
+}
+function paintLabels(l){
+  [['l1', l.t[0]], ['l2', l.t[1]]].forEach(([id, t]) => { const s = $(id); s.textContent = t; s.classList.remove('flip'); void s.offsetWidth; s.classList.add('flip'); });
+}
+const list = $('list'), rows = {};
+langs.forEach(l => {
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'lr' + (l === sel ? ' sel' : ''); b.style.setProperty('--h', l.h);
+  b.innerHTML = flag(l.f) + `<span class="nm"><b></b><span></span></span><span class="ck">${CHK}</span>`;
+  b.querySelector('b').textContent = l.n; b.querySelector('.nm span').textContent = l.e;
+  b.addEventListener('click', e => choose(l, b, e));
+  list.append(b); rows[l.id] = b;
+});
+paintCurrent(sel);
+[['l1', sel.t[0]], ['l2', sel.t[1]]].forEach(([id, t]) => { $(id).textContent = t; });
+addEventListener('message', e => { const d = e.data || {}; if (d.type === 'filter') { const q = String(d.q || '').trim().toLowerCase(); langs.forEach(l => { rows[l.id].style.display = (!q || l.n.toLowerCase().includes(q) || l.e.toLowerCase().includes(q) || l.id.includes(q)) ? '' : 'none'; }); } });
+
+/* rows spring in one by one (on load and again after a language change) */
+function enter(){
+  [...list.children].forEach((r, i) => r.animate([{transform:'translateY(26px) scale(.96)', opacity:0},{transform:'translateY(-3px) scale(1.01)', opacity:1, offset:.7},{transform:'none', opacity:1}],
+    {duration:600, delay:60 + i * 45, easing:'cubic-bezier(.2,.9,.25,1)', fill:'backwards'}));
+  const c = $('cur'); c.animate([{transform:'translateY(18px) scale(.97)', opacity:0},{transform:'none', opacity:1}],{duration:560,easing:'cubic-bezier(.2,.9,.25,1)',fill:'backwards'});
+}
+enter();
+
+/* ---------- choose a language ---------- */
+const wv = $('wv'), hi = $('hi');
+async function choose(l, row, ev){
+  if (busy || l === sel) return; busy = true; buzz(16);
+  const fl = row.querySelector('.fg'), rr = row.getBoundingClientRect();
+  // press feedback
+  const tp = document.createElement('i'); tp.className = 'tap'; const sz = Math.max(rr.width, 160);
+  tp.style.cssText = `width:${sz}px;height:${sz}px;left:${(ev.clientX || rr.left + 40) - rr.left - sz / 2}px;top:${(ev.clientY || rr.top + 30) - rr.top - sz / 2}px`;
+  row.append(tp); tp.animate([{transform:'scale(0)',opacity:.4},{transform:'scale(1.4)',opacity:0}],{duration:550,easing:'ease-out'}).onfinish = () => tp.remove();
+  row.animate([{transform:'scale(1)'},{transform:'scale(.97)',offset:.3},{transform:'scale(1.02)',offset:.65},{transform:'scale(1)'}],{duration:480,easing:'ease-out'});
+  fl.animate([{transform:'scale(1)'},{transform:'scale(1.4) rotate(-12deg)',offset:.45},{transform:'scale(1)'}],{duration:520,easing:'cubic-bezier(.34,1.7,.5,1)'});
+  await sleep(150);
+
+  // 1) colour wave: a real circle, only scaled (GPU) from the flag
+  const t = center(fl), R = Math.hypot(Math.max(t.x, innerWidth - t.x), Math.max(t.y, innerHeight - t.y)) + 50;
+  wv.getAnimations().forEach(a => a.cancel());
+  wv.style.cssText = `width:${2 * R}px;height:${2 * R}px;visibility:visible;opacity:1;background:linear-gradient(140deg,hsl(${l.h} 90% 60%),hsl(${l.h + 50} 85% 48%))`;
+  const at = `translate(${t.x - R}px,${t.y - R}px)`;
+  tone([[392,0],[523,.08]]);
+  await wv.animate([{transform:`${at} scale(0)`},{transform:`${at} scale(1)`}],{duration:620,easing:'cubic-bezier(.6,0,.3,1)',fill:'forwards'}).finished;
+
+  // 2) covered: swap everything, greet in the new language
+  rows[sel.id].classList.remove('sel'); row.classList.add('sel'); sel = l;
+  try { parent.postMessage({type:'lang-select', code:l.id, name:l.e}, '*'); } catch (e) {}
+  paintCurrent(l); paintLabels(l); $('scroll').scrollTo({top:0});
+  $('hiF').innerHTML = `<use href="#f-${l.f}"/>`; $('hiG').textContent = l.hello; $('hiE').textContent = l.e;
+  hi.classList.remove('show'); void hi.offsetWidth; hi.classList.add('show');
+  tone([[523,0],[659,.1],[784,.2]]); buzz([10, 30, 10]);
+  await sleep(1000);
+  hi.classList.remove('show');
+
+  // 3) the wave shrinks into the CURRENT flag while the list springs back in
+  const cf = document.querySelector('#cur .fg'), c = center(cf);
+  cf.style.visibility = 'hidden';
+  enter();
+  const k = (c.r.height / 2) / R;
+  await wv.animate([{transform:`${at} scale(1)`},{transform:`translate(${c.x - R}px,${c.y - R}px) scale(${k})`}],{duration:850,easing:'cubic-bezier(.7,0,.2,1)',fill:'forwards'}).finished;
+
+  // 4) landing
+  wv.animate([{opacity:1},{opacity:0}],{duration:200,fill:'forwards'}).finished.then(() => { wv.style.visibility = 'hidden'; });
+  cf.style.visibility = 'visible';
+  cf.animate([{transform:'scale(.4) rotate(-30deg)'},{transform:'scale(1.3) rotate(8deg)',offset:.55},{transform:'scale(1)'}],{duration:600,easing:'ease-out'});
+  const ck = document.querySelector('#cur .ck'); ck.classList.add('draw');
+  burst(c.x, c.y, l.h, seg(l.hello)); ring(c.x, c.y, l.h); tone([[784,0],[1047,.1]]); buzz([12, 40, 24]);
+  $('cur').animate([{transform:'scale(1)'},{transform:'scale(1.03)',offset:.4},{transform:'scale(1)'}],{duration:520,easing:'cubic-bezier(.34,1.6,.5,1)'});
+  await sleep(500);
+  busy = false;
+}
+</script>
+</body>
+</html>
