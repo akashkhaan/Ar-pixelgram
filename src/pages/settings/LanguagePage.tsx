@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import GlassSearch from '@/components/common/GlassSearch';
 import { useLanguage, LANGUAGES, type LangCode } from '@/contexts/LanguageContext';
 
-const LANG_PAGE_VERSION = '3';
+const LANG_PAGE_VERSION = '4';   // 'By country' + 135 languages
 
 const LanguagePage: React.FC = () => {
   const { lang, setLang } = useLanguage();
