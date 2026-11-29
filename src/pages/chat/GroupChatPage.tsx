@@ -935,6 +935,26 @@ const GroupChatPage: React.FC = () => {
         .group-chat-wrap .tool-btn:active {
           transform: scale(.9);
         }
+
+        /* ===== New Pixelgram design (HTML) — sirf look, kaam same ===== */
+        .dark .group-chat-wrap { --bg:#0b0a12; --s1:#1e1c2e; --s2:#1b1929; --mute:#8f8da6; --line:#2a2640; --grad:linear-gradient(110deg,#f0449a,#8b4cf0); }
+        .group-chat-wrap { font-family:"Plus Jakarta Sans",system-ui,-apple-system,sans-serif; }
+        .dark .group-chat-wrap:not([style*="background-image"]) { background:radial-gradient(80% 30% at 50% 0,rgba(110,60,200,.2),transparent),#0b0a12; }
+        .dark .group-chat-wrap .chh { background:rgba(18,16,30,.85) !important; backdrop-filter:blur(14px) !important; -webkit-backdrop-filter:blur(14px) !important; box-shadow:0 6px 20px rgba(0,0,0,.3) !important; }
+        .group-chat-wrap .back, .group-chat-wrap .head-action-btn, .group-chat-wrap .tool-btn { width:40px; height:40px; border-radius:50%; border:0; }
+        .dark .group-chat-wrap .back, .dark .group-chat-wrap .head-action-btn, .dark .group-chat-wrap .tool-btn { background:#1b1929; color:#c2bfdc; }
+        .group-chat-wrap .back:active, .group-chat-wrap .head-action-btn:active, .group-chat-wrap .tool-btn:active { transform:scale(.86); }
+        .group-chat-wrap .t b { font-weight:700; letter-spacing:-.2px; }
+        .dark .group-chat-wrap .t small.on { color:#7be0a4; }
+        .dark .group-chat-wrap #group-msgs { background-image:none; }
+        .group-chat-wrap .tm { font-size:11px; padding:2px 10px; border-radius:1rem; }
+        .dark .group-chat-wrap .tm { background:#15131f; color:#8f8da6; }
+        .dark .group-chat-wrap .send-bar { background:rgba(14,12,24,.9); border-top:0; }
+        .group-chat-wrap .send-bar input, .group-chat-wrap .chat-composer-input { border-width:1.5px; border-radius:24px; }
+        .dark .group-chat-wrap .send-bar input, .dark .group-chat-wrap .chat-composer-input { background:#161425; border-color:#2a2640; }
+        .group-chat-wrap .send-bar input:focus, .group-chat-wrap .chat-composer-input:focus { border-color:#e0457a; box-shadow:0 0 0 3px rgba(224,69,122,.15); }
+        .group-chat-wrap .send-btn { background:linear-gradient(110deg,#f0449a,#8b4cf0); box-shadow:0 6px 16px rgba(224,69,122,.4); }
+        .group-chat-wrap .send-btn:active { transform:scale(.85); }
       `}</style>
       <div
         className="group-chat-wrap"

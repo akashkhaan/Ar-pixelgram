@@ -674,6 +674,26 @@ const ChatPage: React.FC = () => {
         .chat-wrap .tool-btn:active {
           transform: scale(.9);
         }
+
+        /* ===== New Pixelgram design (HTML) — sirf look, kaam same ===== */
+        .dark .chat-wrap { --bg:#0b0a12; --s1:#1e1c2e; --s2:#1b1929; --mute:#8f8da6; --line:#2a2640; --grad:linear-gradient(110deg,#f0449a,#8b4cf0); }
+        .chat-wrap { font-family:"Plus Jakarta Sans",system-ui,-apple-system,sans-serif; }
+        .dark .chat-wrap:not([style*="background-image"]) { background:radial-gradient(80% 30% at 50% 0,rgba(110,60,200,.2),transparent),#0b0a12; }
+        .dark .chat-wrap .chh { background:rgba(18,16,30,.85) !important; backdrop-filter:blur(14px) !important; -webkit-backdrop-filter:blur(14px) !important; box-shadow:0 6px 20px rgba(0,0,0,.3) !important; }
+        .chat-wrap .back, .chat-wrap .head-action-btn, .chat-wrap .tool-btn { width:40px; height:40px; border-radius:50%; border:0; }
+        .dark .chat-wrap .back, .dark .chat-wrap .head-action-btn, .dark .chat-wrap .tool-btn { background:#1b1929; color:#c2bfdc; }
+        .chat-wrap .back:active, .chat-wrap .head-action-btn:active, .chat-wrap .tool-btn:active { transform:scale(.86); }
+        .chat-wrap .t b { font-weight:700; letter-spacing:-.2px; }
+        .dark .chat-wrap .t small.on { color:#7be0a4; }
+        .dark .chat-wrap #msgs { background-image:none; }
+        .chat-wrap .tm { font-size:11px; padding:2px 10px; border-radius:1rem; }
+        .dark .chat-wrap .tm { background:#15131f; color:#8f8da6; }
+        .dark .chat-wrap .send-bar { background:rgba(14,12,24,.9); border-top:0; }
+        .chat-wrap .send-bar input, .chat-wrap .chat-composer-input { border-width:1.5px; border-radius:24px; }
+        .dark .chat-wrap .send-bar input, .dark .chat-wrap .chat-composer-input { background:#161425; border-color:#2a2640; }
+        .chat-wrap .send-bar input:focus, .chat-wrap .chat-composer-input:focus { border-color:#e0457a; box-shadow:0 0 0 3px rgba(224,69,122,.15); }
+        .chat-wrap .send-btn { background:linear-gradient(110deg,#f0449a,#8b4cf0); box-shadow:0 6px 16px rgba(224,69,122,.4); }
+        .chat-wrap .send-btn:active { transform:scale(.85); }
       `}</style>
       <div
         className="chat-wrap"
@@ -1016,7 +1036,7 @@ const ChatPage: React.FC = () => {
                                 'w-fit max-w-full px-4 py-2 rounded-[20px] text-[15px] leading-snug shadow-2xs transition-all cursor-pointer select-text',
                                 isMe
                                   ? cn('rounded-br-[4px] text-white', activeTheme.bubble)
-                                  : 'bg-muted/80 text-foreground rounded-bl-[4px] border border-border/70 shadow-2xs'
+                                  : 'bg-muted/80 dark:bg-[#1e1c2e] text-foreground rounded-bl-[4px] border border-border/70 dark:border-transparent shadow-2xs'
                               )}
                             >
                               <div className="whitespace-pre-wrap break-words [word-break:break-word] select-text">

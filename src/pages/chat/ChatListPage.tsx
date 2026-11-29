@@ -1069,6 +1069,21 @@ const ChatListPage: React.FC = () => {
           font-size: 14px;
           line-height: 1;
         }
+
+        /* ===== New Pixelgram design (HTML) — sirf chat list rows ===== */
+        .row { background:transparent; border:0; margin-bottom:2px; padding:12px 10px; border-radius:1.2rem; gap:14px; }
+        .row:hover, .row:active { background:rgba(255,255,255,.06); }
+        .row { animation:pgRin .5s both; animation-delay:calc(var(--d,0) * 55ms); }
+        @keyframes pgRin { from { opacity:0; transform:translateY(1rem); } }
+        .row.unread { background:linear-gradient(135deg,rgba(240,68,154,.12),rgba(139,76,240,.1)); border:0; }
+        .row .av .ph { border:0; box-shadow:inset -5px -7px 12px rgba(0,0,0,.28),inset 4px 4px 9px rgba(255,255,255,.35),0 8px 14px rgba(139,76,240,.45); background:linear-gradient(135deg,#6f4cf0,#c04ad6); }
+        .row .av .ph > div { background:transparent; color:#fff !important; font-weight:800; font-size:20px; text-shadow:0 2px 4px rgba(0,0,0,.25); }
+        .row .av::after { content:""; position:absolute; z-index:2; left:15%; top:7%; width:56%; height:32%; border-radius:50%; background:linear-gradient(rgba(255,255,255,.55),transparent); pointer-events:none; }
+        .row .nm { font-size:16.5px; font-weight:700; letter-spacing:-.2px; }
+        .row .lm { font-size:14px; }
+        .row .meta { font-size:12px; }
+        .row-action-btn { width:35px; height:35px; background:#1b1929; color:#c2bfdc; }
+        .row-action-btn:active { transform:scale(.86); }
       `}</style>
 
       <PullToRefresh onRefresh={load}>
