@@ -15,6 +15,7 @@ import type { MusicTrack } from "@/services/music";
 import type { UserNote } from "@/services/notes";
 import { postUserNote, deleteUserNote } from "@/services/notes";
 import { toast } from "sonner";
+import { PgnStyle, pgnDust } from "./noteStyle";
 
 interface Props {
   open: boolean;
@@ -41,6 +42,8 @@ export const CreateNoteModal: React.FC<Props> = ({
   const [isPlaying, setIsPlaying] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  const bubRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (open) {
@@ -131,6 +134,8 @@ export const CreateNoteModal: React.FC<Props> = ({
             }
           : null
       );
+      cardRef.current?.classList.add("pgn-out");
+      await new Promise((r) => setTimeout(r, 420));
       toast.success("Note share ho gaya! ✨");
       onNoteCreated(note);
       onClose();
@@ -146,6 +151,9 @@ export const CreateNoteModal: React.FC<Props> = ({
     setSubmitting(true);
     try {
       await deleteUserNote(existingNote.id);
+      pgnDust(bubRef.current);
+      bubRef.current?.classList.add("pgn-die");
+      await new Promise((r) => setTimeout(r, 520));
       toast.success("Note delete ho gaya");
       onNoteCreated(null);
       onClose();
@@ -159,14 +167,15 @@ export const CreateNoteModal: React.FC<Props> = ({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-      <div className="relative w-full max-w-sm rounded-3xl bg-card border border-border/80 shadow-2xl overflow-hidden flex flex-col">
+    <div className="pgn-modal">
+      <PgnStyle />
+      <div ref={cardRef} className="pgn-card relative w-full max-w-sm rounded-3xl bg-card border border-border/80 shadow-2xl overflow-hidden flex flex-col">
         {/* Top Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-border/40">
           <button
             type="button"
             onClick={handleDismiss}
-            className="p-1 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-colors"
+            className="pgn-ib"
           >
             <X className="w-5 h-5" />
           </button>
@@ -177,7 +186,7 @@ export const CreateNoteModal: React.FC<Props> = ({
             type="button"
             disabled={submitting || (!text.trim() && !selectedTrack)}
             onClick={handleShare}
-            className="px-4 py-1.5 rounded-full bg-primary text-primary-foreground font-semibold text-xs disabled:opacity-40 shadow-xs hover:bg-primary/90 transition-all flex items-center gap-1"
+            className="pgn-shr px-4 py-1.5 rounded-full bg-primary text-primary-foreground font-semibold text-xs disabled:opacity-40 shadow-xs hover:bg-primary/90 transition-all flex items-center gap-1"
           >
             <Share2 className="w-3.5 h-3.5" />
             Share
@@ -189,7 +198,7 @@ export const CreateNoteModal: React.FC<Props> = ({
           {/* Circular Avatar + Speech Bubble */}
           <div className="relative flex flex-col items-center mb-6">
             {/* Thought Bubble with text and song badge */}
-            <div className="relative mb-3.5 px-4 py-3 bg-card border border-border/80 rounded-2xl shadow-md max-w-[240px] text-center">
+            <div ref={bubRef} className="pgn-bub relative mb-3.5 px-4 py-3 bg-card border border-border/80 rounded-2xl shadow-md max-w-[240px] text-center">
               {/* Triangular / Bubble tails */}
               <div className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-3 h-3 bg-card border-r border-b border-border/80 rotate-45" />
 
@@ -240,7 +249,7 @@ export const CreateNoteModal: React.FC<Props> = ({
         {/* Music Action Section */}
         <div className="p-4 border-t border-border/40 bg-muted/20 flex flex-col gap-3">
           {selectedTrack ? (
-            <div className="flex items-center justify-between p-3 rounded-2xl bg-card border border-border/80 shadow-xs">
+            <div className="pgn-mus flex items-center justify-between p-3 rounded-2xl bg-card border border-border/80 shadow-xs">
               <div className="flex items-center gap-3 min-w-0 flex-1">
                 {/* Artwork / Music Icon with Play Button */}
                 <div
@@ -304,7 +313,7 @@ export const CreateNoteModal: React.FC<Props> = ({
             <button
               type="button"
               onClick={() => setMusicPickerOpen(true)}
-              className="flex items-center justify-center gap-2 py-3 rounded-2xl border border-dashed border-border hover:border-primary/50 bg-card hover:bg-primary/5 transition-all text-sm font-semibold text-foreground group"
+              className="pgn-mus flex items-center justify-center gap-2 py-3 rounded-2xl border border-dashed border-border hover:border-primary/50 bg-card hover:bg-primary/5 transition-all text-sm font-semibold text-foreground group"
             >
               <Music2 className="w-4 h-4 text-primary group-hover:scale-110 transition-transform" />
               <span>Add music to note</span>

@@ -1603,19 +1603,7 @@ const ChatListPage: React.FC = () => {
 
                               {unreadCount > 0 ? (
                                 <div className="badge">{unreadCount}</div>
-                              ) : (
-                                <button
-                                  type="button"
-                                  className="row-action-btn"
-                                  title="Open chat"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    navigate(`/chat/${profile.user_id}`);
-                                  }}
-                                >
-                                  <Video className="w-4 h-4" />
-                                </button>
-                              )}
+                              ) : null}
                             </div>
                           </div>
                         );
@@ -1676,17 +1664,6 @@ const ChatListPage: React.FC = () => {
                             </div>
 
                             <div className="meta">
-                              <button
-                                type="button"
-                                className="row-action-btn"
-                                title="Open group"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  navigate(`/messages/t/${groupUid}`);
-                                }}
-                              >
-                                <Video className="w-4 h-4" />
-                              </button>
                             </div>
                           </div>
                         );

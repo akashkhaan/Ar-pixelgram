@@ -32,6 +32,8 @@ interface Props {
   onNoteDeleted?: () => void;
 }
 
+import { PgnStyle, pgnDust } from "./noteStyle";
+
 export const ViewNoteModal: React.FC<Props> = ({
   open,
   onClose,
@@ -164,6 +166,10 @@ export const ViewNoteModal: React.FC<Props> = ({
     try {
       NoteAudioManager.stop();
       await deleteUserNote(note.id);
+      const bub = document.querySelector(".pgn-bub.v");
+      pgnDust(bub);
+      bub?.classList.add("pgn-die");
+      await new Promise((r) => setTimeout(r, 520));
       toast.success("Note deleted");
       if (onNoteDeleted) onNoteDeleted();
       handleClose();
@@ -203,12 +209,13 @@ export const ViewNoteModal: React.FC<Props> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4 animate-in fade-in duration-200"
+      className="pgn-modal"
       onClick={handleClose}
     >
+      <PgnStyle />
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full max-w-sm rounded-3xl bg-card border border-border/80 shadow-2xl overflow-hidden flex flex-col animate-in zoom-in-95 duration-200"
+        className="pgn-card relative w-full max-w-sm rounded-3xl bg-card border border-border/80 shadow-2xl overflow-hidden flex flex-col"
       >
         {/* Top Header */}
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-border/40 bg-card/90">
@@ -244,7 +251,7 @@ export const ViewNoteModal: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={handleDelete}
-                className="p-1.5 rounded-full text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
+                className="pgn-ib"
                 title="Delete note"
               >
                 <Trash2 className="w-4 h-4" />
@@ -253,7 +260,7 @@ export const ViewNoteModal: React.FC<Props> = ({
             <button
               type="button"
               onClick={handleClose}
-              className="p-1.5 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-colors"
+              className="pgn-ib"
             >
               <X className="w-5 h-5" />
             </button>
@@ -263,7 +270,7 @@ export const ViewNoteModal: React.FC<Props> = ({
         {/* Note Content Display (Bubble + Avatar + Music) */}
         <div className="p-6 flex flex-col items-center justify-center bg-gradient-to-b from-primary/10 via-transparent to-transparent">
           {/* Bubble (Instagram Thought Bubble style) */}
-          <div className="relative mb-5 px-5 py-3.5 bg-card border border-border/80 rounded-2xl shadow-md max-w-[260px] text-center">
+          <div className="pgn-bub v relative mb-5 px-5 py-3.5 bg-card border border-border/80 rounded-2xl shadow-md max-w-[260px] text-center">
             {/* Thought tail dots */}
             <div className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-3 h-3 bg-card border-r border-b border-border/80 rotate-45" />
 
@@ -389,7 +396,7 @@ export const ViewNoteModal: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => setShowViewersSheet(!showViewersSheet)}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border/60 bg-muted/40 text-muted-foreground hover:text-foreground text-xs font-medium transition-all"
+                className="pgn-chip flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border/60 bg-muted/40 text-muted-foreground hover:text-foreground text-xs font-medium transition-all"
               >
                 <Eye className="w-3.5 h-3.5" />
                 <span>{viewers.length} views</span>
@@ -399,7 +406,7 @@ export const ViewNoteModal: React.FC<Props> = ({
 
           {/* Viewers list for own note */}
           {isOwnNote && showViewersSheet && (
-            <div className="w-full mt-4 p-3 bg-muted/20 border border-border/60 rounded-2xl max-h-48 overflow-y-auto">
+            <div className="pgn-seen w-full mt-4 p-3 bg-muted/20 border border-border/60 rounded-2xl max-h-48 overflow-y-auto">
               <div className="text-xs font-bold text-muted-foreground mb-2 px-1">
                 Seen by ({viewers.length})
               </div>
