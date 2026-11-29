@@ -43,6 +43,8 @@ import { Input } from '@/components/ui/input';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/db/supabase';
 import { joinGroupCallLive } from '@/lib/groupCallLive';
+import { groupInviteShareUrl } from '@/lib/shareLinks';
+import { fetchGroupNicknames, saveGroupNickname } from '@/services/groupNicknames';
 import { cn } from '@/lib/utils';
 import { uploadChatMedia } from '@/services/api';
 import {
@@ -261,6 +263,28 @@ const GroupChatPage: React.FC = () => {
       return {};
     }
   });
+  const sharedGroupId = group?.id;
+  useEffect(() => {
+    if (!sharedGroupId) return;
+    let alive = true;
+    const refresh = async () => {
+      const map = await fetchGroupNicknames(sharedGroupId);
+      if (!alive || !map) return;
+      setNicknames(map);
+      if (groupId) localStorage.setItem(`group_nicknames_${groupId}`, JSON.stringify(map));
+    };
+    void refresh();
+    const channel = supabase
+      .channel(`group-nicknames-${sharedGroupId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'group_nicknames', filter: `group_id=eq.${sharedGroupId}` }, () => {
+        void refresh();
+      })
+      .subscribe();
+    return () => {
+      alive = false;
+      void supabase.removeChannel(channel);
+    };
+  }, [sharedGroupId, groupId]);
   const [groupWallpaper, setGroupWallpaper] = useState<string | null>(() => {
     return (groupId && localStorage.getItem(`group_wallpaper_${groupId}`)) || null;
   });
@@ -653,7 +677,7 @@ const GroupChatPage: React.FC = () => {
 
   const copyInvite = async () => {
     if (!group) return;
-    const link = window.location.origin + '/group/join/' + group.invite_token;
+    const link = groupInviteShareUrl(group.invite_token);
     try {
       await navigator.clipboard.writeText(link);
       toast.success('Invite link copied');
@@ -1446,11 +1470,19 @@ const GroupChatPage: React.FC = () => {
           nicknames={nicknames}
           onNicknameChange={(userId, nick) => {
             setNicknames(prev => {
-              const updated = { ...prev, [userId]: nick };
+              const updated = { ...prev };
+              if (nick) updated[userId] = nick;
+              else delete updated[userId];
               if (groupId) localStorage.setItem(`group_nicknames_${groupId}`, JSON.stringify(updated));
               return updated;
             });
-            toast.success('Nickname updated');
+            const gid = group?.id;
+            if (gid) {
+              saveGroupNickname(gid, userId, nick).catch(err => {
+                console.error('Nickname save failed:', err);
+                toast.error('Nickname sabke liye save nahi hua');
+              });
+            }
           }}
           memberQuery={memberQuery}
           setMemberQuery={setMemberQuery}

@@ -475,23 +475,6 @@ export const MessengerDirectSettings: React.FC<MessengerDirectSettingsProps> = (
 
         </div>
 
-        {/* More Actions */}
-        <div className="space-y-1.5">
-          <p className="direct-settings-section-title px-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            More Actions
-          </p>
-          <div className="direct-settings-card rounded-2xl border border-border/60 bg-card overflow-hidden divide-y divide-border/40 shadow-sm">
-            <button
-              type="button"
-              onClick={() => { onClose(); onStartSearch(); }}
-              className="direct-settings-row flex w-full items-center justify-between px-4 py-3.5 hover:bg-muted/40 transition-colors text-left"
-            >
-              <span className="direct-settings-row-title text-sm font-medium text-foreground">Search in Conversation</span>
-              <Search className="h-4 w-4 text-muted-foreground" />
-            </button>
-          </div>
-        </div>
-
         {/* Privacy */}
         <div className="space-y-1.5">
           <p className="direct-settings-section-title px-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">

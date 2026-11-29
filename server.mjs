@@ -113,7 +113,8 @@ const DEFAULT_SUPABASE_URL = 'https://ojctcqahhkdehtgffzvx.supabase.co';
 // Public (anon) key — yahi key website ke andar bhi hoti hai.
 const DEFAULT_SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9qY3RjcWFoaGtkZWh0Z2ZmenZ4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQzODE0MjksImV4cCI6MjEwOTk1NzQyOX0.xsne2kKDrJzYqop_x6miW1AGKztlHMTt_aeSrycNvRY';
 const SHARE_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const SHARE_TYPES = new Set(['video', 'post', 'reel', 'profile']);
+const SHARE_TYPES = new Set(['video', 'post', 'reel', 'profile', 'group']);
+const INVITE_TOKEN_PATTERN = /^[A-Za-z0-9_-]{8,80}$/;
 
 function escapeHtml(value = '') {
   return String(value)
@@ -143,6 +144,7 @@ export function appPathForShare(type, id) {
   if (type === 'video') return `/videos/${id}`;
   if (type === 'post') return `/post/${id}`;
   if (type === 'reel') return `/reels?r=${id}`;
+  if (type === 'group') return `/group/join/${encodeURIComponent(id)}`;
   return `/profile/${id}`;
 }
 
@@ -205,6 +207,29 @@ export async function buildSharePreview(fetchImpl, type, id, frontendOrigin) {
       preview.image = isImageUrl(row.thumbnail_url) ? row.thumbnail_url : (isImageUrl(profile?.avatar_url) ? profile.avatar_url : fallbackImage);
       preview.ogType = 'video.other';
     }
+  } else if (type === 'group') {
+    preview.title = 'Join my group on Pixelgram';
+    preview.description = 'Tap to join this group chat on Pixelgram';
+    const base = (process.env.SUPABASE_URL || DEFAULT_SUPABASE_URL).replace(/\/+$/, '');
+    const key = process.env.SUPABASE_ANON_KEY || DEFAULT_SUPABASE_ANON_KEY;
+    try {
+      const res = await fetchImpl(`${base}/rest/v1/rpc/preview_group_by_invite`, {
+        method: 'POST',
+        headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ p_token: id }),
+        signal: AbortSignal.timeout(4_000),
+      });
+      const rows = res.ok ? await res.json() : null;
+      const g = Array.isArray(rows) ? rows[0] : rows;
+      if (g && g.name) {
+        preview.title = clip(`Join "${g.name}" on Pixelgram`, 90);
+        const count = Number(g.member_count) || 0;
+        preview.description = clip(g.description || `${count ? `${count} members · ` : ''}Tap to join this group`, 180);
+        if (isImageUrl(g.avatar_url)) preview.image = whatsappSafeImage(g.avatar_url);
+      }
+    } catch {
+      /* generic preview */
+    }
   } else if (type === 'profile') {
     const profile = await getProfile(fetchImpl, id);
     if (profile) {
@@ -255,7 +280,8 @@ async function handleShareRoute(fetchImpl, request, response, requestUrl) {
   if (!match) return false;
   const type = match[1].toLowerCase();
   const id = decodeURIComponent(match[2]);
-  if (!SHARE_TYPES.has(type) || !SHARE_ID_PATTERN.test(id)) {
+  const idOk = type === 'group' ? INVITE_TOKEN_PATTERN.test(id) : SHARE_ID_PATTERN.test(id);
+  if (!SHARE_TYPES.has(type) || !idOk) {
     response.statusCode = 404;
     response.setHeader('Content-Type', 'text/plain; charset=utf-8');
     response.end('Not found');

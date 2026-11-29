@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { groupInviteShareUrl } from '@/lib/shareLinks';
 import type { Group, GroupMember, GroupMedia, GroupPinnedMessage, GroupPermissions } from '@/types/groups';
 import type { Profile } from '@/types/types';
 import { supabase } from '@/db/supabase';
@@ -530,9 +531,8 @@ export const MessengerGroupSettings: React.FC<MessengerGroupSettingsProps> = ({
 
   // Invite Link
   const inviteLink = useMemo(() => {
-    const id = groupNumericUid || group.id;
-    return `${window.location.origin}/join/${id}`;
-  }, [groupNumericUid, group.id]);
+    return group.invite_token ? groupInviteShareUrl(group.invite_token) : '';
+  }, [group.invite_token]);
 
   const handleCopyInviteLink = () => {
     onCopyInvite();
@@ -633,35 +633,36 @@ export const MessengerGroupSettings: React.FC<MessengerGroupSettingsProps> = ({
     );
   };
 
-  const [tempNicks, setTempNicks] = useState<Record<string, string>>(nicknames);
+  const tempNicksRef = useRef<Record<string, string>>(nicknames);
   useEffect(() => {
-    setTempNicks(nicknames);
+    tempNicksRef.current = { ...nicknames };
   }, [nicknames]);
 
   const handleOpenNicknamesSheet = () => {
+    tempNicksRef.current = { ...nicknames };
     openSheet(
       'Nicknames',
       <div>
-        {members.map(m => {
-          const profile = m.profiles;
-          const uname = profile?.username || profile?.full_name || 'Member';
+        {localMembers.map(m => {
+          const profile = (m as any).profile || (m as any).profiles;
+          const accountName = profile?.full_name || profile?.username || 'Member';
           return (
             <div key={m.user_id} className="mrow">
               <div className="av">
                 {profile?.avatar_url ? (
                   <img src={profile.avatar_url} alt="" className="w-full h-full object-cover rounded-full" />
                 ) : (
-                  renderAvatarSvg(uname, m.user_id)
+                  renderAvatarSvg(accountName, m.user_id)
                 )}
               </div>
               <div className="nm">
-                {uname}
+                {accountName}
+                {profile?.username && <small>@{profile.username}</small>}
                 <input
                   className="in"
-                  defaultValue={tempNicks[m.user_id] || ''}
+                  defaultValue={nicknames[m.user_id] || ''}
                   onChange={e => {
-                    const val = e.target.value.trim();
-                    setTempNicks(prev => ({ ...prev, [m.user_id]: val }));
+                    tempNicksRef.current = { ...tempNicksRef.current, [m.user_id]: e.target.value.trim() };
                   }}
                   placeholder="Set nickname"
                   maxLength={20}
@@ -675,8 +676,8 @@ export const MessengerGroupSettings: React.FC<MessengerGroupSettingsProps> = ({
           type="button"
           className="btn"
           onClick={() => {
-            Object.entries(tempNicks).forEach(([uid, nick]) => {
-              onNicknameChange(uid, nick);
+            Object.entries(tempNicksRef.current).forEach(([uid, nick]) => {
+              if ((nicknames[uid] || '') !== (nick || '')) onNicknameChange(uid, nick);
             });
             closeSheet();
             showToast('Nicknames saved');
@@ -690,6 +691,7 @@ export const MessengerGroupSettings: React.FC<MessengerGroupSettingsProps> = ({
 
   // Approval requests toggle (ADMIN ONLY)
   const handleToggleApproval = async () => {
+    if (!isCallerAdmin) return;
     if (!isCallerAdmin) return;
     const nextVal = !approval;
     setApproval(nextVal);
@@ -1039,7 +1041,7 @@ export const MessengerGroupSettings: React.FC<MessengerGroupSettingsProps> = ({
         <div className="members-account-list" style={{ display: 'flex', flexDirection: 'column', gap: '4px', marginTop: '10px' }}>
           {localMembers.map(m => {
             const profile = (m as any).profile || (m as any).profiles;
-            const uname = profile?.full_name || profile?.username || nicknames[m.user_id] || 'User';
+            const uname = nicknames[m.user_id] || profile?.full_name || profile?.username || 'User';
             const username = profile?.username;
             const isCurrentUser = m.user_id === currentMember?.user_id;
             const isAdmin = isEffectiveAdmin(m);
@@ -2600,7 +2602,7 @@ export const MessengerGroupSettings: React.FC<MessengerGroupSettingsProps> = ({
                 <span className="tx">
                   <b>Members</b>
                   <small>
-                    {members.length} members · Approval requests {approval ? 'on' : 'off'}
+                    {members.length} members{isCallerAdmin ? ` · Approval requests ${approval ? 'on' : 'off'}` : ''}
                   </small>
                 </span>
                 <span className="ch">
@@ -2704,6 +2706,7 @@ export const MessengerGroupSettings: React.FC<MessengerGroupSettingsProps> = ({
                 </span>
               </button>
 
+              {isCallerAdmin && (<>
               <button
                 type="button"
                 className="row"
@@ -2759,6 +2762,7 @@ export const MessengerGroupSettings: React.FC<MessengerGroupSettingsProps> = ({
                   <Icon name="chev" />
                 </span>
               </button>
+              </>)}
 
               <button
                 type="button"
@@ -2826,6 +2830,7 @@ export const MessengerGroupSettings: React.FC<MessengerGroupSettingsProps> = ({
                 </span>
               </button>
 
+              {isCallerAdmin && (
               <button
                 type="button"
                 className="row"
@@ -2846,6 +2851,7 @@ export const MessengerGroupSettings: React.FC<MessengerGroupSettingsProps> = ({
                 </span>
                 <span className={`tg ${chatLock ? 'on' : ''}`}></span>
               </button>
+              )}
 
               <button
                 type="button"

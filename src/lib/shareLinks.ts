@@ -40,6 +40,11 @@ export function toPreviewShareUrl(appUrl: string): string {
   return appUrl;
 }
 
+/** Group invite link: WhatsApp/Instagram par group naam + photo ke saath "Join" page khulta hai. */
+export function groupInviteShareUrl(inviteToken: string): string {
+  return `${getShareBase()}/s/group/${encodeURIComponent(inviteToken)}`;
+}
+
 let lastWarm = 0;
 /** Free server so jata hai; share sheet khulte hi jaga dete hain taaki preview jaldi aaye. */
 export function warmShareServer(): void {
