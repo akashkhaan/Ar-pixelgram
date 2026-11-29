@@ -69,12 +69,9 @@ svg{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-l
 .hi .fgb svg{width:100%;height:100%;display:block;stroke:none}
 .pt{position:fixed;z-index:90;pointer-events:none;will-change:transform,opacity;font-weight:800}
 .rg{position:fixed;z-index:60;pointer-events:none;border-radius:50%;border:3px solid var(--g2);will-change:transform,opacity}
-.sb{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:var(--text);background:rgba(255,255,255,.7);box-shadow:0 0 0 1px rgba(20,23,43,.1);position:relative;z-index:1}
-.sb svg{width:18px;height:18px}
-.sf{display:none;margin-top:10px;position:relative}
-.sf.on{display:block}
-.sf input{width:100%;height:44px;border-radius:14px;border:1.5px solid var(--line);background:var(--tint);padding:0 14px;font:inherit;font-size:15px;color:var(--text);outline:none}
-.sf input:focus{border-color:var(--g1)}
+.sb{flex:none;width:40px;height:40px}
+.fg.fe{display:grid;place-items:center;font-size:26px;line-height:1;background:var(--tint)}
+.cur .fg.fe{font-size:32px}
 </style>
 </head>
 <body>
@@ -89,7 +86,6 @@ svg{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-l
   <div class="scroll" id="scroll">
     <div class="lab"><span id="l1">CURRENT</span></div>
     <div class="cur" id="cur"></div>
-    <div class="sf" id="sf"><input id="sq" type="search" placeholder="Search language..." autocomplete="off"></div>
     <div class="lab"><span id="l2">ALL LANGUAGES</span></div>
     <div class="list" id="list"></div>
   </div>
@@ -112,10 +108,11 @@ const langs = [
   {id:'ur', n:'اردو', e:'Urdu', f:'pk', h:140, hello:'آداب', t:['موجودہ','تمام زبانیں','زبان']},
   {id:'kn', n:'ಕನ್ನಡ', e:'Kannada', f:'in', h:5, hello:'ನಮಸ್ಕಾರ', t:['ಪ್ರಸ್ತುತ','ಎಲ್ಲಾ ಭಾಷೆಗಳು','ಭಾಷೆ']}
 ];
+langs.push(...[{"id": "as", "n": "অসমীয়া", "e": "Assamese", "emo": "🇮🇳", "h": 284, "hello": "অসমীয়া", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "or", "n": "ଓଡ଼ିଆ", "e": "Odia", "emo": "🇮🇳", "h": 45, "hello": "ଓଡ଼ିଆ", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "ml", "n": "മലയാളം", "e": "Malayalam", "emo": "🇮🇳", "h": 109, "hello": "മലയാളം", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "ne", "n": "नेपाली", "e": "Nepali", "emo": "🇳🇵", "h": 247, "hello": "नेपाली", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "si", "n": "සිංහල", "e": "Sinhala", "emo": "🇱🇰", "h": 220, "hello": "සිංහල", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "ar", "n": "العربية", "e": "Arabic", "emo": "🇸🇦", "h": 247, "hello": "العربية", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "fa", "n": "فارسی", "e": "Persian", "emo": "🇮🇷", "h": 163, "hello": "فارسی", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "he", "n": "עברית", "e": "Hebrew", "emo": "🇮🇱", "h": 25, "hello": "עברית", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "tr", "n": "Türkçe", "e": "Turkish", "emo": "🇹🇷", "h": 230, "hello": "Türkçe", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "ru", "n": "Русский", "e": "Russian", "emo": "🇷🇺", "h": 267, "hello": "Русский", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "uk", "n": "Українська", "e": "Ukrainian", "emo": "🇺🇦", "h": 8, "hello": "Українська", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "pl", "n": "Polski", "e": "Polish", "emo": "🇵🇱", "h": 220, "hello": "Polski", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "de", "n": "Deutsch", "e": "German", "emo": "🇩🇪", "h": 237, "hello": "Deutsch", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "fr", "n": "Français", "e": "French", "emo": "🇫🇷", "h": 72, "hello": "Français", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "es", "n": "Español", "e": "Spanish", "emo": "🇪🇸", "h": 72, "hello": "Español", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "pt", "n": "Português", "e": "Portuguese", "emo": "🇵🇹", "h": 156, "hello": "Português", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "pt-BR", "n": "Português (Brasil)", "e": "Portuguese (Brazil)", "emo": "🇧🇷", "h": 97, "hello": "Português (Brasil)", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "it", "n": "Italiano", "e": "Italian", "emo": "🇮🇹", "h": 257, "hello": "Italiano", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "nl", "n": "Nederlands", "e": "Dutch", "emo": "🇳🇱", "h": 146, "hello": "Nederlands", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "sv", "n": "Svenska", "e": "Swedish", "emo": "🇸🇪", "h": 341, "hello": "Svenska", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "no", "n": "Norsk", "e": "Norwegian", "emo": "🇳🇴", "h": 257, "hello": "Norsk", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "da", "n": "Dansk", "e": "Danish", "emo": "🇩🇰", "h": 89, "hello": "Dansk", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "fi", "n": "Suomi", "e": "Finnish", "emo": "🇫🇮", "h": 99, "hello": "Suomi", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "cs", "n": "Čeština", "e": "Czech", "emo": "🇨🇿", "h": 358, "hello": "Čeština", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "sk", "n": "Slovenčina", "e": "Slovak", "emo": "🇸🇰", "h": 294, "hello": "Slovenčina", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "hu", "n": "Magyar", "e": "Hungarian", "emo": "🇭🇺", "h": 257, "hello": "Magyar", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "ro", "n": "Română", "e": "Romanian", "emo": "🇷🇴", "h": 45, "hello": "Română", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "bg", "n": "Български", "e": "Bulgarian", "emo": "🇧🇬", "h": 237, "hello": "Български", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "el", "n": "Ελληνικά", "e": "Greek", "emo": "🇬🇷", "h": 173, "hello": "Ελληνικά", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "sr", "n": "Српски", "e": "Serbian", "emo": "🇷🇸", "h": 193, "hello": "Српски", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "hr", "n": "Hrvatski", "e": "Croatian", "emo": "🇭🇷", "h": 146, "hello": "Hrvatski", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "zh", "n": "简体中文", "e": "Chinese (Simplified)", "emo": "🇨🇳", "h": 82, "hello": "简体中文", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "zh-TW", "n": "繁體中文", "e": "Chinese (Traditional)", "emo": "🇹🇼", "h": 154, "hello": "繁體中文", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "ja", "n": "日本語", "e": "Japanese", "emo": "🇯🇵", "h": 311, "hello": "日本語", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "ko", "n": "한국어", "e": "Korean", "emo": "🇰🇷", "h": 146, "hello": "한국어", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "th", "n": "ไทย", "e": "Thai", "emo": "🇹🇭", "h": 220, "hello": "ไทย", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "vi", "n": "Tiếng Việt", "e": "Vietnamese", "emo": "🇻🇳", "h": 331, "hello": "Tiếng Việt", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "id", "n": "Bahasa Indonesia", "e": "Indonesian", "emo": "🇮🇩", "h": 25, "hello": "Bahasa Indonesia", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "ms", "n": "Bahasa Melayu", "e": "Malay", "emo": "🇲🇾", "h": 8, "hello": "Bahasa Melayu", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "fil", "n": "Filipino", "e": "Filipino", "emo": "🇵🇭", "h": 135, "hello": "Filipino", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "my", "n": "မြန်မာ", "e": "Burmese", "emo": "🇲🇲", "h": 230, "hello": "မြန်မာ", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "km", "n": "ខ្មែរ", "e": "Khmer", "emo": "🇰🇭", "h": 72, "hello": "ខ្មែរ", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "sw", "n": "Kiswahili", "e": "Swahili", "emo": "🇰🇪", "h": 18, "hello": "Kiswahili", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "am", "n": "አማርኛ", "e": "Amharic", "emo": "🇪🇹", "h": 62, "hello": "አማርኛ", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "ha", "n": "Hausa", "e": "Hausa", "emo": "🇳🇬", "h": 237, "hello": "Hausa", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "yo", "n": "Yorùbá", "e": "Yoruba", "emo": "🇳🇬", "h": 304, "hello": "Yorùbá", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "zu", "n": "isiZulu", "e": "Zulu", "emo": "🇿🇦", "h": 203, "hello": "isiZulu", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "af", "n": "Afrikaans", "e": "Afrikaans", "emo": "🇿🇦", "h": 163, "hello": "Afrikaans", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "kk", "n": "Қазақша", "e": "Kazakh", "emo": "🇰🇿", "h": 358, "hello": "Қазақша", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "uz", "n": "Oʻzbekcha", "e": "Uzbek", "emo": "🇺🇿", "h": 203, "hello": "Oʻzbekcha", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "az", "n": "Azərbaycanca", "e": "Azerbaijani", "emo": "🇦🇿", "h": 183, "hello": "Azərbaycanca", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "ka", "n": "ქართული", "e": "Georgian", "emo": "🇬🇪", "h": 348, "hello": "ქართული", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "hy", "n": "Հայերեն", "e": "Armenian", "emo": "🇦🇲", "h": 45, "hello": "Հայերեն", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "ps", "n": "پښتو", "e": "Pashto", "emo": "🇦🇫", "h": 119, "hello": "پښتو", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}, {"id": "ku", "n": "Kurdî", "e": "Kurdish", "emo": "🇮🇶", "h": 8, "hello": "Kurdî", "t": ["CURRENT", "ALL LANGUAGES", "Language"]}]);
 const _q = new URLSearchParams(location.search).get('lang');
 let sel = langs.find(l => l.id === _q) || langs[0], busy = false;
 
-const flag = f => `<span class="fg"><svg viewBox="0 0 34 24"><use href="#f-${f}"/></svg></span>`;
+const flag = (f, emo) => emo ? `<span class="fg fe">${emo}</span>` : `<span class="fg"><svg viewBox="0 0 34 24"><use href="#f-${f}"/></svg></span>`;
 const CHK = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 
 /* ---------- effects ---------- */
@@ -156,8 +153,8 @@ function ring(x, y, h){
 /* ---------- render ---------- */
 function paintCurrent(l){
   const c = $('cur'); c.style.setProperty('--h', l.h);
-  c.innerHTML = flag(l.f) + `<div class="nm"><b></b><span></span></div><span class="ck">${CHK}</span><button type="button" class="sb" id="sbtn" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button>`;
-  $('sbtn').onclick = () => { const f = $('sf'); f.classList.toggle('on'); if (f.classList.contains('on')) $('sq').focus(); else { $('sq').value = ''; filt(''); } };
+  c.innerHTML = flag(l.f, l.emo) + `<div class="nm"><b></b><span></span></div><span class="ck">${CHK}</span><span class="sb" id="sbtn"></span>`;
+  setTimeout(sendRect, 0);
   c.querySelector('b').textContent = l.n; c.querySelector('.nm span').textContent = l.e;
 }
 function paintLabels(l){
@@ -166,7 +163,7 @@ function paintLabels(l){
 const list = $('list'), rows = {};
 langs.forEach(l => {
   const b = document.createElement('button'); b.type = 'button'; b.className = 'lr' + (l === sel ? ' sel' : ''); b.style.setProperty('--h', l.h);
-  b.innerHTML = flag(l.f) + `<span class="nm"><b></b><span></span></span><span class="ck">${CHK}</span>`;
+  b.innerHTML = flag(l.f, l.emo) + `<span class="nm"><b></b><span></span></span><span class="ck">${CHK}</span>`;
   b.querySelector('b').textContent = l.n; b.querySelector('.nm span').textContent = l.e;
   b.addEventListener('click', e => choose(l, b, e));
   list.append(b); rows[l.id] = b;
@@ -174,7 +171,9 @@ langs.forEach(l => {
 paintCurrent(sel);
 [['l1', sel.t[0]], ['l2', sel.t[1]]].forEach(([id, t]) => { $(id).textContent = t; });
 function filt(v){ const q = String(v || '').trim().toLowerCase(); langs.forEach(l => { rows[l.id].style.display = (!q || l.n.toLowerCase().includes(q) || l.e.toLowerCase().includes(q) || l.id.includes(q)) ? '' : 'none'; }); }
-$('sq').addEventListener('input', e => filt(e.target.value));
+addEventListener('message', e => { const d = e.data || {}; if (d.type === 'filter') filt(d.q); });
+function sendRect(){ const b = $('sbtn'); if (!b) return; const r = b.getBoundingClientRect(); try { parent.postMessage({type:'search-rect', top:r.top, right:r.right, h:r.height}, '*'); } catch (e) {} }
+$('scroll').addEventListener('scroll', sendRect, {passive:true}); addEventListener('resize', sendRect); addEventListener('load', sendRect); setInterval(sendRect, 400);
 
 /* rows spring in one by one (on load and again after a language change) */
 function enter(){
@@ -209,7 +208,7 @@ async function choose(l, row, ev){
   rows[sel.id].classList.remove('sel'); row.classList.add('sel'); sel = l;
   try { parent.postMessage({type:'lang-select', code:l.id, name:l.e}, '*'); } catch (e) {}
   paintCurrent(l); paintLabels(l); $('scroll').scrollTo({top:0});
-  $('hiF').innerHTML = `<use href="#f-${l.f}"/>`; $('hiG').textContent = l.hello; $('hiE').textContent = l.e;
+  $('hiF').innerHTML = l.emo ? `<text x="17" y="19" font-size="20" text-anchor="middle">${l.emo}</text>` : `<use href="#f-${l.f}"/>`; $('hiG').textContent = l.hello; $('hiE').textContent = l.e;
   hi.classList.remove('show'); void hi.offsetWidth; hi.classList.add('show');
   tone([[523,0],[659,.1],[784,.2]]); buzz([10, 30, 10]);
   await sleep(1000);
