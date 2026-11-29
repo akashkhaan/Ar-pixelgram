@@ -68,6 +68,7 @@ export const InstagramShareSheet: React.FC<InstagramShareSheetProps> = ({
 }) => {
   const { user } = useAuth();
   const [query, setQuery] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
   const [messagedFriends, setMessagedFriends] = useState<Profile[]>([]);
   const [searchResults, setSearchResults] = useState<Profile[]>([]);
   const [loadingFriends, setLoadingFriends] = useState(false);
@@ -440,15 +441,27 @@ ${url}`;
         <div className="pgs-grab" />
         <div className="pgs-hd">
           <h2>Share to</h2>
+          <div className="flex items-center gap-2">
+          <button
+            type="button"
+            className="pgs-x"
+            onClick={() => setSearchOpen((v) => { if (v) setQuery(''); return !v; })}
+            aria-label="Search"
+          >
+            <Search className="w-[18px] h-[18px]" strokeWidth={2.4} />
+          </button>
           <button type="button" className="pgs-x" onClick={onClose} aria-label="Close">
             <X className="w-[18px] h-[18px]" strokeWidth={2.4} />
           </button>
+          </div>
         </div>
 
-        {/* Search — purana wala hi */}
+        {/* Search — icon dabane par hi khulta hai */}
+        {searchOpen && (
         <div className="px-4 pt-3 pb-1">
           <div className="relative flex items-center bg-muted/70 rounded-xl px-3 py-2 border border-border/50">
             <GlassSearch
+              autoFocus
               placeholder="Search people..."
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -466,6 +479,8 @@ ${url}`;
             )}
           </div>
         </div>
+
+        )}
 
         <div className="pgs-grid">
           {loadingFriends ? (
@@ -537,7 +552,7 @@ ${url}`;
                       <Loader2 className="animate-spin text-white" />
                     ) : (
                       <>
-                        <span className="dash" />
+                        <span className="pgs-dash" />
                         <WhatsAppIcon className="w-5 h-5" />
                       </>
                     )
@@ -850,7 +865,7 @@ const SHARE_CSS = `
 .pgs-ai{position:relative;width:50px;height:50px;border-radius:16px;display:grid;place-items:center;color:#fff;box-shadow:0 10px 16px -10px rgba(0,0,0,.5);transition:transform .2s}
 .pgs-ap:active .pgs-ai{transform:scale(.9)}
 .pgs-ai>svg{width:28px;height:28px}
-.pgs-ai .dash{position:absolute;inset:4px;border-radius:14px;border:2px dashed rgba(255,255,255,.9)}
+.pgs-ai .pgs-dash{width:auto;height:auto;background:none;animation:none;position:absolute;inset:4px;border-radius:14px;border:2px dashed rgba(255,255,255,.9)}
 .pgs-ai .pgs-ck{right:-6px;bottom:-6px}
 .pgs-ai.st{background:linear-gradient(135deg,#f0edff,#ffeaf4)!important;box-shadow:none;border-radius:50%;border:2px dashed #b4aaff;color:var(--g1)}
 .pgs-ai.st>svg{stroke:currentColor;fill:none;stroke-width:2.6;width:24px;height:24px}
