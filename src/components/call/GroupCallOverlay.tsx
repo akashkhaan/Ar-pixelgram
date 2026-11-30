@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import E2EELabel from '@/components/chat/E2EELabel';
+import { useStatusBarOverlay } from '@/lib/statusBarOverlay';
 import { useAuth } from '@/contexts/AuthContext';
 import { useGroupCall } from '@/contexts/GroupCallContext';
 import {
@@ -224,6 +225,7 @@ export const GroupCallOverlay: React.FC = () => {
   } = groupCall;
 
   const [isPip, setIsPip] = useState(false);
+  useStatusBarOverlay(Boolean(active) && !isPip);
   useEffect(() => {
     const onPip = (event: Event) => {
       setIsPip(Boolean((event as CustomEvent<{ isPip?: boolean }>).detail?.isPip));
@@ -497,7 +499,7 @@ export const GroupCallOverlay: React.FC = () => {
                 <span>
                   Group {callModeLabel} call · {totalInCall} in call{members && members.length > 0 ? ` (${members.length} members)` : ''}
                 </span>
-                <E2EELabel className="justify-start text-white" />
+                <E2EELabel className="gcall-e2ee justify-start text-white" />
               </div>
             </div>
 

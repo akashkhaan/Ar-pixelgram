@@ -1869,7 +1869,7 @@
   width: 100%;
   height: 100dvh;
   box-sizing: border-box;
-  padding: max(env(safe-area-inset-top, 0px), 16px) 3cqw max(env(safe-area-inset-bottom, 0px), 16px);
+  padding: calc(var(--pg-status-bar, env(safe-area-inset-top, 0px)) + 6px) 3cqw max(env(safe-area-inset-bottom, 0px), 16px);
   display: flex;
   flex-direction: column;
   color: #fff;
@@ -1970,6 +1970,10 @@
 @keyframes gcallShine {
   to { background-position: 100% 0; }
 }
+.gcall-bt .gcall-e2ee {
+  display: inline-flex;
+  white-space: nowrap;
+}
 .gcall-bt span {
   font-size: 2.8cqw;
   color: #b9b6d0;
@@ -2001,6 +2005,7 @@
 }
 
 .gcall-grid {
+  position: relative;
   flex: 1;
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -2042,6 +2047,7 @@
 .gcall-waiting-pill {
   position: absolute;
   top: 14cqw;
+  white-space: nowrap;
   left: 50%;
   transform: translateX(-50%);
   background: rgba(15, 23, 42, 0.75);
@@ -2393,7 +2399,7 @@
   left: 0;
   right: 0;
   top: 0;
-  padding: calc(env(safe-area-inset-top, 0px) + 22px) 20px 0;
+  padding: calc(var(--pg-status-bar, env(safe-area-inset-top, 0px)) + 6px) 20px 0;
   display: flex;
   align-items: center;
   gap: 12px;

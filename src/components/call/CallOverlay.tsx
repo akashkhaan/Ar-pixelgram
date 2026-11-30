@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import E2EELabel from '@/components/chat/E2EELabel';
+import { useStatusBarOverlay } from '@/lib/statusBarOverlay';
 import { useCall } from '@/contexts/CallContext';
 import {
   PhoneOff,
@@ -130,6 +131,7 @@ export const CallOverlay: React.FC = () => {
     call.status === 'connecting' ||
     call.status === 'active' ||
     call.status === 'ended';
+  useStatusBarOverlay((visible && !call.minimized) || call.status === 'ringing-in');
 
   // Intercept back button when call is full screen so call stays active and minimizes into floating bubble
   useEffect(() => {
