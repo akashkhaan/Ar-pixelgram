@@ -132,3 +132,7 @@
 @media(prefers-reduced-motion:reduce) {.pg-chat-system *,.pg-chat-system {animation:none!important;transition:none!important}}
 
 .chat-wrap.pg-chat-system .chh {padding-top:calc(var(--pg-status-bar, 0px) + 11px)}
+
+/* Header chat ke upar tairta hai: scroll karne par messages photo/naam ke peeche se upar jaate dikhte hain (group jaisa) */
+.chat-wrap.pg-chat-system .chh {position:absolute;top:0;left:0;right:0;background:color-mix(in oklch,var(--pg-panel) 78%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);z-index:30}
+.chat-wrap.pg-chat-system #msgs {padding-top:calc(var(--pg-status-bar, 0px) + 74px)}
