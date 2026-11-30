@@ -1,6 +1,7 @@
 /** Browser-only decoration; messaging and calls continue through the existing services. */
-export function chatPalette(seed: string): string {
-  return `pg-palette-${Array.from(seed).reduce((n, c) => n + c.charCodeAt(0), 0) % 6}`;
+export function chatPalette(seed?: string | null): string {
+  const s = typeof seed === 'string' && seed.length > 0 ? seed : 'u';
+  return `pg-palette-${Array.from(s).reduce((n, c) => n + c.charCodeAt(0), 0) % 6}`;
 }
 export function chatBurst(element: Element | null): void {
   if (!element || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
