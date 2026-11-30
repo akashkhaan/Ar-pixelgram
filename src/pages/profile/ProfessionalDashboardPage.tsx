@@ -1,3 +1,4 @@
+import { useStatusBarOverlay } from '@/lib/statusBarOverlay';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
@@ -54,6 +55,7 @@ const CountUp: React.FC<{ to: number; dur: number; delay?: number; bump?: number
 /** Apne reels, videos aur posts ke asli numbers — sirf owner ko dikhte hain. */
 const ProfessionalDashboardPage: React.FC = () => {
   const { user } = useAuth();
+  useStatusBarOverlay(true);
   const navigate = useNavigate();
   const goBack = useGoBack('/profile');
   const [stats, setStats] = useState<ProfessionalStats | null>(null);

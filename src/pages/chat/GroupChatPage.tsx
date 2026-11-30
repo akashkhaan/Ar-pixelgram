@@ -46,6 +46,7 @@ import { joinGroupCallLive } from '@/lib/groupCallLive';
 import { groupInviteShareUrl } from '@/lib/shareLinks';
 import { fetchGroupNicknames, saveGroupNickname } from '@/services/groupNicknames';
 import { cn } from '@/lib/utils';
+import { useStatusBarOverlay } from '@/lib/statusBarOverlay';
 import { uploadChatMedia } from '@/services/api';
 import {
   addGroupMember,
@@ -159,6 +160,7 @@ const GroupChatPage: React.FC = () => {
 
   const groupId = (resolvedGroupId && resolvedGroupId.includes("-")) ? resolvedGroupId : (rawGroupId && rawGroupId.includes("-") ? rawGroupId : "");
   const { user, profile: myProfile } = useAuth();
+  useStatusBarOverlay(true);
   const navigate = useNavigate();
   const location = useLocation();
   const [group, setGroup] = useState<Group | null>(() => {
@@ -758,8 +760,8 @@ const GroupChatPage: React.FC = () => {
           display: flex;
           align-items: center;
           gap: 10px;
-          padding: 12px 14px;
-          height: 64px;
+          padding: calc(var(--pg-status-bar, 0px) + 12px) 14px 12px;
+          height: calc(64px + var(--pg-status-bar, 0px));
           background: transparent !important;
           border: none !important;
           box-shadow: none !important;
@@ -851,7 +853,7 @@ const GroupChatPage: React.FC = () => {
           align-items: flex-end;
           gap: 8px;
           padding: 10px 12px;
-          background: rgba(26,18,51,.9);
+          background: rgba(255,255,255,.92);
           border-top: 1px solid var(--line);
           backdrop-filter: blur(12px);
           -webkit-backdrop-filter: blur(12px);

@@ -130,3 +130,5 @@
 @keyframes pg-dot {50% {opacity:.35}}
 @media(max-width:375px) {.chat-wrap.pg-chat-system .chh {gap:6px;padding:10px}.chat-wrap.pg-chat-system .head-action-btn {width:30px;height:30px}.chat-wrap.pg-chat-system .pg-composer {gap:4px;padding-left:8px;padding-right:8px}.chat-wrap.pg-chat-system .pg-tools {gap:4px}.chat-wrap.pg-chat-system .tool-btn {width:34px;height:38px}.pg-call-card {gap:8px;padding:10px}.pg-call-back {padding:6px 8px;font-size:11px}}
 @media(prefers-reduced-motion:reduce) {.pg-chat-system *,.pg-chat-system {animation:none!important;transition:none!important}}
+
+.chat-wrap.pg-chat-system .chh {padding-top:calc(var(--pg-status-bar, 0px) + 11px)}

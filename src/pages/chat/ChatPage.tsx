@@ -47,6 +47,7 @@ import { useCall } from '@/contexts/CallContext';
 import { supabase } from '@/db/supabase';
 import { RESTRICTED_DISPLAY_NAME, isAccountRestricted } from '@/lib/accountStatus';
 import { cn } from '@/lib/utils';
+import { useStatusBarOverlay } from '@/lib/statusBarOverlay';
 import {
   blockUser,
   createNotification,
@@ -69,6 +70,7 @@ const EMOJI_LIST = ['😀', '😂', '❤️', '👍', '🎉', '😍', '🔥', '�
 const ChatPage: React.FC = () => {
   const { receiverId } = useParams<{ receiverId: string }>();
   const { user } = useAuth();
+  useStatusBarOverlay(true);
   const navigate = useNavigate();
   const goBack = () => navigate('/chat', { replace: true });
   const { startCall } = useCall();
