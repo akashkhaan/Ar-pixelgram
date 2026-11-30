@@ -2,26 +2,7 @@ import FacebookSwitchAccountModal from '@/components/profile/FacebookSwitchAccou
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
-import {
-  AlertCircle,
-  Check,
-  ChevronDown,
-  ChevronRight,
-  UserPlus,
-  Users,
-  Copy,
-  Heart,
-  Link2,
-  Loader2,
-  MessageCircle,
-  MessageSquare,
-  MessageSquareWarning,
-  Search,
-  Share2,
-  Shield,
-  UserMinus,
-  X,
-} from 'lucide-react';
+import { AlertCircle, Check, ChevronDown, ChevronRight, UserPlus, Users, Copy, Heart, Link2, Loader2, MessageCircle, MessageSquare, MessageSquareWarning, Search, Share2, UserMinus, X } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   blockUser,
@@ -155,21 +136,42 @@ export const FacebookProfileBottomSheet: React.FC<FacebookProfileBottomSheetProp
   };
 
   // Handle Native Share / More Options
+  // APK me navigator.share nahi hota — isliye pehle Capacitor Share plugin.
+  // Pehle yahan seedha copy ho jaata tha (share options khulte hi nahi the).
   const handleMoreShare = async () => {
-    if (typeof navigator !== 'undefined' && navigator.share) {
+    const payload = {
+      title: `${displayName} on Pixelgram`,
+      text: `Check out ${displayName}'s profile on Pixelgram!`,
+      url: previewProfileUrl,
+      dialogTitle: 'Share profile',
+    };
+
+    // 1) Native Android chooser (APK)
+    try {
+      const { Share } = await import('@capacitor/share');
+      const capability = await Share.canShare();
+      const canShare = typeof capability === 'boolean' ? capability : Boolean(capability?.value);
+      if (canShare) {
+        await Share.share(payload);
+        onClose();
+        return;
+      }
+    } catch (e: any) {
+      if (e && /cancel|abort|dismiss/i.test(String(e.message || ''))) return;
+    }
+
+    // 2) Browser / PWA share sheet
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
-        await navigator.share({
-          title: `${displayName} on Pixelgram`,
-          text: `Check out ${displayName}'s profile on Pixelgram!`,
-          url: previewProfileUrl,
-        });
+        await navigator.share(payload);
         onClose();
         return;
       } catch (e: any) {
-        if (e.name === 'AbortError') return;
+        if (e && (e.name === 'AbortError' || /cancel|abort/i.test(String(e.message || '')))) return;
       }
     }
-    // Fallback: copy link
+
+    // 3) Kuch bhi na chale to copy
     await handleCopyLink();
   };
 
@@ -426,34 +428,6 @@ export const FacebookProfileBottomSheet: React.FC<FacebookProfileBottomSheetProp
 
                 <button
                   type="button"
-                  onClick={() => {
-                    onClose();
-                    navigate('/edit-profile');
-                  }}
-                  className="w-full flex items-center gap-3.5 px-4 py-3 rounded-2xl hover:bg-muted/60 active:bg-muted transition-colors text-left"
-                >
-                  <div className="w-10 h-10 rounded-full bg-muted flex items-center justify-center shrink-0">
-                    <Shield className="w-5 h-5 text-foreground" />
-                  </div>
-                  <span className="text-[15px] font-medium text-foreground">Edit profile</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    onTriggerSearch();
-                  }}
-                  className="w-full flex items-center gap-3.5 px-4 py-3 rounded-2xl hover:bg-muted/60 active:bg-muted transition-colors text-left"
-                >
-                  <div className="w-10 h-10 rounded-full bg-muted flex items-center justify-center shrink-0">
-                    <Search className="w-5 h-5 text-foreground" />
-                  </div>
-                  <span className="text-[15px] font-medium text-foreground">Search profile</span>
-                </button>
-
-                <button
-                  type="button"
                   onClick={handleCopyLink}
                   className="w-full flex items-center justify-between gap-3.5 px-4 py-3 rounded-2xl hover:bg-muted/60 active:bg-muted transition-colors text-left"
                 >
@@ -498,20 +472,6 @@ export const FacebookProfileBottomSheet: React.FC<FacebookProfileBottomSheetProp
                     <Share2 className="w-5 h-5 text-foreground" />
                   </div>
                   <span className="text-[15px] font-medium text-foreground">More sharing options</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    navigate('/settings');
-                  }}
-                  className="w-full flex items-center gap-3.5 px-4 py-3 rounded-2xl hover:bg-muted/60 active:bg-muted transition-colors text-left"
-                >
-                  <div className="w-10 h-10 rounded-full bg-muted flex items-center justify-center shrink-0">
-                    <Shield className="w-5 h-5 text-foreground" />
-                  </div>
-                  <span className="text-[15px] font-medium text-foreground">Settings & Privacy</span>
                 </button>
               </div>
             )}
