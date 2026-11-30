@@ -1,5 +1,7 @@
 import { useGroupCall } from "@/contexts/GroupCallContext";
 import { useStoryUsers } from "@/hooks/useStoryUsers";
+import '@/components/chat/chat-design.css';
+import { chatPalette } from '@/components/chat/chatEffects';
 import { useCall } from "@/contexts/CallContext";
 import {
   ArrowLeft,
@@ -1228,7 +1230,7 @@ const ChatListPage: React.FC = () => {
 
             {/* ACTIVE STORIES / CONTACTS RAIL (.act) */}
             {!searchQuery && (
-              <div className="act">
+              <div className="act pg-chat-system">
                 {/* Current User Note / Story */}
                 <button
                   type="button"
@@ -1333,7 +1335,7 @@ const ChatListPage: React.FC = () => {
             )}
 
             {/* EXACT HTML ROWS (.rows -> .row) */}
-            <div className="rows">
+            <div className="rows pg-chat-system">
               {/* REQUESTS VIEW */}
               {chatFilter === "requests" ? (
                 <div>
@@ -1420,7 +1422,7 @@ const ChatListPage: React.FC = () => {
                           onClick={() => navigate(`/messages/t/${groupUid}`)}
                         >
                           <div className="av">
-                            <div className="ph">
+                            <div className={`ph ${!group.avatar_url ? chatPalette(group.id) : ""}`}>
                               {group.avatar_url ? (
                                 <img src={group.avatar_url} alt={group.name} />
                               ) : (
@@ -1556,7 +1558,7 @@ const ChatListPage: React.FC = () => {
                                 navigate(`/stories?u=${profile.user_id}`);
                               }}
                             >
-                              <div className="ph">
+                              <div className={`ph ${!hideIdentity && !profile.avatar_url ? chatPalette(profile.user_id) : ""}`}>
                                 {hideIdentity ? (
                                   <div className="w-full h-full flex items-center justify-center bg-muted text-muted-foreground">
                                     <UserRound className="w-5 h-5" />
@@ -1633,7 +1635,7 @@ const ChatListPage: React.FC = () => {
                             onClick={() => navigate(`/messages/t/${groupUid}`)}
                           >
                             <div className="av">
-                              <div className="ph">
+                              <div className={`ph ${!group.avatar_url ? chatPalette(group.id) : ""}`}>
                                 {group.avatar_url ? (
                                   <img src={group.avatar_url} alt={group.name} />
                                 ) : (

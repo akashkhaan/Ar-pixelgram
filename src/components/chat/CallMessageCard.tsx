@@ -1,4 +1,6 @@
 import React from 'react';
+import { Button } from '@/components/ui/button';
+import './chat-design.css';
 import { Phone, PhoneMissed, Video, PhoneCall } from 'lucide-react';
 
 interface CallMessageCardProps {
@@ -83,72 +85,13 @@ export const CallMessageCard: React.FC<CallMessageCardProps> = ({
   })();
 
   return (
-    <div className="flex w-full justify-center my-2.5 px-2 animate-in fade-in zoom-in-95 duration-200">
-      <div
-        className={`flex items-center justify-between gap-3 w-full max-w-sm px-4 py-3 rounded-2xl border backdrop-blur-md transition-all shadow-sm ${
-          isMissed
-            ? 'bg-rose-500/10 border-rose-500/25 dark:bg-rose-950/30 dark:border-rose-500/30 text-rose-700 dark:text-rose-200'
-            : isVideo
-            ? 'bg-primary/10 border-primary/25 dark:bg-primary/15 dark:border-primary/30 text-foreground'
-            : 'bg-emerald-500/10 border-emerald-500/25 dark:bg-emerald-950/30 dark:border-emerald-500/30 text-emerald-800 dark:text-emerald-200'
-        }`}
-      >
-        <div className="flex items-center gap-3 min-w-0">
-          {/* Icon Badge */}
-          <div
-            className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 shadow-xs ${
-              isMissed
-                ? 'bg-rose-500 text-white'
-                : isVideo
-                ? 'bg-gradient-to-tr from-violet-600 to-pink-500 text-white'
-                : 'bg-emerald-600 text-white'
-            }`}
-          >
-            {isMissed ? (
-              <PhoneMissed className="w-5 h-5" />
-            ) : isVideo ? (
-              <Video className="w-5 h-5" />
-            ) : (
-              <PhoneCall className="w-5 h-5" />
-            )}
-          </div>
-
-          {/* Details */}
-          <div className="min-w-0 flex-1">
-            <h4 className="text-sm font-bold truncate leading-tight text-foreground">
-              {title}
-            </h4>
-            <div className="flex items-center gap-1.5 text-xs text-muted-foreground mt-0.5">
-              <span className={isMissed ? 'text-rose-500 font-semibold' : ''}>
-                {subtitle}
-              </span>
-              {timeFormatted && (
-                <>
-                  <span>•</span>
-                  <span>{timeFormatted}</span>
-                </>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Action Button: Call Back / Join */}
-        {onCallBack && (
-          <button
-            type="button"
-            onClick={() => onCallBack(isVideo ? 'video' : 'audio')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 transition-all active:scale-95 shadow-xs ${
-              isMissed
-                ? 'bg-rose-500 hover:bg-rose-600 text-white'
-                : isVideo
-                ? 'bg-primary hover:bg-primary/90 text-primary-foreground'
-                : 'bg-emerald-600 hover:bg-emerald-700 text-white'
-            }`}
-          >
-            {isVideo ? <Video className="w-3.5 h-3.5" /> : <Phone className="w-3.5 h-3.5" />}
-            <span>{isGroupCall ? 'Call' : 'Call back'}</span>
-          </button>
-        )}
+    <div className={`pg-chat-system pg-call-row ${isMe ? 'me' : ''}`}>
+      <div className={`pg-call-card ${isMissed ? 'missed' : ''}`}>
+        <span className="pg-call-icon">{isMissed ? <PhoneMissed size={20}/> : isVideo ? <Video size={20}/> : <PhoneCall size={20}/>}</span>
+        <div className="pg-call-copy"><b>{title}</b><small>{subtitle}{timeFormatted ? ` · ${timeFormatted}` : ''}</small></div>
+        {onCallBack && <Button type="button" variant="ghost" className="pg-call-back" onClick={() => onCallBack(isVideo ? 'video' : 'audio')}>
+          {isVideo ? <Video size={14}/> : <Phone size={14}/>}<span>{isGroupCall ? 'Call' : 'Call back'}</span>
+        </Button>}
       </div>
     </div>
   );

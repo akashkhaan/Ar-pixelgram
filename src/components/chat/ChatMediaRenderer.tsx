@@ -51,7 +51,7 @@ export const ChatMediaRenderer: React.FC<ChatMediaRendererProps> = ({
     return (
       <div
         className={cn(
-          'rounded-[20px] shadow-sm overflow-hidden p-1',
+          'pg-voice-shell rounded-[20px] shadow-sm overflow-hidden p-1',
           isMe
             ? cn('rounded-br-[4px] text-white', activeBubbleClass || 'bg-[#0084FF]')
             : 'bg-muted/80 dark:bg-[#242526] text-foreground rounded-bl-[4px] border border-border/40'
@@ -76,7 +76,7 @@ export const ChatMediaRenderer: React.FC<ChatMediaRendererProps> = ({
       return (
         <div
           className={cn(
-            'rounded-[20px] shadow-sm overflow-hidden p-1',
+            'pg-voice-shell rounded-[20px] shadow-sm overflow-hidden p-1',
             isMe
               ? cn('rounded-br-[4px] text-white', activeBubbleClass || 'bg-[#0084FF]')
               : 'bg-muted/80 dark:bg-[#242526] text-foreground rounded-bl-[4px] border border-border/40'
@@ -157,7 +157,7 @@ export const ChatMediaRenderer: React.FC<ChatMediaRendererProps> = ({
       return (
         <div
           className={cn(
-            'rounded-[20px] shadow-sm overflow-hidden p-1',
+            'pg-voice-shell rounded-[20px] shadow-sm overflow-hidden p-1',
             isMe
               ? cn('rounded-br-[4px] text-white', activeBubbleClass || 'bg-[#0084FF]')
               : 'bg-muted/80 dark:bg-[#242526] text-foreground rounded-bl-[4px] border border-border/40'

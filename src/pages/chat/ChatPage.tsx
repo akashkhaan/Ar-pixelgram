@@ -5,6 +5,8 @@ import StoryRing from '@/components/common/StoryRing';
 import { ChatMediaRenderer, isMediaMessage } from '@/components/chat/ChatMediaRenderer';
 import { VoiceRecorder } from '@/components/chat/VoiceRecorder';
 import { CallMessageCard, isCallEventMessage } from '@/components/chat/CallMessageCard';
+import '@/components/chat/chat-design.css';
+import { chatBurst, chatPalette } from '@/components/chat/chatEffects';
 import { InstagramSharedCard, parseSharedContent } from '@/components/chat/InstagramSharedCard';
 import {
   ArrowLeft,
@@ -696,7 +698,7 @@ const ChatPage: React.FC = () => {
         .chat-wrap .send-btn:active { transform:scale(.85); }
       `}</style>
       <div
-        className="chat-wrap"
+        className="chat-wrap pg-chat-system"
         style={
           wallpaper
             ? {
@@ -738,7 +740,7 @@ const ChatPage: React.FC = () => {
                   className="w-10 h-10 rounded-full object-cover ring-2 ring-[#FF3D7F]/30"
                 />
               ) : (
-                <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-[#7C5CFF]/30 to-[#FF3D7F]/30 flex items-center justify-center ring-2 ring-[#FF3D7F]/30">
+                <div className={`w-10 h-10 flex items-center justify-center pg-glossy-avatar ${chatPalette(otherProfile?.user_id || displayName)}`}>
                   <span className="text-[#FF3D7F] font-bold text-sm">
                     {otherProfile?.username?.[0]?.toUpperCase()}
                   </span>
@@ -993,7 +995,7 @@ const ChatPage: React.FC = () => {
                       onCallBack={(k) => { if (receiverId) startCall(receiverId, k); }}
                     />
                   ) : (
-                    <div className={cn('flex items-end gap-1.5 w-full', isMe ? 'justify-end' : 'justify-start')}>
+                    <div className={cn('pg-message-row flex items-end gap-1.5 w-full', isMe ? 'justify-end' : 'justify-start')}>
                       {isSingleEmoji ? (
                         <div className="text-5xl py-1 px-2 select-none hover:scale-110 active:scale-125 transition-transform">
                           {msg.content.trim()}
@@ -1033,10 +1035,8 @@ const ChatPage: React.FC = () => {
                             <div
                               onClick={() => setSelectedMsgTimeId(prev => prev === msg.id ? null : msg.id)}
                               className={cn(
-                                'w-fit max-w-full px-4 py-2 rounded-[20px] text-[15px] leading-snug shadow-2xs transition-all cursor-pointer select-text',
-                                isMe
-                                  ? cn('rounded-br-[4px] text-white', activeTheme.bubble)
-                                  : 'bg-muted/80 dark:bg-[#1e1c2e] text-foreground rounded-bl-[4px] border border-border/70 dark:border-transparent shadow-2xs'
+                                'pg-message-bubble w-fit max-w-full transition-all cursor-pointer select-text',
+                                isMe ? cn('me', activeTheme.bubble) : ''
                               )}
                             >
                               <div className="whitespace-pre-wrap break-words [word-break:break-word] select-text">
@@ -1078,22 +1078,37 @@ const ChatPage: React.FC = () => {
           <div ref={bottomRef} />
         </div>
 
-        {/* Emoji picker drawer */}
+        {/* Stickers bottom sheet */}
         {showEmoji && (
-          <div className="shrink-0 border-t border-border/50 bg-card/95 backdrop-blur-xl px-4 py-3 shadow-lg animate-in slide-in-from-bottom-2 duration-150">
-            <div className="flex flex-wrap gap-3.5 justify-center">
-              {EMOJI_LIST.map(emoji => (
-                <button
-                  key={emoji}
-                  type="button"
-                  onClick={() => { setContent(p => p + emoji); setShowEmoji(false); }}
-                  className="text-2xl hover:scale-125 active:scale-140 transition-transform p-1"
-                >
-                  {emoji}
-                </button>
-              ))}
+          <>
+            <button
+              type="button"
+              className="pg-sheet-scrim"
+              aria-label="Close stickers"
+              onClick={() => setShowEmoji(false)}
+            />
+            <div className="pg-chat-sheet">
+              <div className="pg-sheet-grab" />
+              <div className="pg-sheet-heading">
+                <span>Stickers</span>
+              </div>
+              <div className="pg-sticker-grid">
+                {EMOJI_LIST.map(emoji => (
+                  <button
+                    key={emoji}
+                    type="button"
+                    onClick={e => {
+                      chatBurst(e.currentTarget);
+                      setShowEmoji(false);
+                      void handleSendQuickEmoji(emoji);
+                    }}
+                  >
+                    {emoji}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          </>
         )}
 
         {/* Bottom Input bar (Messenger Style with Rainbow Voice Recorder, Photos & Videos) */}
@@ -1111,8 +1126,7 @@ const ChatPage: React.FC = () => {
         ) : (
           <form
             onSubmit={handleSend}
-            className="sticky bottom-0 z-20 flex shrink-0 items-end gap-1 sm:gap-2 px-2.5 py-2 bg-background/95 backdrop-blur-xl border-t border-border/50"
-            style={{ paddingBottom: 'max(env(safe-area-inset-bottom,0px),8px)' }}
+            className="pg-composer sticky bottom-0 z-20"
           >
             {/* Hidden file inputs for Camera and Gallery (Photos & Videos) */}
             <input
@@ -1132,7 +1146,7 @@ const ChatPage: React.FC = () => {
             />
 
             {/* Left Action Buttons (hidden while typing, like Instagram) */}
-            <div className={cn('flex items-center gap-1 shrink-0', content.trim() && 'hidden')}>
+            <div className={cn('pg-tools', content.trim() && 'typing')}>
               {/* Camera Button (📷) */}
               <button
                 type="button"
@@ -1168,7 +1182,7 @@ const ChatPage: React.FC = () => {
             </div>
 
             {/* Pill Message Input */}
-            <div className="relative flex-1 min-w-0 flex items-end">
+            <div className="pg-input-pill">
               <ChatComposerInput
                 placeholder={blocked || blockedByOther ? 'Message unavailable' : 'Message…'}
                 value={content}
@@ -1179,36 +1193,35 @@ const ChatPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setShowEmoji(!showEmoji)}
-                className="absolute right-2.5 bottom-2 w-7 h-7 flex items-center justify-center text-muted-foreground hover:text-[#FF3D7F] transition-transform"
-                title="Emoji"
+                className="pg-emoji-toggle flex items-center justify-center"
+                title="Stickers"
               >
                 <Smile className={cn('w-5 h-5 transition-transform', showEmoji ? 'text-[#FF3D7F] scale-110' : '')} />
               </button>
             </div>
 
-            {/* Right Action Button (Send OR Quick Thumbs Up Emoji) */}
-            {content.trim() ? (
-              <button
-                type="submit"
-                className="send-btn"
-                disabled={!content.trim() || sending || blocked || blockedByOther}
-                title="Send message"
-              >
+            {/* Right Action Button (Send OR Quick Emoji with burst) */}
+            <button
+              type={content.trim() ? 'submit' : 'button'}
+              onClick={
+                content.trim()
+                  ? undefined
+                  : e => {
+                      chatBurst(e.currentTarget);
+                      void handleSendQuickEmoji(chatEmoji);
+                    }
+              }
+              className={cn('pg-send', content.trim() && 'has')}
+              disabled={sending || blocked || blockedByOther}
+              title={content.trim() ? 'Send message' : `Send ${chatEmoji}`}
+            >
+              <span className="pg-thumb">{chatEmoji}</span>
+              <span className="pg-arrow">
                 <svg viewBox="0 0 24 24" className="w-5 h-5 fill-white">
                   <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z" />
                 </svg>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => void handleSendQuickEmoji(chatEmoji)}
-                className="h-11 w-11 flex items-center justify-center rounded-full hover:bg-muted active:scale-125 transition-transform text-2xl select-none shrink-0"
-                title={`Send ${chatEmoji}`}
-                disabled={blocked || blockedByOther}
-              >
-                {chatEmoji}
-              </button>
-            )}
+              </span>
+            </button>
           </form>
         )}
 
