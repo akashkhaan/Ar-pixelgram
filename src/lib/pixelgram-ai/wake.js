@@ -8,8 +8,8 @@
 
 const HELLO = /(?:hello|helo|hallo|hey|hi|hii|हेलो|हैलो|हलो|हाय)[\s,!.]*(?:pixel\s*gram|pixal\s*gram|pixelgram|picks?el\s*gram|पिक्सल\s*ग्राम|पिक्सेल\s*ग्राम|पिक्सलग्राम|पिक्सेलग्राम)/i;
 
-// "ai", "a i", "a.i.", "एआई", "ए आई" — apne aap khada word
-const AI = /(?:^|[\s,!.?।])(?:a[\s.]*i[\s.]*|ए\s*आ\s*ई)(?=$|[\s,!.?।])/i;
+// "ai", "AI", "a i", "a.i.", "एआई", "ए आई", "ऐ आई", "ए.आई." — apne aap khada word
+const AI = /(?:^|[\s,!.?।])(?:a[\s.]*i[\s.]*|[एऐ][\s.]*आ[\s.]*[ईइ][\s.]*)(?=$|[\s,!.?।])/i;
 
 const strip = (s) => s.replace(/^[\s,!.?।]+/, '').trim();
 

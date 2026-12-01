@@ -38,7 +38,7 @@ test("replies in the user's language style", () => {
 });
 
 test('sirf "AI" bolne par bhi assistant khulta hai (hello nahi chahiye)', () => {
-  for (const t of ['ai', 'AI', 'a i', 'a.i.', 'एआई', 'hey ai', 'ai reel kaise banaye']) {
+  for (const t of ['ai', 'AI', 'Ai', 'a i', 'a.i.', 'एआई', 'ए आई', 'ऐ आई', 'ए.आई.', 'hey ai', 'ai reel kaise banaye']) {
     assert.equal(isWake(t), true, t);
   }
   // "hai"/"chai" jaisi aam baaton me galti se na khule

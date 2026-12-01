@@ -1,5 +1,5 @@
-// Pixelgram AI — mic button se khulne wala voice assistant. Background me mic nahi chalta:
-// app open karte hi speech engine ke repeated start/stop se tick-tick sound na aaye.
+// Pixelgram AI — awaaz se khulne wala voice assistant. Koi floating button nahi:
+// app khula ho aur user "AI" (ya "hello pixelgram") bole to sheet neeche se khulti hai.
 // Sheet me sawaal ka text aur spoken answer milta hai. Runs fully inside the app: no AI key.
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -67,9 +67,7 @@ const PixelgramAssistant: React.FC = () => {
     });
   }, [respond]);
 
-  // App khulne par background mic kabhi na chale. Speech engine ke baar-baar
-  // start/stop hone se Android par poori app me tick-tick sound aati thi.
-  // Assistant aur mic ab sirf user ke tap par start honge.
+  // Unmount par mic aur awaaz band.
   useEffect(() => () => {
     qRef.current?.stop();
     void stopSpeaking();
@@ -84,7 +82,8 @@ const PixelgramAssistant: React.FC = () => {
     setOpen(true);
     const q = (question || "").trim();
     if (q) void respond(q);
-    else void askFresh();
+    // wake wala mic poori tarah band ho jaye, phir sawaal ke liye naya mic khule
+    else window.setTimeout(() => { if (openRef.current) void askFresh(); }, 250);
   }, [respond, askFresh]);
 
   // Background wake: "AI" / "ai" / "एआई" (aur purana "hello pixelgram").
@@ -116,8 +115,8 @@ const PixelgramAssistant: React.FC = () => {
 
     const stopLoop = () => { loop?.stop(); loop = null; };
 
-    // app khulte hi turant mic na khule (tick sound / battery) — 1.2s baad
-    startTimer = window.setTimeout(begin, 1200);
+    // app khulte hi lagbhag turant sunna shuru
+    startTimer = window.setTimeout(begin, 300);
 
     const onVisible = () => {
       if (document.visibilityState === "visible") {
@@ -147,20 +146,8 @@ const PixelgramAssistant: React.FC = () => {
 
   useEffect(() => { if (open && (!user || inCall)) close(); }, [open, user, inCall, close]);
 
-  if (!open) {
-    if (!allowed) return null;
-    return (
-      <button
-        type="button"
-        aria-label="Open Pixelgram AI"
-        onClick={() => openFast()}
-        className="fixed bottom-24 right-4 z-[60] flex h-10 items-center gap-1.5 rounded-full bg-primary px-3.5 text-primary-foreground shadow-lg ring-4 ring-primary/20 transition-transform active:scale-95"
-      >
-        <Mic className="h-4 w-4" />
-        <span className="text-[13px] font-extrabold tracking-wide">AI</span>
-      </button>
-    );
-  }
+  // Band hone par screen par kuch nahi dikhta (koi AI button nahi) — sirf awaaz se khulta hai.
+  if (!open) return null;
 
   const hint = reply ? null : defaultSuggestions("hinglish");
 

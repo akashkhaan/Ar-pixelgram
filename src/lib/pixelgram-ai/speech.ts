@@ -75,7 +75,7 @@ export function listenLoop(lang: string, onHeard: Heard): Listener {
   let cur: Listener | null = null;
   const round = async () => {
     if (stopped) return;
-    cur = await listenOnce(lang, onHeard, () => { if (!stopped) setTimeout(round, 600); });
+    cur = await listenOnce(lang, onHeard, () => { if (!stopped) setTimeout(round, 300); });
     if (stopped) cur.stop();
   };
   round();

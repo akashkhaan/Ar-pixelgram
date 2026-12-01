@@ -22,3 +22,4 @@
 - Keep the non-overlay story editor's top controls at one toolbar gap inside the native WebView; use CSS safe-area padding only in browsers because Android already insets this editor below the status bar.
 - Shared reel/video stories carry the original media URL and resolve it again when viewed, so older shares also play and creator names stay current; never mistake a photo post thumbnail for video.
 - Chat text is end-to-end encrypted in services/e2ee (core in lib/e2ee/core.js, Node-tested): encrypt on send, decrypt at every read point, and keep push/notification previews generic so plaintext never reaches the server.
+- Pixelgram AI has no floating button: it opens only by voice ("AI" or "hello pixelgram") through the wake listener while the app is visible, because the owner wants nothing on screen until it is called.
