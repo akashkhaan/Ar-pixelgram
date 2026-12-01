@@ -150,7 +150,7 @@ export function answer(question) {
   if (/\b(help|madad|kya kar sakte|what can you do|options)\b|मदद/.test(norm)) {
     return reply(SAY.help[lang], { suggestions: defaultSuggestions(lang) });
   }
-  return reply(SAY.unknown[lang], { suggestions: defaultSuggestions(lang) });
+  return reply(SAY.unknown[lang], { suggestions: defaultSuggestions(lang), unknown: true });
 }
 
 export function defaultSuggestions(lang) {

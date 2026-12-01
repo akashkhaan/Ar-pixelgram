@@ -10,6 +10,7 @@ import { useGroupCall } from "@/contexts/GroupCallContext";
 import { answer, defaultSuggestions, speakableText, type BrainReply } from "@/lib/pixelgram-ai/brain.js";
 import { getTopic, OWNER } from "@/lib/pixelgram-ai/knowledge.js";
 import { listenForWake, listenOnce, speak, speechSupported, stopSpeaking, type Listener, type WakeListener } from "@/lib/pixelgram-ai/speech";
+import { askOnline, type ChatMsg } from "@/lib/pixelgram-ai/online";
 import { cn } from "@/lib/utils";
 
 // Pages that use the mic themselves (recording) — AI stays quiet there.
@@ -17,6 +18,7 @@ const MIC_BUSY = [/^\/create-reel/, /^\/stories/, /^\/login/, /^\/register/, /^\
 const LANG = "hi-IN"; // understands Hindi, Hinglish and Indian English
 
 type Phase = "listening" | "thinking" | "answer";
+type Turn = { q: string; r: BrainReply };
 
 const PixelgramAssistant: React.FC = () => {
   const { user } = useAuth();
@@ -28,6 +30,9 @@ const PixelgramAssistant: React.FC = () => {
   const [phase, setPhase] = useState<Phase>("listening");
   const [heard, setHeard] = useState("");
   const [reply, setReply] = useState<BrainReply | null>(null);
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const historyRef = useRef<ChatMsg[]>([]);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
   const qRef = useRef<Listener | null>(null);
   const openRef = useRef(false);
   openRef.current = open;
@@ -38,7 +43,16 @@ const PixelgramAssistant: React.FC = () => {
   const respond = useCallback(async (q: string) => {
     setHeard(q);
     setPhase("thinking");
-    const r = answer(q);
+    let r = answer(q);
+    if (r.unknown) {
+      // App ke bahar ka sawaal (ya jo offline nahi pata) — online AI se jawab
+      const online = await askOnline([...historyRef.current, { role: "user", content: q }]);
+      if (!openRef.current) return;
+      if (online) r = { ...r, text: online, suggestions: [], unknown: false };
+    }
+    historyRef.current = [...historyRef.current, { role: "user" as const, content: q }, { role: "assistant" as const, content: r.text }].slice(-12);
+    setTurns((t) => [...t, { q, r }]);
+    setHeard("");
     setReply(r);
     setPhase("answer");
     await speak(speakableText(r), r.lang);
@@ -128,14 +142,21 @@ const PixelgramAssistant: React.FC = () => {
     setOpen(false);
     setHeard("");
     setReply(null);
+    setTurns([]);
+    historyRef.current = [];
   }, []);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [turns, heard, phase]);
 
   useEffect(() => { if (open && (!user || inCall)) close(); }, [open, user, inCall, close]);
 
   // Band hone par screen par kuch nahi dikhta (koi AI button nahi) — sirf awaaz se khulta hai.
   if (!open) return null;
 
-  const hint = reply ? null : defaultSuggestions("hinglish");
+  const hint = turns.length ? null : defaultSuggestions("hinglish");
 
   return (
     <div className="fixed inset-0 z-[80] flex items-end" role="dialog" aria-label="Pixelgram AI">
@@ -148,19 +169,29 @@ const PixelgramAssistant: React.FC = () => {
           <button type="button" aria-label="Close" onClick={close} className="rounded-full p-1.5 text-muted-foreground hover:bg-muted"><X className="h-4 w-4" /></button>
         </div>
 
-        <div className="max-h-[60vh] space-y-3 overflow-y-auto">
-          <p className="text-lg font-medium leading-snug">
-            {heard || (phase === "listening" ? "Sirf “AI” bolo — main khud khul jaunga" : "")}
-          </p>
-          {reply && (
-            <div className="space-y-2">
-              <p className="text-base text-foreground/90">{reply.text}</p>
-              {reply.topics.map((id) => (
-                <TopicCard key={id} id={id} onOpen={(route) => { close(); navigate(route); }} />
-              ))}
-              {reply.showOwner && <OwnerCard />}
+        <div ref={scrollRef} className="max-h-[60vh] space-y-3 overflow-y-auto">
+          {turns.map((t, i) => (
+            <div key={i} className="space-y-2">
+              <div className="flex justify-end">
+                <p className="max-w-[85%] rounded-2xl rounded-br-sm bg-primary px-3 py-2 text-sm text-primary-foreground">{t.q}</p>
+              </div>
+              <div className="space-y-2">
+                <p className="max-w-[90%] whitespace-pre-line rounded-2xl rounded-bl-sm bg-muted px-3 py-2 text-sm text-foreground">{t.r.text}</p>
+                {t.r.topics.map((id) => (
+                  <TopicCard key={id} id={id} onOpen={(route) => { close(); navigate(route); }} />
+                ))}
+                {t.r.showOwner && <OwnerCard />}
+              </div>
             </div>
-          )}
+          ))}
+          {(heard || phase === "thinking") ? (
+            <div className="flex justify-end">
+              <p className="max-w-[85%] rounded-2xl rounded-br-sm bg-primary/70 px-3 py-2 text-sm text-primary-foreground">{heard || "…"}</p>
+            </div>
+          ) : (!turns.length && phase === "listening" && (
+            <p className="text-lg font-medium leading-snug">Boliye, kya poochna hai?</p>
+          ))}
+          {phase === "thinking" && <p className="text-xs text-muted-foreground animate-pulse">Soch raha hoon…</p>}
           {hint && phase === "listening" && !heard && (
             <p className="text-xs text-muted-foreground">Jaise: {hint.slice(0, 3).join(" • ")}</p>
           )}

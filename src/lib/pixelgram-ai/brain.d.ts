@@ -5,6 +5,8 @@ export interface BrainReply {
   topics: string[];
   showOwner: boolean;
   suggestions: string[];
+  /** true jab offline brain ko jawab nahi pata (tab online AI se poochte hain) */
+  unknown?: boolean;
 }
 export declare function detectLang(text: string): ReplyLang;
 export declare function answer(question: string): BrainReply;
