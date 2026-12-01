@@ -12,6 +12,5 @@ test('band hone par koi floating AI button nahi dikhta', () => {
 });
 
 test('app khula ho to "AI" sunne ke liye wake listener chalta hai', () => {
-  assert.match(source, /\blistenLoop\s*\(/);
-  assert.match(source, /parseAiWake\s*\(/);
+  assert.match(source, /\blistenForWake\s*\(/);
 });

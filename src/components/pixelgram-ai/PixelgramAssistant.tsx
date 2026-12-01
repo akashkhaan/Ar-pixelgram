@@ -9,8 +9,7 @@ import { useCall } from "@/contexts/CallContext";
 import { useGroupCall } from "@/contexts/GroupCallContext";
 import { answer, defaultSuggestions, speakableText, type BrainReply } from "@/lib/pixelgram-ai/brain.js";
 import { getTopic, OWNER } from "@/lib/pixelgram-ai/knowledge.js";
-import { listenOnce, listenLoop, speak, speechSupported, stopSpeaking, type Listener } from "@/lib/pixelgram-ai/speech";
-import { isWake, parseAiWake, parseWake } from "@/lib/pixelgram-ai/wake.js";
+import { listenForWake, listenOnce, speak, speechSupported, stopSpeaking, type Listener, type WakeListener } from "@/lib/pixelgram-ai/speech";
 import { cn } from "@/lib/utils";
 
 // Pages that use the mic themselves (recording) — AI stays quiet there.
@@ -74,64 +73,51 @@ const PixelgramAssistant: React.FC = () => {
   }, []);
 
   /** Wake phrase sunte hi turant kholo (koi "hello" nahi chahiye). */
-  const openFast = useCallback((question?: string) => {
+  const openFast = useCallback((question: string, released: Promise<void>) => {
     if (openRef.current) return;
     setReply(null);
     setHeard("");
     setPhase("listening");
     setOpen(true);
     const q = (question || "").trim();
-    if (q) void respond(q);
-    // wake wala mic poori tarah band ho jaye, phir sawaal ke liye naya mic khule
-    else window.setTimeout(() => { if (openRef.current) void askFresh(); }, 250);
+    // wake wala mic poori tarah chhoot jaye, phir sawaal ke liye naya mic khule
+    void released.then(() => {
+      if (!openRef.current) return;
+      if (q) void respond(q);
+      else void askFresh();
+    });
   }, [respond, askFresh]);
 
-  // Background wake: "AI" / "ai" / "एआई" (aur purana "hello pixelgram").
-  // Sirf tab chalta hai jab assistant band ho, call na ho, mic-busy page na ho.
+  // Background wake: "AI" / "ai" (aur purana "hello pixelgram").
+  // Sirf tab chalta hai jab assistant band ho, app screen par ho, call na ho, mic-busy page na ho.
   useEffect(() => {
     if (!allowed || open) return;
-    let stopped = false;
-    let loop: Listener | null = null;
-    let startTimer: number | undefined;
+    let wake: WakeListener | null = null;
 
     const begin = () => {
-      if (stopped || openRef.current || loop) return;
+      if (wake || openRef.current) return;
       if (document.visibilityState !== "visible") return;
-      loop = listenLoop(LANG, (text, final) => {
-        if (stopped || openRef.current) return;
+      wake = listenForWake(LANG, (rest, released) => {
+        wake = null;
         if (document.visibilityState !== "visible") return;
-        if (!isWake(text)) return;
-        const ai = parseAiWake(text);
-        const helloRest = parseWake(text);
-        const rest = ai?.rest || helloRest || "";
-        // "ai" bina final ke bhi turant kholo; sawaal ho to final ka intezaar
-        if (!final && rest.length >= 8) return;
-        stopped = true;
-        loop?.stop();
-        loop = null;
-        openFast(rest);
+        openFast(rest, released);
       });
     };
-
-    const stopLoop = () => { loop?.stop(); loop = null; };
+    const end = () => { const w = wake; wake = null; void w?.stop(); };
 
     // app khulte hi lagbhag turant sunna shuru
-    startTimer = window.setTimeout(begin, 300);
+    const startTimer = window.setTimeout(begin, 300);
 
     const onVisible = () => {
-      if (document.visibilityState === "visible") {
-        if (!openRef.current && !loop) begin();
-      } else {
-        // background me mic band — battery aur tick sound se bacho
-        stopLoop();
-      }
+      // background me mic band
+      if (document.visibilityState === "visible") begin();
+      else end();
     };
     document.addEventListener("visibilitychange", onVisible);
 
     return () => {
-      stopped = true;
-      if (startTimer) window.clearTimeout(startTimer);
-      stopLoop();
+      window.clearTimeout(startTimer);
+      end();
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [allowed, open, openFast]);

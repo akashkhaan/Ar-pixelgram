@@ -32,6 +32,11 @@ android {
             keyPassword 'arpixelgram'
         }
     }
+    packagingOptions {
+        // Vosk ki emulator (x86) libraries phone par kaam nahi aati — APK chhota rahe
+        exclude 'lib/x86/libvosk.so'
+        exclude 'lib/x86_64/libvosk.so'
+    }
     buildTypes {
         release {
             signingConfig signingConfigs.release
@@ -66,6 +71,9 @@ dependencies {
     implementation "androidx.media3:media3-common:1.4.1"
     // In-app update: app band ho tab bhi naya version check (har ~15 min)
     implementation "androidx.work:work-runtime:2.9.1"
+    // Pixelgram AI: "AI" wake word offline aur bina tick ke (Vosk)
+    implementation 'net.java.dev.jna:jna:5.18.1@aar'
+    implementation 'com.alphacephei:vosk-android:0.3.75@aar'
 }
 
 apply from: 'capacitor.build.gradle'

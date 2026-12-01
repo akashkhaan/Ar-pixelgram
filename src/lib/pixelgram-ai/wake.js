@@ -39,3 +39,20 @@ export function parseAiWake(transcript) {
 export function isWake(transcript) {
   return parseWake(transcript) !== null || parseAiWake(transcript) !== null;
 }
+
+/**
+ * APK ka offline (bina tick wala) wake engine "AI" ko "a i" likhta hai.
+ * `input` = text ya [{ word, conf }] — "a" ke turant baad "i" (dono pakke) ya "pixel gram".
+ */
+export function isVoskWake(input, minConf = 0.6) {
+  const words = Array.isArray(input)
+    ? input.map((w) => ({ word: String((w && w.word) || '').toLowerCase(), conf: typeof (w && w.conf) === 'number' ? w.conf : 1 }))
+    : String(input || '').toLowerCase().split(/\s+/).filter(Boolean).map((word) => ({ word, conf: 1 }));
+  for (let i = 0; i < words.length - 1; i++) {
+    const a = words[i];
+    const b = words[i + 1];
+    if (a.word === 'a' && b.word === 'i' && a.conf >= minConf && b.conf >= minConf) return true;
+    if (a.word === 'pixel' && b.word === 'gram') return true;
+  }
+  return false;
+}

@@ -1,7 +1,8 @@
 // Mic + voice for Pixelgram AI. APK (Capacitor) uses the phone's own speech engine through
 // native plugins; the website uses the browser's Web Speech API. No API key anywhere.
-import { Capacitor } from "@capacitor/core";
+import { Capacitor, registerPlugin, type PluginListenerHandle } from "@capacitor/core";
 import { domMediaPlaying, nativeMediaPlaying, quietSound, restoreSound } from "./quietMic";
+import { isVoskWake, isWake, parseAiWake, parseWake } from "./wake.js";
 
 export type Heard = (text: string, final: boolean) => void;
 export interface Listener { stop: () => void }
@@ -118,6 +119,79 @@ export function listenLoop(lang: string, onHeard: Heard): Listener {
       void restoreSound();
     },
   };
+}
+
+type WakeWords = { word: string; conf?: number }[];
+interface WakeWordApi {
+  start(): Promise<void>;
+  stop(): Promise<void>;
+  addListener(ev: "result", fn: (d: { text?: string; words?: WakeWords }) => void): Promise<PluginListenerHandle>;
+}
+const WakeWord = registerPlugin<WakeWordApi>("WakeWord");
+
+export interface WakeListener {
+  /** Mic poori tarah chhod de tab resolve hota hai. */
+  stop: () => Promise<void>;
+}
+
+/**
+ * Background me sirf "AI" (ya "hello pixelgram") ka intezaar.
+ * APK: offline WakeWord engine — mic ek baar khulta hai, koi tick nahi.
+ * Website: browser ka speech engine (purana loop).
+ * `onWake(rest)` ek hi baar chalta hai; mic chhodne ka promise `released` me milta hai.
+ */
+export function listenForWake(lang: string, onWake: (rest: string, released: Promise<void>) => void): WakeListener {
+  let stopped = false;
+  let stopping: Promise<void> | null = null;
+
+  if (isNative()) {
+    let handle: PluginListenerHandle | null = null;
+    const ready = (async () => {
+      const { SpeechRecognition } = await import("@capacitor-community/speech-recognition");
+      const perm = await SpeechRecognition.checkPermissions();
+      if (perm.speechRecognition !== "granted") {
+        const r = await SpeechRecognition.requestPermissions();
+        if (r.speechRecognition !== "granted") return;
+      }
+      if (stopped) return;
+      handle = await WakeWord.addListener("result", (d) => {
+        if (stopped) return;
+        if (!isVoskWake(d.words && d.words.length ? d.words : d.text ?? "")) return;
+        onWake("", stop());
+      });
+      if (stopped) return;
+      await WakeWord.start();
+    })().catch(() => {});
+    const stop = () => {
+      if (stopping) return stopping;
+      stopped = true;
+      stopping = (async () => {
+        await ready;
+        await handle?.remove().catch(() => {});
+        handle = null;
+        await WakeWord.stop().catch(() => {});
+      })();
+      return stopping;
+    };
+    return { stop };
+  }
+
+  const loop = listenLoop(lang, (text, final) => {
+    if (stopped || !isWake(text)) return;
+    const rest = parseAiWake(text)?.rest || parseWake(text) || "";
+    // "ai" bina final ke bhi turant kholo; sawaal ho to final ka intezaar
+    if (!final && rest.length >= 8) return;
+    onWake(rest, stop());
+  });
+  const stop = () => {
+    if (stopping) return stopping;
+    stopped = true;
+    loop.stop();
+    // browser ka mic poori tarah band ho jaye
+    stopping = new Promise<void>((r) => setTimeout(r, 250));
+    return stopping;
+  };
+  return { stop };
 }
 
 export async function speak(text: string, lang: "en" | "hi" | "hinglish"): Promise<void> {
