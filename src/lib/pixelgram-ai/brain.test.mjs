@@ -37,6 +37,20 @@ test("replies in the user's language style", () => {
   assert.match(answer("reel kaise banaye").text, /Ye raha tarika/);
 });
 
+test('sirf "AI" bolne par bhi assistant khulta hai (hello nahi chahiye)', () => {
+  for (const t of ['ai', 'AI', 'a i', 'a.i.', 'एआई', 'hey ai', 'ai reel kaise banaye']) {
+    assert.equal(isWake(t), true, t);
+  }
+  // "hai"/"chai" jaisi aam baaton me galti se na khule
+  for (const t of ['hai kaisa hai', 'chai pe charcha', 'kya bat hai', 'sab thik hai']) {
+    assert.equal(isWake(t), false, t);
+  }
+  assert.equal(parseAiWake('ai reel kaise banaye').rest, 'reel kaise banaye');
+  assert.equal(parseAiWake('ai').rest, '');
+  // purana wake phrase bhi chalta rahe
+  assert.equal(isWake('hello pixelgram'), true);
+});
+
 test("warns instead of accepting an OTP", () => {
   assert.match(answer("mera otp 482913 hai").text, /OTP/);
 });
@@ -51,7 +65,7 @@ test("unknown questions do not invent anything", () => {
   assert.match(r.text, /Report a Problem/);
 });
 
-import { parseWake } from "./wake.js";
+import { parseWake, parseAiWake, isWake } from "./wake.js";
 test("wake phrase opens AI and keeps the question", () => {
   assert.equal(parseWake("Hello Pixelgram"), "");
   assert.equal(parseWake("hello pixel gram reel kaise banaye"), "reel kaise banaye");

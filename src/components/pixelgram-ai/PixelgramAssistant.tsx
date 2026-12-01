@@ -9,7 +9,8 @@ import { useCall } from "@/contexts/CallContext";
 import { useGroupCall } from "@/contexts/GroupCallContext";
 import { answer, defaultSuggestions, speakableText, type BrainReply } from "@/lib/pixelgram-ai/brain.js";
 import { getTopic, OWNER } from "@/lib/pixelgram-ai/knowledge.js";
-import { listenOnce, speak, speechSupported, stopSpeaking, type Listener } from "@/lib/pixelgram-ai/speech";
+import { listenOnce, listenLoop, speak, speechSupported, stopSpeaking, type Listener } from "@/lib/pixelgram-ai/speech";
+import { isWake, parseAiWake, parseWake } from "@/lib/pixelgram-ai/wake.js";
 import { cn } from "@/lib/utils";
 
 // Pages that use the mic themselves (recording) — AI stays quiet there.
@@ -74,6 +75,68 @@ const PixelgramAssistant: React.FC = () => {
     void stopSpeaking();
   }, []);
 
+  /** Wake phrase sunte hi turant kholo (koi "hello" nahi chahiye). */
+  const openFast = useCallback((question?: string) => {
+    if (openRef.current) return;
+    setReply(null);
+    setHeard("");
+    setPhase("listening");
+    setOpen(true);
+    const q = (question || "").trim();
+    if (q) void respond(q);
+    else void askFresh();
+  }, [respond, askFresh]);
+
+  // Background wake: "AI" / "ai" / "एआई" (aur purana "hello pixelgram").
+  // Sirf tab chalta hai jab assistant band ho, call na ho, mic-busy page na ho.
+  useEffect(() => {
+    if (!allowed || open) return;
+    let stopped = false;
+    let loop: Listener | null = null;
+    let startTimer: number | undefined;
+
+    const begin = () => {
+      if (stopped || openRef.current || loop) return;
+      if (document.visibilityState !== "visible") return;
+      loop = listenLoop(LANG, (text, final) => {
+        if (stopped || openRef.current) return;
+        if (document.visibilityState !== "visible") return;
+        if (!isWake(text)) return;
+        const ai = parseAiWake(text);
+        const helloRest = parseWake(text);
+        const rest = ai?.rest || helloRest || "";
+        // "ai" bina final ke bhi turant kholo; sawaal ho to final ka intezaar
+        if (!final && rest.length >= 8) return;
+        stopped = true;
+        loop?.stop();
+        loop = null;
+        openFast(rest);
+      });
+    };
+
+    const stopLoop = () => { loop?.stop(); loop = null; };
+
+    // app khulte hi turant mic na khule (tick sound / battery) — 1.2s baad
+    startTimer = window.setTimeout(begin, 1200);
+
+    const onVisible = () => {
+      if (document.visibilityState === "visible") {
+        if (!openRef.current && !loop) begin();
+      } else {
+        // background me mic band — battery aur tick sound se bacho
+        stopLoop();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisible);
+
+    return () => {
+      stopped = true;
+      if (startTimer) window.clearTimeout(startTimer);
+      stopLoop();
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [allowed, open, openFast]);
+
   const close = useCallback(() => {
     qRef.current?.stop();
     stopSpeaking();
@@ -90,15 +153,11 @@ const PixelgramAssistant: React.FC = () => {
       <button
         type="button"
         aria-label="Open Pixelgram AI"
-        onClick={() => {
-          setReply(null);
-          setHeard("");
-          setPhase("listening");
-          setOpen(true);
-        }}
-        className="fixed bottom-24 right-4 z-[60] flex h-12 w-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg ring-4 ring-primary/20 transition-transform active:scale-95"
+        onClick={() => openFast()}
+        className="fixed bottom-24 right-4 z-[60] flex h-10 items-center gap-1.5 rounded-full bg-primary px-3.5 text-primary-foreground shadow-lg ring-4 ring-primary/20 transition-transform active:scale-95"
       >
-        <Mic className="h-5 w-5" />
+        <Mic className="h-4 w-4" />
+        <span className="text-[13px] font-extrabold tracking-wide">AI</span>
       </button>
     );
   }
@@ -118,7 +177,7 @@ const PixelgramAssistant: React.FC = () => {
 
         <div className="max-h-[60vh] space-y-3 overflow-y-auto">
           <p className="text-lg font-medium leading-snug">
-            {heard || (phase === "listening" ? "Mic dabakar apna sawaal boliye…" : "")}
+            {heard || (phase === "listening" ? "Sirf “AI” bolo — main khud khul jaunga" : "")}
           </p>
           {reply && (
             <div className="space-y-2">
