@@ -684,7 +684,36 @@ const StoriesPage: React.FC = () => {
           <StoryTextLayer overlays={currentStory.text_overlays} />
 
           {/* Shared reel/post/video sticker — original video story ke andar chalta hai */}
-          {currentShared && (
+          {currentShared && currentShared.kind === 'reel' && currentSharedVideoUrl && (
+            <>
+              <SharedStoryVideo
+                key={`${currentStory.id}:${currentSharedVideoUrl}`}
+                src={currentSharedVideoUrl}
+                poster={currentShared.thumbnailUrl}
+                videoRef={videoViewerRef}
+                onLoadedMetadata={setVideoDurationMs}
+                onEnded={nextStory}
+                fullscreen
+              />
+              <button
+                type="button"
+                onClick={e => {
+                  e.stopPropagation();
+                  closeViewer();
+                  navigate(sharedStoryPath(currentShared));
+                }}
+                className="absolute bottom-24 left-4 z-30 flex max-w-[75%] items-center gap-2 rounded-full bg-black/55 px-3 py-1.5 text-white backdrop-blur-sm"
+                aria-label={`${SHARE_LABEL[currentShared.kind]} kholein`}
+              >
+                {currentShared.ownerAvatarUrl ? (
+                  <img src={currentShared.ownerAvatarUrl} alt="" className="h-6 w-6 rounded-full object-cover" />
+                ) : null}
+                <span className="truncate text-[12px] font-bold">@{currentShared.ownerUsername || 'pixelgram'}</span>
+                <span className="rounded-full bg-white/95 px-2 py-0.5 text-[10px] font-extrabold text-black">{SHARE_LABEL[currentShared.kind]}</span>
+              </button>
+            </>
+          )}
+          {currentShared && !(currentShared.kind === 'reel' && currentSharedVideoUrl) && (
             <div
               role="button"
               tabIndex={0}

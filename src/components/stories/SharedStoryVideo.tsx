@@ -8,6 +8,7 @@ interface SharedStoryVideoProps {
   videoRef?: RefObject<HTMLVideoElement | null>;
   onLoadedMetadata?: (durationMs: number) => void;
   onEnded?: () => void;
+  fullscreen?: boolean;
 }
 
 /** Autoplaying original reel/video inside the shared-story card. */
@@ -17,6 +18,7 @@ export default function SharedStoryVideo({
   videoRef: externalRef,
   onLoadedMetadata,
   onEnded,
+  fullscreen = false,
 }: SharedStoryVideoProps) {
   const internalRef = useRef<HTMLVideoElement>(null);
   const videoRef = externalRef || internalRef;
@@ -46,7 +48,7 @@ export default function SharedStoryVideo({
   };
 
   return (
-    <div className="relative aspect-[4/5] w-full overflow-hidden bg-black">
+    <div className={fullscreen ? 'absolute inset-0 overflow-hidden bg-black' : 'relative aspect-[4/5] w-full overflow-hidden bg-black'}>
       <video
         ref={videoRef}
         src={src}
@@ -61,7 +63,7 @@ export default function SharedStoryVideo({
         onLoadedMetadata={(event) => onLoadedMetadata?.((event.currentTarget.duration || 0) * 1000)}
         onEnded={onEnded}
       />
-      <div className="absolute right-2 top-2 z-10 flex gap-1.5" onClick={(event) => event.stopPropagation()}>
+      <div className={fullscreen ? 'absolute right-3 top-24 z-30 flex gap-1.5' : 'absolute right-2 top-2 z-10 flex gap-1.5'} onClick={(event) => event.stopPropagation()}>
         <Button
           type="button"
           variant="secondary"
