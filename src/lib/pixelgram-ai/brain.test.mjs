@@ -50,3 +50,11 @@ test("unknown questions do not invent anything", () => {
   assert.deepEqual(r.topics, []);
   assert.match(r.text, /Report a Problem/);
 });
+
+import { parseWake } from "./wake.js";
+test("wake phrase opens AI and keeps the question", () => {
+  assert.equal(parseWake("Hello Pixelgram"), "");
+  assert.equal(parseWake("hello pixel gram reel kaise banaye"), "reel kaise banaye");
+  assert.equal(parseWake("हेलो पिक्सेलग्राम पासवर्ड"), "पासवर्ड");
+  assert.equal(parseWake("hello dosto kya haal"), null);
+});

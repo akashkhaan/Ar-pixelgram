@@ -11,6 +11,7 @@ import {
 } from "react-router-dom";
 import { audioPlayerService } from "@/services/audioPlayerService";
 import { Toaster } from "@/components/ui/sonner";
+import PixelgramAssistant from "@/components/pixelgram-ai/PixelgramAssistant";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { LanguageProvider } from "@/contexts/LanguageContext";
 import { RouteGuard } from "@/components/common/RouteGuard";
@@ -110,6 +111,7 @@ const App: React.FC = () => {
               <UploadProgressOverlay />
               <InAppBrowserModal />
               <AppUpdateSheet />
+              <PixelgramAssistant />
             </GroupCallProvider>
           </CallProvider>
         </AuthProvider>

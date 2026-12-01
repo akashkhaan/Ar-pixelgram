@@ -1,226 +1,155 @@
-// Pixelgram AI — floating help assistant. Runs fully inside the app (website + APK):
-// no server, no AI company, no API key, no question limit.
-import React, { useEffect, useRef, useState } from "react";
+// Pixelgram AI — hidden voice assistant (Siri style). No button on screen: after login, say
+// "Hello Pixelgram" on any page and a sheet slides up from the bottom, shows what you said and
+// the answer as text, and speaks the answer. Runs fully inside the app: no AI company, no key.
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Bot, Mic, MicOff, Send, Volume2, VolumeX, X, ExternalLink, Mail, Facebook, Instagram, Youtube } from "lucide-react";
+import { ExternalLink, Mail, Facebook, Instagram, Youtube, Mic, X } from "lucide-react";
+import { useAuth } from "@/contexts/AuthContext";
+import { useCall } from "@/contexts/CallContext";
+import { useGroupCall } from "@/contexts/GroupCallContext";
 import { answer, defaultSuggestions, speakableText, type BrainReply } from "@/lib/pixelgram-ai/brain.js";
 import { getTopic, OWNER } from "@/lib/pixelgram-ai/knowledge.js";
+import { parseWake } from "@/lib/pixelgram-ai/wake.js";
+import { listenLoop, listenOnce, speak, speechSupported, stopSpeaking, type Listener } from "@/lib/pixelgram-ai/speech";
 import { cn } from "@/lib/utils";
 
-interface Msg {
-  id: number;
-  role: "user" | "ai";
-  text: string;
-  reply?: BrainReply;
-}
+// Pages that use the mic themselves (recording) — AI stays quiet there.
+const MIC_BUSY = [/^\/create-reel/, /^\/stories/, /^\/login/, /^\/register/, /^\/forgot-password/];
+const LANG = "hi-IN"; // understands Hindi, Hinglish and Indian English
 
-// Pages where the floating button is shown (hidden on reels, open chats, video player, admin…).
-const SHOW_ON = [/^\/home$/, /^\/videos$/, /^\/profile/, /^\/settings/, /^\/people$/, /^\/notifications$/, /^\/create$/, /^\/create-reel$/, /^\/upload-video$/, /^\/stories$/, /^\/edit-profile$/, /^\/chat$/, /^\/messages$/, /^\/login$/, /^\/register$/, /^\/forgot-password$/, /^\/appeal$/];
-export function assistantVisibleOn(pathname: string) {
-  return SHOW_ON.some((r) => r.test(pathname));
-}
-
-type SpeechRec = {
-  lang: string;
-  interimResults: boolean;
-  continuous: boolean;
-  start: () => void;
-  stop: () => void;
-  onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
-  onend: (() => void) | null;
-  onerror: (() => void) | null;
-};
-function recognitionClass(): (new () => SpeechRec) | undefined {
-  if (typeof window === "undefined") return undefined;
-  const w = window as unknown as { SpeechRecognition?: new () => SpeechRec; webkitSpeechRecognition?: new () => SpeechRec };
-  return w.SpeechRecognition ?? w.webkitSpeechRecognition;
-}
-function getRecognition(): SpeechRec | null {
-  const C = recognitionClass();
-  return C ? new C() : null;
-}
-
-function speak(text: string, lang: BrainReply["lang"]) {
-  if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-  window.speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text);
-  const want = lang === "en" ? "en" : "hi";
-  const voice = window.speechSynthesis.getVoices().find((v) => v.lang.toLowerCase().startsWith(want));
-  if (voice) u.voice = voice;
-  u.lang = voice?.lang ?? (want === "hi" ? "hi-IN" : "en-IN");
-  window.speechSynthesis.speak(u);
-}
+type Phase = "listening" | "thinking" | "answer";
 
 const PixelgramAssistant: React.FC = () => {
+  const { user } = useAuth();
+  const call = useCall();
+  const group = useGroupCall();
   const location = useLocation();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
-  const [input, setInput] = useState("");
-  const [msgs, setMsgs] = useState<Msg[]>([]);
-  const [listening, setListening] = useState(false);
-  const [voiceOn, setVoiceOn] = useState(true);
-  const recRef = useRef<SpeechRec | null>(null);
-  const endRef = useRef<HTMLDivElement>(null);
-  const idRef = useRef(1);
+  const [phase, setPhase] = useState<Phase>("listening");
+  const [heard, setHeard] = useState("");
+  const [reply, setReply] = useState<BrainReply | null>(null);
+  const qRef = useRef<Listener | null>(null);
+  const openRef = useRef(false);
+  openRef.current = open;
 
-  useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [msgs, open]);
+  const inCall = (call.status !== "idle" && call.status !== "ended") || group.active;
+  const allowed = !!user && !inCall && !MIC_BUSY.some((r) => r.test(location.pathname)) && speechSupported();
 
-  useEffect(() => () => {
-    recRef.current?.stop();
-    if (typeof window !== "undefined") window.speechSynthesis?.cancel();
+  const respond = useCallback(async (q: string) => {
+    setHeard(q);
+    setPhase("thinking");
+    const r = answer(q);
+    setReply(r);
+    setPhase("answer");
+    await speak(speakableText(r), r.lang);
+    if (!openRef.current) return;
+    // Listen for a follow-up question.
+    setPhase("listening");
+    setHeard("");
+    let last = "";
+    qRef.current = await listenOnce(LANG, (t) => { last = t; setHeard(t); }, () => {
+      if (!openRef.current) return;
+      if (last.trim()) respond(last.trim());
+      else setPhase("answer");
+    });
   }, []);
 
-  if (!assistantVisibleOn(location.pathname)) return null;
+  const askFresh = useCallback(async () => {
+    setPhase("listening");
+    setHeard("");
+    setReply(null);
+    let last = "";
+    qRef.current = await listenOnce(LANG, (t) => { last = t; setHeard(t); }, () => {
+      if (!openRef.current) return;
+      if (last.trim()) respond(last.trim());
+      else setPhase("answer");
+    });
+  }, [respond]);
 
-  const ask = (question: string) => {
-    const q = question.trim();
-    if (!q) return;
-    const reply = answer(q);
-    setMsgs((m) => [
-      ...m,
-      { id: idRef.current++, role: "user", text: q },
-      { id: idRef.current++, role: "ai", text: reply.text, reply },
-    ]);
-    setInput("");
-    if (voiceOn) speak(speakableText(reply), reply.lang);
-  };
-
-  const toggleMic = () => {
-    if (listening) {
-      recRef.current?.stop();
-      return;
-    }
-    const rec = getRecognition();
-    if (!rec) return;
-    window.speechSynthesis?.cancel();
-    rec.lang = "hi-IN"; // understands Hindi, Hinglish and Indian English
-    rec.interimResults = false;
-    rec.continuous = false;
-    rec.onresult = (e) => {
-      const text = Array.from(e.results).map((r) => r[0]?.transcript ?? "").join(" ");
-      ask(text);
+  // Wake-word loop: only while logged in, app on screen, sheet closed, no call / recording.
+  useEffect(() => {
+    if (!allowed || open) return;
+    let loop: Listener | null = null;
+    const startLoop = () => {
+      if (document.visibilityState !== "visible" || loop) return;
+      loop = listenLoop(LANG, (t) => {
+        const rest = parseWake(t);
+        if (rest === null) return;
+        loop?.stop();
+        loop = null;
+        setOpen(true);
+        setReply(null);
+        // Give the mic a moment to free up before the next round.
+        setTimeout(() => (rest ? respond(rest) : askFresh()), 500);
+      });
     };
-    rec.onend = () => setListening(false);
-    rec.onerror = () => setListening(false);
-    recRef.current = rec;
-    setListening(true);
-    try {
-      rec.start();
-    } catch {
-      setListening(false);
-    }
-  };
+    const onVis = () => {
+      if (document.visibilityState === "visible") startLoop();
+      else { loop?.stop(); loop = null; }
+    };
+    document.addEventListener("visibilitychange", onVis);
+    startLoop();
+    return () => { document.removeEventListener("visibilitychange", onVis); loop?.stop(); };
+  }, [allowed, open, respond, askFresh]);
 
-  const close = () => {
-    recRef.current?.stop();
-    window.speechSynthesis?.cancel();
+  const close = useCallback(() => {
+    qRef.current?.stop();
+    stopSpeaking();
     setOpen(false);
-  };
+    setHeard("");
+    setReply(null);
+  }, []);
 
-  const hasMic = !!recognitionClass();
+  useEffect(() => { if (open && (!user || inCall)) close(); }, [open, user, inCall, close]);
+
+  if (!open) return null;
+
+  const hint = reply ? null : defaultSuggestions("hinglish");
 
   return (
-    <>
-      {!open && (
-        <button
-          type="button"
-          aria-label="Open Pixelgram AI"
-          onClick={() => setOpen(true)}
-          className="fixed bottom-24 right-4 z-[60] flex h-14 w-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg ring-4 ring-primary/20 transition-transform active:scale-95"
-        >
-          <Bot className="h-7 w-7" />
-        </button>
-      )}
-
-      {open && (
-        <div role="dialog" aria-label="Pixelgram AI" className="fixed inset-0 z-[70] flex items-end justify-center bg-background/60 backdrop-blur-sm sm:items-center">
-          <div className="flex h-[85vh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl border border-border bg-card text-card-foreground shadow-2xl sm:rounded-3xl">
-            <div className="flex items-center gap-3 border-b border-border px-4 py-3">
-              <div className={cn("flex h-10 w-10 items-center justify-center rounded-full bg-primary text-primary-foreground", listening && "animate-pulse")}>
-                <Bot className="h-5 w-5" />
-              </div>
-              <div className="flex-1">
-                <p className="font-semibold leading-tight">Pixelgram AI</p>
-                <p className="text-xs text-muted-foreground">{listening ? "Sun raha hoon…" : "Kuch bhi poochiye — koi limit nahi"}</p>
-              </div>
-              <button type="button" aria-label={voiceOn ? "Mute voice" : "Turn voice on"} onClick={() => { setVoiceOn((v) => !v); window.speechSynthesis?.cancel(); }} className="rounded-full p-2 text-muted-foreground hover:bg-muted">
-                {voiceOn ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5" />}
-              </button>
-              <button type="button" aria-label="Close" onClick={close} className="rounded-full p-2 text-muted-foreground hover:bg-muted">
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
-              {msgs.length === 0 && (
-                <div className="space-y-3 text-center">
-                  <p className="text-sm text-muted-foreground">Namaste! Pixelgram ke baare me kuch bhi poochiye. Bolne ke liye mic dabaiye.</p>
-                  <Suggestions items={defaultSuggestions("hinglish")} onPick={ask} />
-                </div>
-              )}
-              {msgs.map((m) =>
-                m.role === "user" ? (
-                  <div key={m.id} className="ml-auto max-w-[85%] rounded-2xl rounded-br-sm bg-primary px-3 py-2 text-sm text-primary-foreground">{m.text}</div>
-                ) : (
-                  <div key={m.id} className="max-w-[92%] space-y-2">
-                    <div className="rounded-2xl rounded-bl-sm bg-muted px-3 py-2 text-sm">{m.text}</div>
-                    {m.reply?.topics.map((id) => (
-                      <TopicCard key={id} id={id} onOpen={(route) => { close(); navigate(route); }} />
-                    ))}
-                    {m.reply?.showOwner && <OwnerCard />}
-                    {m.reply && m.reply.suggestions.length > 0 && <Suggestions items={m.reply.suggestions} onPick={ask} />}
-                  </div>
-                ),
-              )}
-              <div ref={endRef} />
-            </div>
-
-            <form
-              className="flex items-center gap-2 border-t border-border p-3"
-              onSubmit={(e) => {
-                e.preventDefault();
-                ask(input);
-              }}
-            >
-              {hasMic && (
-                <button
-                  type="button"
-                  aria-label={listening ? "Stop listening" : "Speak"}
-                  onClick={toggleMic}
-                  className={cn("flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border", listening ? "bg-destructive text-destructive-foreground" : "bg-background text-foreground")}
-                >
-                  {listening ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
-                </button>
-              )}
-              <input
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                placeholder="Yahan likhiye…"
-                aria-label="Your question"
-                className="h-11 flex-1 rounded-full border border-border bg-background px-4 text-sm outline-none focus:ring-2 focus:ring-primary"
-              />
-              <button type="submit" aria-label="Send" disabled={!input.trim()} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground disabled:opacity-50">
-                <Send className="h-5 w-5" />
-              </button>
-            </form>
-          </div>
+    <div className="fixed inset-0 z-[80] flex items-end" role="dialog" aria-label="Pixelgram AI">
+      <button type="button" aria-label="Close" onClick={close} className="absolute inset-0 bg-background/50 backdrop-blur-sm" />
+      <div className="relative w-full animate-in slide-in-from-bottom duration-300 rounded-t-[28px] border-t border-border bg-card/95 px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3 text-card-foreground shadow-2xl backdrop-blur-xl">
+        <div className={cn("pointer-events-none absolute inset-x-0 top-0 h-1 rounded-t-[28px] bg-gradient-to-r from-primary via-accent to-primary", phase !== "answer" && "animate-pulse")} />
+        <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-muted" />
+        <div className="mb-2 flex items-center justify-between">
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Pixelgram AI</p>
+          <button type="button" aria-label="Close" onClick={close} className="rounded-full p-1.5 text-muted-foreground hover:bg-muted"><X className="h-4 w-4" /></button>
         </div>
-      )}
-    </>
+
+        <div className="max-h-[60vh] space-y-3 overflow-y-auto">
+          <p className="text-lg font-medium leading-snug">
+            {heard || (phase === "listening" ? "Boliye, main sun raha hoon…" : "")}
+          </p>
+          {reply && (
+            <div className="space-y-2">
+              <p className="text-base text-foreground/90">{reply.text}</p>
+              {reply.topics.map((id) => (
+                <TopicCard key={id} id={id} onOpen={(route) => { close(); navigate(route); }} />
+              ))}
+              {reply.showOwner && <OwnerCard />}
+            </div>
+          )}
+          {hint && phase === "listening" && !heard && (
+            <p className="text-xs text-muted-foreground">Jaise: {hint.slice(0, 3).join(" • ")}</p>
+          )}
+        </div>
+
+        <div className="mt-4 flex justify-center">
+          <button
+            type="button"
+            aria-label="Phir se poochein"
+            onClick={() => { qRef.current?.stop(); stopSpeaking(); askFresh(); }}
+            className={cn("flex h-14 w-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg", phase === "listening" && "animate-pulse ring-4 ring-primary/30")}
+          >
+            <Mic className="h-6 w-6" />
+          </button>
+        </div>
+      </div>
+    </div>
   );
 };
-
-const Suggestions: React.FC<{ items: string[]; onPick: (q: string) => void }> = ({ items, onPick }) => (
-  <div className="flex flex-wrap justify-center gap-2">
-    {items.map((s) => (
-      <button key={s} type="button" onClick={() => onPick(s)} className="rounded-full border border-border bg-background px-3 py-1.5 text-xs hover:bg-muted">
-        {s}
-      </button>
-    ))}
-  </div>
-);
 
 const TopicCard: React.FC<{ id: string; onOpen: (route: string) => void }> = ({ id, onOpen }) => {
   const t = getTopic(id);
