@@ -177,6 +177,8 @@ public class MainActivity extends BridgeActivity {
         splashScreen.setKeepOnScreenCondition(() -> !isWebReady && (System.currentTimeMillis() - appBootTime < 1000));
         instance = this;
         createNotificationChannels();
+        // App band ho tab bhi naya update aate hi notification aaye
+        UpdateCheckWorker.schedule(this);
 
         WebView webView = getBridge().getWebView();
         WebSettings settings = webView.getSettings();

@@ -11,43 +11,40 @@ function compile(relative, mocks) {
   const m = new Module(file); m.filename = file;
   m.require = (name) => (name in mocks ? mocks[name] : require(name)); m._compile(result.outputText, file); return m.exports;
 }
-const { parseLatestRun, isNewer, notesFromMessages, versionForRun, parseVersionFile, versionForBuild } = compile('./appUpdate.ts', {
+const { parseManifest, isNewer, whatsNewSince, versionForBuild, versionForRun, parseLegacyRun } = compile('./appUpdate.ts', {
   '@capacitor/core': { Capacitor: { getPlatform: () => 'android', isPluginAvailable: () => true }, registerPlugin: () => ({}) },
 });
-const run = (n, conclusion = 'success') => ({ workflow_runs: [{ run_number: n, conclusion, head_sha: 'abc', head_commit: { message: 'x' } }] });
+const apk = (c) => `https://raw.githubusercontent.com/akashkhaan/pixelgram-updates/main/apk/ar-pixelgram-${c}.apk`;
+const manifest = (code, history = []) => ({ versionCode: code, versionName: `1.4.${code - 100}`, apkUrl: apk(code), notes: ['Latest'], history });
 
-test('version build 100 + build number (same as build.gradle)', () => {
+test('version is 100 + build number (same as build.gradle)', () => {
+  assert.deepEqual(versionForBuild(395), { versionCode: 495, versionName: '1.4.395' });
   assert.deepEqual(versionForRun(284), { versionCode: 384, versionName: '1.4.284' });
-  assert.deepEqual(versionForBuild(354), { versionCode: 454, versionName: '1.4.354' });
 });
 
-test('version.json hi latest build batata hai (run number nahi — usme gaps aate the)', () => {
-  assert.deepEqual(parseVersionFile({ published: 354, build: 355 }), {
-    versionCode: 454, versionName: '1.4.354', commit: '', date: undefined, headline: '',
-  });
-  // purana format (sirf build) bhi chalta rahe
-  assert.equal(parseVersionFile({ build: 354 }).versionName, '1.4.354');
-  // 353 wale app ko 354 ka update milta hai (pehle seedha 356 dikh raha tha)
-  assert.equal(isNewer(parseVersionFile({ published: 354, build: 355 }), 453), true);
-  assert.equal(isNewer(parseVersionFile({ published: 353, build: 354 }), 453), false);
-  assert.equal(parseVersionFile({}), null);
-  assert.equal(parseVersionFile({ build: 'x' }), null);
+test('update is offered only when the published version is newer than the installed app', () => {
+  assert.equal(isNewer(parseManifest(manifest(495)), 494), true);
+  assert.equal(isNewer(parseManifest(manifest(495)), 495), false);
+  assert.equal(isNewer(parseManifest(manifest(495)), 496), false);
 });
 
-test('update is offered only when the latest build is newer than the installed app', () => {
-  assert.equal(isNewer(parseLatestRun(run(284)), 383), true);
-  assert.equal(isNewer(parseLatestRun(run(284)), 384), false);
-  assert.equal(isNewer(parseLatestRun(run(284)), 4), true);
+test('APK from anywhere other than the public updates repo is rejected', () => {
+  assert.equal(parseManifest({ ...manifest(495), apkUrl: 'https://evil.example/app.apk' }), null);
+  assert.equal(parseManifest({ versionCode: 'x', apkUrl: apk(1) }), null);
 });
 
-test('failed or missing builds never trigger an update', () => {
-  assert.equal(parseLatestRun(run(300, 'failure')), null);
-  assert.equal(parseLatestRun({ workflow_runs: [] }), null);
+test('a user who skipped several updates sees notes for every missed version', () => {
+  const m = parseManifest(manifest(497, [
+    { versionCode: 497, versionName: '1.4.397', notes: ['C'] },
+    { versionCode: 496, versionName: '1.4.396', notes: ['B'] },
+    { versionCode: 495, versionName: '1.4.395', notes: ['A'] },
+  ]));
+  assert.deepEqual(whatsNewSince(m, 495).map((r) => r.notes[0]), ['C', 'B']);
 });
 
-test('what-is-new list is cleaned from commit messages', () => {
-  assert.deepEqual(
-    notesFromMessages(['feat(stories): auto-advance stories\n\nbody', 'Merge pull request #3', 'Changes', 'fix: call echo', 'fix: call echo']),
-    ['Auto-advance stories', 'Call echo'],
-  );
+test('backup check (old way) still offers an update and downloads from the old release', () => {
+  const m = parseLegacyRun({ workflow_runs: [{ run_number: 290, conclusion: 'success', head_sha: 'a', head_commit: { message: 'fix: x' } }] });
+  assert.equal(m.versionCode, 390);
+  assert.equal(m.apkUrl, '');
+  assert.equal(parseLegacyRun({ workflow_runs: [{ run_number: 291, conclusion: 'failure' }] }), null);
 });
