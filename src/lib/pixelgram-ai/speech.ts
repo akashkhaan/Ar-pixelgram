@@ -1,6 +1,7 @@
 // Mic + voice for Pixelgram AI. APK (Capacitor) uses the phone's own speech engine through
 // native plugins; the website uses the browser's Web Speech API. No API key anywhere.
 import { Capacitor } from "@capacitor/core";
+import { domMediaPlaying, nativeMediaPlaying, quietSound, restoreSound } from "./quietMic";
 
 export type Heard = (text: string, final: boolean) => void;
 export interface Listener { stop: () => void }
@@ -69,17 +70,54 @@ export async function listenOnce(lang: string, onHeard: Heard, onDone: () => voi
   return { stop: () => { try { rec.stop(); } catch { /* ignore */ } } };
 }
 
-/** Keeps listening in short rounds until stopped; calls onHeard for every transcript. */
+/**
+ * Wake listener: keeps listening in short rounds until stopped; calls onHeard for every transcript.
+ * Phone ka speech engine har round par "tick" beep bajata hai, isliye:
+ *  - jab app me koi awaaz (reel, gaana, call) chal rahi ho tab sunna rok dete hain,
+ *  - baaki waqt beep wali streams chup rakhte hain aur rukte hi wapas khol dete hain.
+ */
 export function listenLoop(lang: string, onHeard: Heard): Listener {
   let stopped = false;
   let cur: Listener | null = null;
+  let watch: ReturnType<typeof setInterval> | undefined;
+  let hits = 0;
+  const endWatch = () => { if (watch) clearInterval(watch); watch = undefined; };
+  // koi awaaz shuru hui → mic chhodo aur awaaz turant wapas kholo
+  const yieldToMedia = () => { endWatch(); cur?.stop(); void restoreSound(); };
+  const onPlaying = (e: Event) => {
+    const el = e.target as HTMLMediaElement | null;
+    if (!stopped && el && !el.muted && el.volume > 0) yieldToMedia();
+  };
+  if (typeof document !== "undefined") document.addEventListener("playing", onPlaying, true);
+
   const round = async () => {
     if (stopped) return;
-    cur = await listenOnce(lang, onHeard, () => { if (!stopped) setTimeout(round, 300); });
+    if (domMediaPlaying() || (await nativeMediaPlaying())) {
+      await restoreSound();
+      if (!stopped) setTimeout(round, 1000);
+      return;
+    }
+    await quietSound();
+    if (stopped) { void restoreSound(); return; }
+    hits = 0;
+    watch = setInterval(async () => {
+      if (domMediaPlaying()) { yieldToMedia(); return; }
+      hits = (await nativeMediaPlaying()) ? hits + 1 : 0; // ek baar = khud beep ho sakta hai
+      if (hits >= 2) yieldToMedia();
+    }, 700);
+    cur = await listenOnce(lang, onHeard, () => { endWatch(); if (!stopped) setTimeout(round, 300); });
     if (stopped) cur.stop();
   };
   round();
-  return { stop: () => { stopped = true; cur?.stop(); } };
+  return {
+    stop: () => {
+      stopped = true;
+      endWatch();
+      if (typeof document !== "undefined") document.removeEventListener("playing", onPlaying, true);
+      cur?.stop();
+      void restoreSound();
+    },
+  };
 }
 
 export async function speak(text: string, lang: "en" | "hi" | "hinglish"): Promise<void> {
