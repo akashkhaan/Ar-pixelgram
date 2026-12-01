@@ -1,6 +1,6 @@
-// Pixelgram AI — hidden voice assistant (Siri style). No button on screen: after login, say
-// "Hello Pixelgram" on any page and a sheet slides up from the bottom, shows what you said and
-// the answer as text, and speaks the answer. Runs fully inside the app: no AI company, no key.
+// Pixelgram AI — mic button se khulne wala voice assistant. Background me mic nahi chalta:
+// app open karte hi speech engine ke repeated start/stop se tick-tick sound na aaye.
+// Sheet me sawaal ka text aur spoken answer milta hai. Runs fully inside the app: no AI key.
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ExternalLink, Mail, Facebook, Instagram, Youtube, Mic, X } from "lucide-react";
@@ -9,8 +9,7 @@ import { useCall } from "@/contexts/CallContext";
 import { useGroupCall } from "@/contexts/GroupCallContext";
 import { answer, defaultSuggestions, speakableText, type BrainReply } from "@/lib/pixelgram-ai/brain.js";
 import { getTopic, OWNER } from "@/lib/pixelgram-ai/knowledge.js";
-import { parseWake } from "@/lib/pixelgram-ai/wake.js";
-import { listenLoop, listenOnce, speak, speechSupported, stopSpeaking, type Listener } from "@/lib/pixelgram-ai/speech";
+import { listenOnce, speak, speechSupported, stopSpeaking, type Listener } from "@/lib/pixelgram-ai/speech";
 import { cn } from "@/lib/utils";
 
 // Pages that use the mic themselves (recording) — AI stays quiet there.
@@ -67,31 +66,13 @@ const PixelgramAssistant: React.FC = () => {
     });
   }, [respond]);
 
-  // Wake-word loop: only while logged in, app on screen, sheet closed, no call / recording.
-  useEffect(() => {
-    if (!allowed || open) return;
-    let loop: Listener | null = null;
-    const startLoop = () => {
-      if (document.visibilityState !== "visible" || loop) return;
-      loop = listenLoop(LANG, (t) => {
-        const rest = parseWake(t);
-        if (rest === null) return;
-        loop?.stop();
-        loop = null;
-        setOpen(true);
-        setReply(null);
-        // Give the mic a moment to free up before the next round.
-        setTimeout(() => (rest ? respond(rest) : askFresh()), 500);
-      });
-    };
-    const onVis = () => {
-      if (document.visibilityState === "visible") startLoop();
-      else { loop?.stop(); loop = null; }
-    };
-    document.addEventListener("visibilitychange", onVis);
-    startLoop();
-    return () => { document.removeEventListener("visibilitychange", onVis); loop?.stop(); };
-  }, [allowed, open, respond, askFresh]);
+  // App khulne par background mic kabhi na chale. Speech engine ke baar-baar
+  // start/stop hone se Android par poori app me tick-tick sound aati thi.
+  // Assistant aur mic ab sirf user ke tap par start honge.
+  useEffect(() => () => {
+    qRef.current?.stop();
+    void stopSpeaking();
+  }, []);
 
   const close = useCallback(() => {
     qRef.current?.stop();
@@ -103,7 +84,24 @@ const PixelgramAssistant: React.FC = () => {
 
   useEffect(() => { if (open && (!user || inCall)) close(); }, [open, user, inCall, close]);
 
-  if (!open) return null;
+  if (!open) {
+    if (!allowed) return null;
+    return (
+      <button
+        type="button"
+        aria-label="Open Pixelgram AI"
+        onClick={() => {
+          setReply(null);
+          setHeard("");
+          setPhase("listening");
+          setOpen(true);
+        }}
+        className="fixed bottom-24 right-4 z-[60] flex h-12 w-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg ring-4 ring-primary/20 transition-transform active:scale-95"
+      >
+        <Mic className="h-5 w-5" />
+      </button>
+    );
+  }
 
   const hint = reply ? null : defaultSuggestions("hinglish");
 
@@ -120,7 +118,7 @@ const PixelgramAssistant: React.FC = () => {
 
         <div className="max-h-[60vh] space-y-3 overflow-y-auto">
           <p className="text-lg font-medium leading-snug">
-            {heard || (phase === "listening" ? "Boliye, main sun raha hoon…" : "")}
+            {heard || (phase === "listening" ? "Mic dabakar apna sawaal boliye…" : "")}
           </p>
           {reply && (
             <div className="space-y-2">

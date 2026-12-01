@@ -6,7 +6,7 @@
     "dev": "echo 'Do not use this command, only use lint to check'",
     "build": "node scripts/extract-ui-strings.mjs && vite build",
     "test:music-api": "node --test server.test.mjs",
-    "test:ai": "node --test src/lib/pixelgram-ai/brain.test.mjs",
+    "test:ai": "node --test src/lib/pixelgram-ai/brain.test.mjs src/components/pixelgram-ai/assistantStartup.test.mjs",
     "test:profile": "node --test src/lib/profile/professionalStats.test.mjs",
     "test:i18n": "node --test scripts/extract-ui-strings.test.mjs",
     "test:update": "node --test scripts/publish-update.test.mjs src/services/appUpdate.test.mjs",
