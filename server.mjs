@@ -2,7 +2,6 @@ import { createServer } from 'node:http';
 import { createDecipheriv } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
-import { KNOWLEDGE, OWNER } from './src/lib/pixelgram-ai/knowledge.js';
 
 const DEFAULT_FRONTEND_ORIGIN = 'https://ar-pixelgram.onrender.com';
 const SAAVN_SEARCH_URL = 'https://www.jiosaavn.com/api.php';
@@ -97,53 +96,6 @@ function sendJson(response, status, payload) {
   response.statusCode = status;
   response.setHeader('Content-Type', 'application/json; charset=utf-8');
   response.end(JSON.stringify(payload));
-}
-
-// ---------- Pixelgram AI: kisi bhi sawaal ka jawab (Google Gemini) ----------
-// Render par GEMINI_API_KEY env var lagana zaroori hai (aistudio.google.com se free key).
-const AI_SYSTEM_PROMPT = [
-  'You are Pixelgram AI, the voice assistant inside the Pixelgram app (a social app like Instagram).',
-  'Answer ANY question the user asks — general knowledge, studies, maths, news-style facts, advice, jokes, anything — not only about Pixelgram.',
-  'Reply in the same language/style the user used (Hindi, Hinglish or English). Keep answers short and clear (2-5 sentences) because they are read aloud.',
-  'Never ask for or repeat passwords/OTPs.',
-  `Pixelgram facts: ${OWNER.answer} Official contacts: email ${OWNER.links.email}, Facebook, Instagram, YouTube (no WhatsApp number).`,
-  'Pixelgram help topics (use these exact steps when asked about the app):',
-  ...KNOWLEDGE.map((t) => `- ${t.title}: ${t.steps.join(' ')}`),
-].join('\n');
-
-async function handleAiChat(fetchImpl, request, response) {
-  const key = process.env.GEMINI_API_KEY;
-  if (!key) { sendJson(response, 503, { error: 'AI key missing' }); return; }
-  let body = '';
-  for await (const chunk of request) { body += chunk; if (body.length > 20_000) { sendJson(response, 413, { error: 'Too long' }); return; } }
-  let messages;
-  try { messages = JSON.parse(body).messages; } catch { sendJson(response, 400, { error: 'Bad JSON' }); return; }
-  if (!Array.isArray(messages) || !messages.length) { sendJson(response, 400, { error: 'No messages' }); return; }
-  const contents = messages.slice(-12)
-    .filter((m) => m && typeof m.content === 'string' && m.content.trim())
-    .map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content.slice(0, 2000) }] }));
-  try {
-    const upstream = await fetchImpl(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: AI_SYSTEM_PROMPT }] },
-        contents,
-        generationConfig: { maxOutputTokens: 600, thinkingConfig: { thinkingBudget: 0 } },
-      }),
-      signal: AbortSignal.timeout(25_000),
-    });
-    if (!upstream.ok) {
-      console.error('AI error', upstream.status, (await upstream.text()).slice(0, 500));
-      sendJson(response, 502, { error: `AI unavailable (${upstream.status})` });
-      return;
-    }
-    const data = await upstream.json();
-    const text = (data?.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('').trim();
-    sendJson(response, 200, { text });
-  } catch (e) {
-    sendJson(response, 502, { error: 'AI request failed' });
-  }
 }
 
 function getAllowedOrigins() {
@@ -437,17 +389,6 @@ export function createMusicApiServer(fetchImpl = globalThis.fetch) {
       } catch {
         sendJson(response, 502, { error: 'Device list unavailable', names: {} });
       }
-      return;
-    }
-
-    if (requestUrl.pathname === '/api/ai-chat') {
-      // Website aur APK dono se chalna chahiye.
-      response.setHeader('Access-Control-Allow-Origin', '*');
-      response.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-      response.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-      if (request.method === 'OPTIONS') { response.statusCode = 204; response.end(); return; }
-      if (request.method !== 'POST') { sendJson(response, 405, { error: 'Method not allowed' }); return; }
-      await handleAiChat(fetchImpl, request, response);
       return;
     }
 
