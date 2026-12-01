@@ -37,15 +37,30 @@ export async function listenOnce(lang: string, onHeard: Heard, onDone: () => voi
         const r = await SpeechRecognition.requestPermissions();
         if (r.speechRecognition !== "granted") { finish(); return { stop: () => {} }; }
       }
-      const h = await SpeechRecognition.addListener("partialResults", (d: { matches?: string[] }) => {
+      // partialResults: true par Android plugin start() ko turant resolve kar deta hai (jawab aane se pehle),
+      // isliye sawaal khatam hone ka intezaar "listeningState: stopped" / chuppi se karte hain.
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const handles: PluginListenerHandle[] = [];
+      const end = () => {
+        if (done) return;
+        if (timer) clearTimeout(timer);
+        handles.forEach((x) => { void x.remove(); });
+        SpeechRecognition.stop().catch(() => {});
+        finish();
+      };
+      const wait = (ms: number) => { if (timer) clearTimeout(timer); timer = setTimeout(end, ms); };
+      handles.push(await SpeechRecognition.addListener("partialResults", (d: { matches?: string[] }) => {
         const t = d.matches?.[0];
-        if (t) onHeard(t, false);
-      });
+        if (t) { onHeard(t, false); wait(2500); } // bolna ruka to 2.5 sec baad jawab
+      }));
+      handles.push(await SpeechRecognition.addListener("listeningState", (d: { status?: string }) => {
+        if (d.status === "stopped") wait(700); // aakhri shabd aane do
+      }));
+      wait(9000); // kuch bola hi nahi
       SpeechRecognition.start({ language: lang, maxResults: 1, partialResults: true, popup: false })
-        .then((r) => { const t = r?.matches?.[0]; if (t) onHeard(t, true); })
-        .catch(() => {})
-        .finally(() => { h.remove(); finish(); });
-      return { stop: () => { SpeechRecognition.stop().catch(() => {}); } };
+        .then((r) => { const t = r?.matches?.[0]; if (t) { onHeard(t, true); wait(300); } })
+        .catch(() => end());
+      return { stop: end };
     } catch {
       finish();
       return { stop: () => {} };
