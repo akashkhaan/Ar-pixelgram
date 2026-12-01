@@ -41,18 +41,23 @@ export function isWake(transcript) {
 }
 
 /**
- * APK ka offline (bina tick wala) wake engine "AI" ko "a i" likhta hai.
- * `input` = text ya [{ word, conf }] — "a" ke turant baad "i" (dono pakke) ya "pixel gram".
+ * APK ka offline (bina tick wala) Hindi wake engine "AI" ko "एआई" likhta hai.
+ * `input` = text ya [{ word, conf }].
+ * Wake: "एआई" (andaaza >= 0.5), "ए" ke turant baad "आई", "पिक्सल ग्राम",
+ * ya purane English engine ka "a i".
  */
-export function isVoskWake(input, minConf = 0.6) {
+export function isVoskWake(input, minConf = 0.5) {
   const words = Array.isArray(input)
     ? input.map((w) => ({ word: String((w && w.word) || '').toLowerCase(), conf: typeof (w && w.conf) === 'number' ? w.conf : 1 }))
     : String(input || '').toLowerCase().split(/\s+/).filter(Boolean).map((word) => ({ word, conf: 1 }));
-  for (let i = 0; i < words.length - 1; i++) {
+  const sure = (w) => w.conf >= minConf;
+  for (let i = 0; i < words.length; i++) {
     const a = words[i];
     const b = words[i + 1];
-    if (a.word === 'a' && b.word === 'i' && a.conf >= minConf && b.conf >= minConf) return true;
-    if (a.word === 'pixel' && b.word === 'gram') return true;
+    if (a.word === 'एआई' && sure(a)) return true;
+    if (!b) continue;
+    if (((a.word === 'ए' && b.word === 'आई') || (a.word === 'a' && b.word === 'i')) && a.conf >= 0.6 && b.conf >= 0.6) return true;
+    if ((a.word === 'पिक्सल' && b.word === 'ग्राम') || (a.word === 'pixel' && b.word === 'gram')) return true;
   }
   return false;
 }

@@ -2,19 +2,21 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { isVoskWake } from "./wake.js";
 
-test('"AI" bolne par khulta hai (offline engine "a i" likhta hai)', () => {
+// Andaaze (conf) aapki asli recordings par offline Hindi engine se nikle hue hain.
+test('"AI" bolne par khulta hai (offline engine "एआई" likhta hai)', () => {
+  assert.equal(isVoskWake([{ word: "एआई", conf: 0.96 }]), true);
+  assert.equal(isVoskWake([{ word: "एआई", conf: 0.56 }]), true);
+  assert.equal(isVoskWake("हे एआई"), true);
+  assert.equal(isVoskWake("ए आई"), true);
+  assert.equal(isVoskWake("हेलो पिक्सल ग्राम"), true);
   assert.equal(isVoskWake("a i"), true);
-  assert.equal(isVoskWake("hey a i"), true);
-  assert.equal(isVoskWake([{ word: "a", conf: 0.8 }, { word: "i", conf: 0.74 }]), true);
-  assert.equal(isVoskWake("hello pixel gram"), true);
 });
 
 test("baaki baaton par nahi khulta", () => {
-  assert.equal(isVoskWake("i"), false);
-  assert.equal(isVoskWake("[unk]"), false);
-  assert.equal(isVoskWake("a [unk] i"), false);
-  assert.equal(isVoskWake("eye"), false);
-  assert.equal(isVoskWake(""), false);
+  for (const t of ["आई", "आए", "ए", "है", "हाय", "[unk]", "ए [unk] आई", "i", "a", ""]) {
+    assert.equal(isVoskWake(t), false, t);
+  }
   // kamzor andaaza → nahi khulta
-  assert.equal(isVoskWake([{ word: "a", conf: 0.3 }, { word: "i", conf: 0.9 }]), false);
+  assert.equal(isVoskWake([{ word: "एआई", conf: 0.3 }]), false);
+  assert.equal(isVoskWake([{ word: "ए", conf: 0.4 }, { word: "आई", conf: 0.9 }]), false);
 });
