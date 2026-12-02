@@ -19,14 +19,6 @@ const LANG = "hi-IN"; // understands Hindi, Hinglish and Indian English
 
 // "ruko / bas / chup / stop" — sirf AI ko chup karana hai, naya sawaal nahi.
 const STOP = /^(ruko|ruk jao|bas|bas karo|chup|chup ho jao|stop|wait|रुको|रुक जाओ|बस|बस करो|चुप|चुप हो जाओ)[\s.!]*$/i;
-const words = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/).filter(Boolean);
-/** Mic ne jo suna usme se AI ki apni boli hui awaaz (echo) hatao; bacha hua user ka hai. */
-function userPart(heard: string, spoken: string): string {
-  if (STOP.test(heard.trim())) return heard.trim();
-  const said = new Set(words(spoken));
-  const mine = words(heard).filter((w) => !said.has(w));
-  return mine.length >= 2 ? mine.join(" ") : "";
-}
 
 type Phase = "listening" | "thinking" | "answer";
 type Turn = { q: string; r: BrainReply };
@@ -66,26 +58,18 @@ const PixelgramAssistant: React.FC = () => {
     setHeard("");
     setReply(r);
     setPhase("answer");
-    // Bolte waqt bhi mic sunta hai: user beech me kuch bole to AI chup hokar naya sawaal sunta hai.
-    const spoken = speakableText(r);
-    let speaking = true;
-    void speak(spoken, r.lang).finally(() => { speaking = false; if (openRef.current) setPhase((p) => (p === "answer" ? "listening" : p)); });
-    const listen = async () => {
-      let last = "";
-      qRef.current = await listenOnce(LANG, (t) => {
-        const u = speaking ? userPart(t, spoken) : t.trim();
-        if (!u) return; // AI ki apni awaaz (echo) — ignore
-        if (speaking) { speaking = false; void stopSpeaking(); }
-        last = u; setPhase("listening"); setHeard(u);
-      }, () => {
-        if (!openRef.current) return;
-        const q2 = last.trim();
-        if (q2 && !STOP.test(q2)) respond(q2);
-        else if (speaking || q2) void listen(); // abhi bol raha hai, ya "ruko" bola — sunte raho
-        else setPhase("answer");
-      });
-    };
-    await listen();
+    // AI bolte waqt mic band rehta hai (apni awaaz ko sawaal na samjhe); bolna khatam hote hi mic khulta hai.
+    qRef.current?.stop();
+    await speak(speakableText(r), r.lang).catch(() => {});
+    if (!openRef.current) return;
+    setPhase("listening");
+    let last = "";
+    qRef.current = await listenOnce(LANG, (t) => { last = t.trim(); setHeard(last); }, () => {
+      if (!openRef.current) return;
+      const q2 = last.trim();
+      if (q2 && !STOP.test(q2)) respond(q2);
+      else setPhase("answer");
+    });
   }, []);
 
   const askFresh = useCallback(async () => {
