@@ -1,6 +1,6 @@
 // Pixelgram AI — awaaz se khulne wala voice assistant. Koi floating button nahi:
 // app khula ho aur user "AI" (ya "hello pixelgram") bole to sheet neeche se khulti hai.
-// Sheet me sawaal ka text aur spoken answer milta hai. Runs fully inside the app: no AI key.
+// Sheet me sawaal ka text aur spoken answer milta hai. Bahar ke sawaal ka jawab server wale AI (Gemini) se aata hai; key app me nahi.
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ExternalLink, Mail, Facebook, Instagram, Youtube, Mic, X } from "lucide-react";
@@ -16,6 +16,17 @@ import { cn } from "@/lib/utils";
 // Pages that use the mic themselves (recording) — AI stays quiet there.
 const MIC_BUSY = [/^\/create-reel/, /^\/stories/, /^\/login/, /^\/register/, /^\/forgot-password/];
 const LANG = "hi-IN"; // understands Hindi, Hinglish and Indian English
+
+// "ruko / bas / chup / stop" — sirf AI ko chup karana hai, naya sawaal nahi.
+const STOP = /^(ruko|ruk jao|bas|bas karo|chup|chup ho jao|stop|wait|रुको|रुक जाओ|बस|बस करो|चुप|चुप हो जाओ)[\s.!]*$/i;
+const words = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/).filter(Boolean);
+/** Mic ne jo suna usme se AI ki apni boli hui awaaz (echo) hatao; bacha hua user ka hai. */
+function userPart(heard: string, spoken: string): string {
+  if (STOP.test(heard.trim())) return heard.trim();
+  const said = new Set(words(spoken));
+  const mine = words(heard).filter((w) => !said.has(w));
+  return mine.length >= 2 ? mine.join(" ") : "";
+}
 
 type Phase = "listening" | "thinking" | "answer";
 type Turn = { q: string; r: BrainReply };
@@ -55,17 +66,26 @@ const PixelgramAssistant: React.FC = () => {
     setHeard("");
     setReply(r);
     setPhase("answer");
-    await speak(speakableText(r), r.lang);
-    if (!openRef.current) return;
-    // Listen for a follow-up question.
-    setPhase("listening");
-    setHeard("");
-    let last = "";
-    qRef.current = await listenOnce(LANG, (t) => { last = t; setHeard(t); }, () => {
-      if (!openRef.current) return;
-      if (last.trim()) respond(last.trim());
-      else setPhase("answer");
-    });
+    // Bolte waqt bhi mic sunta hai: user beech me kuch bole to AI chup hokar naya sawaal sunta hai.
+    const spoken = speakableText(r);
+    let speaking = true;
+    void speak(spoken, r.lang).finally(() => { speaking = false; if (openRef.current) setPhase((p) => (p === "answer" ? "listening" : p)); });
+    const listen = async () => {
+      let last = "";
+      qRef.current = await listenOnce(LANG, (t) => {
+        const u = speaking ? userPart(t, spoken) : t.trim();
+        if (!u) return; // AI ki apni awaaz (echo) — ignore
+        if (speaking) { speaking = false; void stopSpeaking(); }
+        last = u; setPhase("listening"); setHeard(u);
+      }, () => {
+        if (!openRef.current) return;
+        const q2 = last.trim();
+        if (q2 && !STOP.test(q2)) respond(q2);
+        else if (speaking || q2) void listen(); // abhi bol raha hai, ya "ruko" bola — sunte raho
+        else setPhase("answer");
+      });
+    };
+    await listen();
   }, []);
 
   const askFresh = useCallback(async () => {

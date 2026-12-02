@@ -367,6 +367,44 @@ function createDeviceNameResolver(fetchImpl) {
   };
 }
 
+
+// Pixelgram AI: Gemini se asli jawab. Key sirf server par (GEMINI_API_KEY), app me kabhi nahi.
+// Free key: ek model ki limit khatam ho to agla model try hota hai (har model ki alag limit).
+const AI_MODELS = ['gemini-flash-lite-latest', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-2.5-flash-lite', 'gemini-flash-latest', 'gemini-2.5-flash'];
+const AI_SYSTEM = 'Tum "Pixelgram AI" ho, Pixelgram app ke andar ka dost jaisa voice assistant (Siri/Gemini ki tarah). ' +
+  'User jis bhasha me bole (Hindi, Hinglish ya English) usi me jawab do. Har tarah ke sawaal ka sahi, seedha jawab do, ' +
+  'baat-cheet natural rakho. Jawab bol kar sunaya jayega, isliye 1-3 chhote vakya, bina markdown, list ya emoji ke.';
+
+function readBody(request, limit = 20_000) {
+  return new Promise((ok, fail) => {
+    let size = 0; const chunks = [];
+    request.on('data', (c) => { size += c.length; if (size > limit) { fail(new Error('too big')); request.destroy(); } else chunks.push(c); });
+    request.on('end', () => ok(Buffer.concat(chunks).toString('utf8')));
+    request.on('error', fail);
+  });
+}
+
+async function askGemini(fetchImpl, messages) {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) return { status: 503, error: 'GEMINI_API_KEY missing' };
+  const contents = messages.map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] }));
+  for (const model of AI_MODELS) {
+    try {
+      const r = await fetchImpl(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
+        body: JSON.stringify({ systemInstruction: { parts: [{ text: AI_SYSTEM }] }, contents, generationConfig: { maxOutputTokens: 300, temperature: 0.7 } }),
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (!r.ok) continue; // limit / busy / model nahi mila -> agla model
+      const data = await r.json();
+      const text = (data?.candidates?.[0]?.content?.parts || []).map((x) => x.text || '').join('').trim();
+      if (text) return { status: 200, text };
+    } catch { /* agla model */ }
+  }
+  return { status: 502, error: 'AI busy' };
+}
+
 export function createMusicApiServer(fetchImpl = globalThis.fetch) {
   const resolveDeviceNames = createDeviceNameResolver(fetchImpl);
   return createServer(async (request, response) => {
@@ -374,6 +412,25 @@ export function createMusicApiServer(fetchImpl = globalThis.fetch) {
 
     if ((request.method === 'GET' || request.method === 'HEAD') && requestUrl.pathname.startsWith('/s/')) {
       if (await handleShareRoute(fetchImpl, request, response, requestUrl)) return;
+    }
+    if (requestUrl.pathname === '/api/ai-chat') {
+      // Website aur APK dono se chalna chahiye.
+      response.setHeader('Access-Control-Allow-Origin', '*');
+      response.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+      response.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+      if (request.method === 'OPTIONS') { response.statusCode = 204; response.end(); return; }
+      if (request.method !== 'POST') { sendJson(response, 405, { error: 'Method not allowed' }); return; }
+      let messages;
+      try {
+        const body = JSON.parse(await readBody(request));
+        messages = (Array.isArray(body?.messages) ? body.messages : [])
+          .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim())
+          .slice(-12).map((m) => ({ role: m.role, content: m.content.slice(0, 2000) }));
+      } catch { sendJson(response, 400, { error: 'Bad request' }); return; }
+      if (!messages.length || messages[messages.length - 1].role !== 'user') { sendJson(response, 400, { error: 'No question' }); return; }
+      const out = await askGemini(fetchImpl, messages);
+      sendJson(response, out.status, out.text ? { text: out.text } : { error: out.error });
+      return;
     }
     if (requestUrl.pathname === '/api/device-name') {
       // Public info (phone model -> naam), website aur APK dono se chalna chahiye.
