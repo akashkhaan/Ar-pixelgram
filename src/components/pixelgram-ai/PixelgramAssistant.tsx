@@ -10,6 +10,7 @@ import { useGroupCall } from "@/contexts/GroupCallContext";
 import { answer, defaultSuggestions, speakableText, type BrainReply } from "@/lib/pixelgram-ai/brain.js";
 import { getTopic, OWNER } from "@/lib/pixelgram-ai/knowledge.js";
 import { listenForWake, listenOnce, speak, speechSupported, stopSpeaking, type Listener, type WakeListener } from "@/lib/pixelgram-ai/speech";
+import { waitForQuestion } from "@/lib/pixelgram-ai/questionListener.js";
 import { askOnline, type ChatMsg } from "@/lib/pixelgram-ai/online";
 import { cn } from "@/lib/utils";
 
@@ -44,6 +45,7 @@ const PixelgramAssistant: React.FC = () => {
   const allowed = !!user && !inCall && !MIC_BUSY.some((r) => r.test(location.pathname)) && speechSupported();
 
   const respond = useCallback(async (q: string) => {
+    qRef.current?.stop();
     setHeard(q);
     setPhase("thinking");
     let r = answer(q);
@@ -63,24 +65,20 @@ const PixelgramAssistant: React.FC = () => {
     await speak(speakableText(r), r.lang).catch(() => {});
     if (!openRef.current) return;
     setPhase("listening");
-    let last = "";
-    qRef.current = await listenOnce(LANG, (t) => { last = t.trim(); setHeard(last); }, () => {
+    qRef.current = waitForQuestion(listenOnce, LANG, (t) => { setHeard(t); }, (q2) => {
       if (!openRef.current) return;
-      const q2 = last.trim();
-      if (q2 && !STOP.test(q2)) respond(q2);
-      else setPhase("answer");
-    });
+      void respond(q2);
+    }, (text) => STOP.test(text));
   }, []);
 
   const askFresh = useCallback(async () => {
+    qRef.current?.stop();
     setPhase("listening");
     setHeard("");
     setReply(null);
-    let last = "";
-    qRef.current = await listenOnce(LANG, (t) => { last = t; setHeard(t); }, () => {
+    qRef.current = waitForQuestion(listenOnce, LANG, (t) => { setHeard(t); }, (question) => {
       if (!openRef.current) return;
-      if (last.trim()) respond(last.trim());
-      else setPhase("answer");
+      void respond(question);
     });
   }, [respond]);
 
