@@ -1,4 +1,5 @@
 # Requested changes
+- [x] Keep assistant question listening active through silence; release mic during AI speech and verify focused tests (19 passed; real-phone voice check remains unverified).
 - [x] Show resolved phone names in Admin Visitors, including summaries and search.
 - [x] Show resolved phone names in Access Token without changing token/logout behavior.
 - [x] Check Render free sleep behavior and explain the actual limitation; do not add artificial keep-alive traffic.
