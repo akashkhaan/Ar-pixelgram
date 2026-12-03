@@ -1,43 +1,97 @@
-// Pixelgram AI — awaaz se khulne wala voice assistant. Koi floating button nahi:
-// app khula ho aur user "AI" (ya "hello pixelgram") bole to sheet neeche se khulti hai.
-// Sheet me sawaal ka text aur spoken answer milta hai. Bahar ke sawaal ka jawab server wale AI (Gemini) se aata hai; key app me nahi.
+// Pixelgram AI — awaaz se khulne wala assistant. Koi floating button ya mic icon nahi.
+// Naya Siri-style orb neeche se aata hai aur jawab milte hi glass panel me badal jata hai.
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
-import { ExternalLink, Mail, Facebook, Instagram, Youtube, Mic, X } from "lucide-react";
+import { useLocation } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCall } from "@/contexts/CallContext";
 import { useGroupCall } from "@/contexts/GroupCallContext";
-import { answer, defaultSuggestions, speakableText, type BrainReply } from "@/lib/pixelgram-ai/brain.js";
-import { getTopic, OWNER } from "@/lib/pixelgram-ai/knowledge.js";
+import { answer, speakableText } from "@/lib/pixelgram-ai/brain.js";
 import { listenForWake, listenOnce, speak, speechSupported, stopSpeaking, type Listener, type WakeListener } from "@/lib/pixelgram-ai/speech";
 import { waitForQuestion } from "@/lib/pixelgram-ai/questionListener.js";
 import { askOnline, type ChatMsg } from "@/lib/pixelgram-ai/online";
-import { cn } from "@/lib/utils";
+import "./pixelgram-assistant.css";
 
 // Pages that use the mic themselves (recording) — AI stays quiet there.
 const MIC_BUSY = [/^\/create-reel/, /^\/stories/, /^\/login/, /^\/register/, /^\/forgot-password/];
-const LANG = "hi-IN"; // understands Hindi, Hinglish and Indian English
+const LANG = "hi-IN";
 
 // "ruko / bas / chup / stop" — sirf AI ko chup karana hai, naya sawaal nahi.
 const STOP = /^(ruko|ruk jao|bas|bas karo|chup|chup ho jao|stop|wait|रुको|रुक जाओ|बस|बस करो|चुप|चुप हो जाओ)[\s.!]*$/i;
 
 type Phase = "listening" | "thinking" | "answer";
-type Turn = { q: string; r: BrainReply };
+type Drag = { y: number; dy: number; last: number; time: number; velocity: number };
+
+const AnimatedReply: React.FC<{ text: string }> = ({ text }) => {
+  const tokens = text.split(/(\s+)/).filter(Boolean);
+  const wordCount = tokens.filter((token) => !/^\s+$/.test(token)).length;
+  const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+  const [shown, setShown] = useState(reduced ? wordCount : 0);
+  const [finished, setFinished] = useState(reduced);
+
+  useEffect(() => {
+    if (reduced || !wordCount) {
+      setShown(wordCount);
+      setFinished(true);
+      return;
+    }
+    let current = 0;
+    let finishTimer: number | undefined;
+    const timer = window.setInterval(() => {
+      current += 1;
+      setShown(current);
+      if (current >= wordCount) {
+        window.clearInterval(timer);
+        finishTimer = window.setTimeout(() => setFinished(true), 300);
+      }
+    }, 70);
+    return () => {
+      window.clearInterval(timer);
+      if (finishTimer !== undefined) window.clearTimeout(finishTimer);
+    };
+  }, [reduced, wordCount]);
+
+  let wordIndex = -1;
+  return (
+    <p className="pg-ai-msg">
+      {tokens.map((token, index) => {
+        if (/^\s+$/.test(token)) return <span className="pg-ai-space" key={index}>{token}</span>;
+        wordIndex += 1;
+        const visible = wordIndex < shown;
+        const current = !finished && wordIndex === shown - 1;
+        return (
+          <span
+            className={`pg-ai-word${visible ? " pg-ai-on" : ""}${current ? " pg-ai-now" : ""}`}
+            key={index}
+          >
+            {token}
+          </span>
+        );
+      })}
+    </p>
+  );
+};
 
 const PixelgramAssistant: React.FC = () => {
   const { user } = useAuth();
   const call = useCall();
   const group = useGroupCall();
   const location = useLocation();
-  const navigate = useNavigate();
+  const [rendered, setRendered] = useState(false);
   const [open, setOpen] = useState(false);
+  const [entered, setEntered] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const [phase, setPhase] = useState<Phase>("listening");
   const [heard, setHeard] = useState("");
-  const [reply, setReply] = useState<BrainReply | null>(null);
-  const [turns, setTurns] = useState<Turn[]>([]);
+  const [replyText, setReplyText] = useState("");
+  const [replyVersion, setReplyVersion] = useState(0);
   const historyRef = useRef<ChatMsg[]>([]);
-  const scrollRef = useRef<HTMLDivElement | null>(null);
   const qRef = useRef<Listener | null>(null);
+  const sheetRef = useRef<HTMLElement | null>(null);
+  const chatRef = useRef<HTMLDivElement | null>(null);
+  const innerRef = useRef<HTMLDivElement | null>(null);
+  const dragRef = useRef<Drag | null>(null);
+  const closeTimerRef = useRef<number | null>(null);
   const openRef = useRef(false);
   openRef.current = open;
 
@@ -50,19 +104,20 @@ const PixelgramAssistant: React.FC = () => {
     setPhase("thinking");
     let r = answer(q);
     if (r.unknown) {
-      // App ke bahar ka sawaal (ya jo offline nahi pata) — online AI se jawab
       const online = await askOnline([...historyRef.current, { role: "user", content: q }]);
       if (!openRef.current) return;
       if (online) r = { ...r, text: online, suggestions: [], unknown: false };
     }
     historyRef.current = [...historyRef.current, { role: "user" as const, content: q }, { role: "assistant" as const, content: r.text }].slice(-12);
-    setTurns((t) => [...t, { q, r }]);
+    const fullReply = speakableText(r);
     setHeard("");
-    setReply(r);
+    setReplyText(fullReply);
+    setReplyVersion((version) => version + 1);
+    setExpanded(true);
     setPhase("answer");
-    // AI bolte waqt mic band rehta hai (apni awaaz ko sawaal na samjhe); bolna khatam hote hi mic khulta hai.
+    // AI bolte waqt mic band; bolna khatam hote hi chuppi me bhi sunta rahega.
     qRef.current?.stop();
-    await speak(speakableText(r), r.lang).catch(() => {});
+    await speak(fullReply, r.lang).catch(() => {});
     if (!openRef.current) return;
     setPhase("listening");
     qRef.current = waitForQuestion(listenOnce, LANG, (t) => { setHeard(t); }, (q2) => {
@@ -75,28 +130,33 @@ const PixelgramAssistant: React.FC = () => {
     qRef.current?.stop();
     setPhase("listening");
     setHeard("");
-    setReply(null);
     qRef.current = waitForQuestion(listenOnce, LANG, (t) => { setHeard(t); }, (question) => {
       if (!openRef.current) return;
       void respond(question);
     });
   }, [respond]);
 
-  // Unmount par mic aur awaaz band.
   useEffect(() => () => {
     qRef.current?.stop();
+    if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
     void stopSpeaking();
   }, []);
 
-  /** Wake phrase sunte hi turant kholo (koi "hello" nahi chahiye). */
+  /** Wake phrase sunte hi naya orb kholo; mic release ke baad sawaal sunno. */
   const openFast = useCallback((question: string, released: Promise<void>) => {
     if (openRef.current) return;
-    setReply(null);
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    setReplyText("");
     setHeard("");
+    setExpanded(false);
+    setEntered(false);
     setPhase("listening");
+    setRendered(true);
     setOpen(true);
     const q = (question || "").trim();
-    // wake wala mic poori tarah chhoot jaye, phir sawaal ke liye naya mic khule
     void released.then(() => {
       if (!openRef.current) return;
       if (q) void respond(q);
@@ -104,10 +164,9 @@ const PixelgramAssistant: React.FC = () => {
     });
   }, [respond, askFresh]);
 
-  // Background wake: "AI" / "ai" (aur purana "hello pixelgram").
-  // Sirf tab chalta hai jab assistant band ho, app screen par ho, call na ho, mic-busy page na ho.
+  // Background wake: "AI" / "ai" (aur "hello pixelgram"). UI band ho to kuch nahi dikhta.
   useEffect(() => {
-    if (!allowed || open) return;
+    if (!allowed || open || rendered) return;
     let wake: WakeListener | null = null;
 
     const begin = () => {
@@ -121,11 +180,8 @@ const PixelgramAssistant: React.FC = () => {
     };
     const end = () => { const w = wake; wake = null; void w?.stop(); };
 
-    // app khulte hi lagbhag turant sunna shuru
     const startTimer = window.setTimeout(begin, 300);
-
     const onVisible = () => {
-      // background me mic band
       if (document.visibilityState === "visible") begin();
       else end();
     };
@@ -136,124 +192,148 @@ const PixelgramAssistant: React.FC = () => {
       end();
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [allowed, open, openFast]);
+  }, [allowed, open, rendered, openFast]);
 
   const close = useCallback(() => {
+    openRef.current = false;
     qRef.current?.stop();
-    stopSpeaking();
+    void stopSpeaking();
     setOpen(false);
+    setEntered(false);
     setHeard("");
-    setReply(null);
-    setTurns([]);
-    historyRef.current = [];
+    dragRef.current = null;
+    setDragging(false);
+    if (sheetRef.current) sheetRef.current.style.transform = "";
+    if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
+    closeTimerRef.current = window.setTimeout(() => {
+      setRendered(false);
+      setExpanded(false);
+      setReplyText("");
+      historyRef.current = [];
+      closeTimerRef.current = null;
+    }, 1000);
   }, []);
-
-  useEffect(() => {
-    const el = scrollRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [turns, heard, phase]);
 
   useEffect(() => { if (open && (!user || inCall)) close(); }, [open, user, inCall, close]);
 
-  // Band hone par screen par kuch nahi dikhta (koi AI button nahi) — sirf awaaz se khulta hai.
-  if (!open) return null;
+  // Orb neeche se aaye; browser ko initial position paint karne ka ek frame milta hai.
+  useEffect(() => {
+    if (!open) {
+      setEntered(false);
+      return;
+    }
+    let secondFrame = 0;
+    const firstFrame = window.requestAnimationFrame(() => {
+      secondFrame = window.requestAnimationFrame(() => setEntered(true));
+    });
+    return () => {
+      window.cancelAnimationFrame(firstFrame);
+      if (secondFrame) window.cancelAnimationFrame(secondFrame);
+    };
+  }, [open]);
 
-  const hint = turns.length ? null : defaultSuggestions("hinglish");
+  // Bahar tap ya Escape se band; koi overlay app ke upar nahi aata.
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!sheetRef.current?.contains(event.target as Node)) close();
+    };
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") close(); };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open, close]);
+
+  const fitSheet = useCallback(() => {
+    const sheet = sheetRef.current;
+    if (!sheet) return;
+    if (!expanded) {
+      sheet.style.height = "56px";
+      return;
+    }
+    const contentHeight = innerRef.current?.offsetHeight ?? 118;
+    const maxHeight = Math.round(window.innerHeight * 0.78);
+    sheet.style.height = `${Math.min(Math.max(contentHeight, 118), maxHeight)}px`;
+    window.requestAnimationFrame(() => {
+      if (chatRef.current) chatRef.current.scrollTop = chatRef.current.scrollHeight;
+    });
+  }, [expanded]);
+
+  useEffect(() => {
+    if (!rendered) return;
+    fitSheet();
+    const inner = innerRef.current;
+    const observer = inner && typeof ResizeObserver !== "undefined" ? new ResizeObserver(fitSheet) : null;
+    if (inner && observer) observer.observe(inner);
+    window.addEventListener("resize", fitSheet);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", fitSheet);
+    };
+  }, [rendered, replyText, fitSheet]);
+
+  const onDragStart = (event: React.PointerEvent<HTMLElement>) => {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    dragRef.current = { y: event.clientY, dy: 0, last: event.clientY, time: performance.now(), velocity: 0 };
+    setDragging(true);
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const onDragMove = (event: React.PointerEvent<HTMLElement>) => {
+    const drag = dragRef.current;
+    if (!drag) return;
+    const dy = event.clientY - drag.y;
+    drag.dy = dy < 0 ? dy * 0.15 : dy;
+    const now = performance.now();
+    drag.velocity = (event.clientY - drag.last) / Math.max(1, now - drag.time);
+    drag.last = event.clientY;
+    drag.time = now;
+    if (sheetRef.current) sheetRef.current.style.transform = `translate(-50%, ${drag.dy}px)`;
+  };
+
+  const onDragEnd = () => {
+    const drag = dragRef.current;
+    if (!drag) return;
+    dragRef.current = null;
+    setDragging(false);
+    if (sheetRef.current) sheetRef.current.style.transform = "";
+    if (drag.dy > (sheetRef.current?.offsetHeight ?? 56) * 0.3 || drag.velocity > 0.7) close();
+  };
+
+  // Band hone par screen par kuch nahi dikhta — sirf awaaz se khulta hai.
+  if (!rendered) return null;
 
   return (
-    <div className="fixed inset-0 z-[80] flex items-end" role="dialog" aria-label="Pixelgram AI">
-      <button type="button" aria-label="Close" onClick={close} className="absolute inset-0 bg-background/50 backdrop-blur-sm" />
-      <div className="relative w-full animate-in slide-in-from-bottom duration-300 rounded-t-[28px] border-t border-border bg-card/95 px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3 text-card-foreground shadow-2xl backdrop-blur-xl">
-        <div className={cn("pointer-events-none absolute inset-x-0 top-0 h-1 rounded-t-[28px] bg-gradient-to-r from-primary via-accent to-primary", phase !== "answer" && "animate-pulse")} />
-        <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-muted" />
-        <div className="mb-2 flex items-center justify-between">
-          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Pixelgram AI</p>
-          <button type="button" aria-label="Close" onClick={close} className="rounded-full p-1.5 text-muted-foreground hover:bg-muted"><X className="h-4 w-4" /></button>
-        </div>
-
-        <div ref={scrollRef} className="max-h-[60vh] space-y-3 overflow-y-auto">
-          {turns.map((t, i) => (
-            <div key={i} className="space-y-2">
-              <div className="flex justify-end">
-                <p className="max-w-[85%] rounded-2xl rounded-br-sm bg-primary px-3 py-2 text-sm text-primary-foreground">{t.q}</p>
-              </div>
-              <div className="space-y-2">
-                <p className="max-w-[90%] whitespace-pre-line rounded-2xl rounded-bl-sm bg-muted px-3 py-2 text-sm text-foreground">{t.r.text}</p>
-                {t.r.topics.map((id) => (
-                  <TopicCard key={id} id={id} onOpen={(route) => { close(); navigate(route); }} />
-                ))}
-                {t.r.showOwner && <OwnerCard />}
-              </div>
+    <div className={`pg-ai-root${entered ? " pg-ai-open" : ""} pg-ai-state-${phase}`}>
+      <div className="pg-ai-glow" aria-hidden="true" />
+      <span className="pg-ai-sr-only" aria-live="polite">{heard}</span>
+      <section
+        ref={sheetRef}
+        className={`pg-ai-sheet${expanded ? " pg-ai-expanded" : ""}${dragging ? " pg-ai-dragging" : ""} pg-ai-${phase}`}
+        role="dialog"
+        aria-modal="false"
+        aria-label="Pixelgram AI"
+        onPointerDown={onDragStart}
+        onPointerMove={onDragMove}
+        onPointerUp={onDragEnd}
+        onPointerCancel={onDragEnd}
+      >
+        <div className="pg-ai-clip">
+          <div className="pg-ai-veil" />
+          <div ref={chatRef} className="pg-ai-chat" aria-live="polite">
+            <div ref={innerRef} className="pg-ai-inner">
+              {replyText && <AnimatedReply key={replyVersion} text={replyText} />}
             </div>
-          ))}
-          {(heard || phase === "thinking") ? (
-            <div className="flex justify-end">
-              <p className="max-w-[85%] rounded-2xl rounded-br-sm bg-primary/70 px-3 py-2 text-sm text-primary-foreground">{heard || "…"}</p>
-            </div>
-          ) : (!turns.length && phase === "listening" && (
-            <p className="text-lg font-medium leading-snug">Boliye, kya poochna hai?</p>
-          ))}
-          {phase === "thinking" && <p className="text-xs text-muted-foreground animate-pulse">Soch raha hoon…</p>}
-          {hint && phase === "listening" && !heard && (
-            <p className="text-xs text-muted-foreground">Jaise: {hint.slice(0, 3).join(" • ")}</p>
-          )}
+          </div>
         </div>
-
-        <div className="mt-4 flex justify-center">
-          <button
-            type="button"
-            aria-label="Phir se poochein"
-            onClick={() => { qRef.current?.stop(); stopSpeaking(); askFresh(); }}
-            className={cn("flex h-14 w-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg", phase === "listening" && "animate-pulse ring-4 ring-primary/30")}
-          >
-            <Mic className="h-6 w-6" />
-          </button>
-        </div>
-      </div>
+        <div className="pg-ai-orb" aria-hidden="true" />
+        <div className="pg-ai-beam" aria-hidden="true" />
+      </section>
     </div>
   );
 };
-
-const TopicCard: React.FC<{ id: string; onOpen: (route: string) => void }> = ({ id, onOpen }) => {
-  const t = getTopic(id);
-  if (!t) return null;
-  return (
-    <div className="rounded-2xl border border-border bg-background p-3">
-      <p className="mb-2 text-sm font-semibold">{t.title}</p>
-      <ol className="space-y-1.5">
-        {t.steps.map((s, i) => (
-          <li key={i} className="flex gap-2 text-sm">
-            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-primary-foreground">{i + 1}</span>
-            <span>{s}</span>
-          </li>
-        ))}
-      </ol>
-      {t.notes?.map((n) => (
-        <p key={n} className="mt-2 text-xs text-muted-foreground">{n}</p>
-      ))}
-      {t.route && (
-        <button type="button" onClick={() => onOpen(t.route!)} className="mt-3 inline-flex items-center gap-1 rounded-full bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground">
-          Pixelgram me kholo <ExternalLink className="h-3.5 w-3.5" />
-        </button>
-      )}
-    </div>
-  );
-};
-
-const OwnerCard: React.FC = () => (
-  <div className="flex items-center gap-3 rounded-2xl border border-border bg-background p-3">
-    <img src={OWNER.photo} alt={OWNER.name} className="h-14 w-14 rounded-full object-cover" />
-    <div className="flex-1">
-      <p className="text-sm font-semibold">{OWNER.name}</p>
-      <p className="text-xs text-muted-foreground">{OWNER.role}</p>
-      <div className="mt-2 flex gap-2">
-        <a href={OWNER.links.facebook} target="_blank" rel="noreferrer" aria-label="Facebook" className="rounded-full bg-muted p-1.5"><Facebook className="h-4 w-4" /></a>
-        <a href={OWNER.links.instagram} target="_blank" rel="noreferrer" aria-label="Instagram" className="rounded-full bg-muted p-1.5"><Instagram className="h-4 w-4" /></a>
-        <a href={OWNER.links.youtube} target="_blank" rel="noreferrer" aria-label="YouTube" className="rounded-full bg-muted p-1.5"><Youtube className="h-4 w-4" /></a>
-        <a href={`mailto:${OWNER.links.email}`} aria-label="Email" className="rounded-full bg-muted p-1.5"><Mail className="h-4 w-4" /></a>
-      </div>
-    </div>
-  </div>
-);
 
 export default PixelgramAssistant;
