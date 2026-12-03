@@ -92,6 +92,7 @@ const PixelgramAssistant: React.FC = () => {
   const [showOwner, setShowOwner] = useState(false);
   const [images, setImages] = useState<string[]>([]);
   const [links, setLinks] = useState<string[]>([]);
+  const [micStuck, setMicStuck] = useState(false);
   const historyRef = useRef<ChatMsg[]>([]);
   const qRef = useRef<Listener | null>(null);
   const sheetRef = useRef<HTMLElement | null>(null);
@@ -179,10 +180,14 @@ const PixelgramAssistant: React.FC = () => {
     setRendered(true);
     setOpen(true);
     const q = (question || "").trim();
-    void released.then(() => {
+    // Wake engine mic der se chhode to bhi sunna shuru ho — warna orb khula
+    // rehta hai aur "bol nahi raha" lagta hai.
+    const freed = Promise.race([released, new Promise<void>((r) => setTimeout(r, 450))]);
+    void freed.then(() => {
       if (!openRef.current) return;
-      if (q) void respond(q);
-      else void askFresh();
+      if (q) { void respond(q); return; }
+      // native speech engine ko mic lene me thoda waqt do
+      window.setTimeout(() => { if (openRef.current) void askFresh(); }, 400);
     });
   }, [respond, askFresh]);
 
@@ -215,6 +220,13 @@ const PixelgramAssistant: React.FC = () => {
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [allowed, open, rendered, openFast]);
+
+  // 3 second tak kuch sunai na de to hint dikhao (mic busy/fail hone par).
+  useEffect(() => {
+    if (!open || phase !== "listening") { setMicStuck(false); return; }
+    const t = window.setTimeout(() => { if (!heard.trim()) setMicStuck(true); }, 3000);
+    return () => window.clearTimeout(t);
+  }, [open, phase, heard]);
 
   const close = useCallback(() => {
     openRef.current = false;
@@ -390,6 +402,16 @@ const PixelgramAssistant: React.FC = () => {
         </div>
         <div className="pg-ai-orb" aria-hidden="true" />
         <div className="pg-ai-beam" aria-hidden="true" />
+        {phase === "listening" && micStuck && (
+          <button
+            type="button"
+            className="pg-ai-retry"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={() => { setMicStuck(false); void askFresh(); }}
+          >
+            Sun nahi paya — dobara boliye
+          </button>
+        )}
       </section>
     </div>
   );

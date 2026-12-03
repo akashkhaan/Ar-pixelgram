@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { listenNativeOnce } from './nativeListen.js';
+import { listenNativeOnce, PAUSE_MS, FINAL_WAIT_MS, SILENCE_MS } from './nativeListen.js';
 
 const flush = async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); };
 function fakeEngine() {
@@ -23,7 +23,7 @@ test('phone that sends no partial words: the final answer after "stopped" is sti
   await flush();
   emit('listeningState', { status: 'started' });
   emit('listeningState', { status: 'stopped' });
-  t.mock.timers.tick(1200); // final 1.2 sec baad aata hai
+  t.mock.timers.tick(FINAL_WAIT_MS - 1); // final aakhri waqt se pehle aata hai
   assert.equal(done, 0);
   emit('partialResults', { matches: ['क्या हाल है'] });
   assert.deepEqual(heard, [['क्या हाल है', true]]);
@@ -44,14 +44,14 @@ test('final answer ends listening right away, no extra waiting', async (t) => {
   assert.equal(heard.at(-1), 'kya haal hai');
 });
 
-test('one second of silence after words answers even if the phone never says stopped', async (t) => {
+test('chuppi ke baad turant jawab, chahe phone stopped na bheje', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const { SR, emit } = fakeEngine();
   const heard = []; let done = 0;
   await listenNativeOnce(SR, 'hi-IN', (x) => heard.push(x), () => done++);
   await flush();
   emit('partialResults', { matches: ['hello'] });
-  t.mock.timers.tick(999);
+  t.mock.timers.tick(PAUSE_MS - 1);
   assert.equal(done, 0);
   t.mock.timers.tick(1);
   assert.equal(done, 1);
@@ -64,6 +64,6 @@ test('no speech at all ends the round so the next round can start', async (t) =>
   let done = 0;
   await listenNativeOnce(SR, 'hi-IN', () => {}, () => done++);
   await flush();
-  t.mock.timers.tick(9000);
+  t.mock.timers.tick(SILENCE_MS);
   assert.equal(done, 1);
 });

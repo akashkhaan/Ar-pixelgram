@@ -160,12 +160,15 @@ export function listenForWake(lang: string, onWake: (rest: string, released: Pro
     const stop = () => {
       if (stopping) return stopping;
       stopped = true;
-      stopping = (async () => {
+      const release = (async () => {
         await ready;
         await handle?.remove().catch(() => {});
         handle = null;
         await WakeWord.stop().catch(() => {});
       })();
+      // APK me WakeWord.stop() latak jaata hai -> mic kabhi wapas nahi milta aur
+      // AI khulta hai par sunta nahi. 450ms baad aage badh jao.
+      stopping = Promise.race([release, new Promise<void>((r) => setTimeout(r, 450))]);
       return stopping;
     };
     return { stop };

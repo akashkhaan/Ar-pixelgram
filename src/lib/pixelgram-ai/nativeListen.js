@@ -5,8 +5,8 @@
  * par beech ke partial aate hi nahi). Isliye "stopped" par turant band nahi karte: final ka
  * intezaar karte hain aur final aate hi turant khatam — tabhi jawab fast bhi aur kabhi chhoota bhi nahi.
  */
-export const PAUSE_MS = 1000;      // bolte-bolte 1 sec chup → jawab
-export const FINAL_WAIT_MS = 2500; // "stopped" ke baad final ka zyada se zyada intezaar
+export const PAUSE_MS = 700;       // bolte-bolte 0.7 sec chup → jawab (fast)
+export const FINAL_WAIT_MS = 1200; // "stopped" ke baad final ka zyada se zyada intezaar
 export const SILENCE_MS = 9000;    // kuch bola hi nahi
 
 export async function listenNativeOnce(SR, lang, onHeard, onDone) {
