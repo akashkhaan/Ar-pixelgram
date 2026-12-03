@@ -51,10 +51,10 @@ export async function listenOnce(lang: string, onHeard: Heard, onDone: () => voi
       const wait = (ms: number) => { if (timer) clearTimeout(timer); timer = setTimeout(end, ms); };
       handles.push(await SpeechRecognition.addListener("partialResults", (d: { matches?: string[] }) => {
         const t = d.matches?.[0];
-        if (t) { onHeard(t, false); wait(2500); } // bolna ruka to 2.5 sec baad jawab
+        if (t) { onHeard(t, false); wait(1000); } // bolna ruka to 1 sec me jawab
       }));
       handles.push(await SpeechRecognition.addListener("listeningState", (d: { status?: string }) => {
-        if (d.status === "stopped") wait(700); // aakhri shabd aane do
+        if (d.status === "stopped") wait(250); // aakhri shabd aane do
       }));
       wait(9000); // kuch bola hi nahi
       SpeechRecognition.start({ language: lang, maxResults: 1, partialResults: true, popup: false })

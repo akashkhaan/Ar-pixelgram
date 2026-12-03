@@ -174,6 +174,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(DeviceMusicPlugin.class);
         registerPlugin(QuietMicPlugin.class);
         registerPlugin(WakeWordPlugin.class);
+        registerPlugin(ScreenAwakePlugin.class);
         super.onCreate(savedInstanceState);
         final long appBootTime = System.currentTimeMillis();
         splashScreen.setKeepOnScreenCondition(() -> !isWebReady && (System.currentTimeMillis() - appBootTime < 1000));

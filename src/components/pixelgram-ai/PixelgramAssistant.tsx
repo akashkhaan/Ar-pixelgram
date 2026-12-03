@@ -7,6 +7,7 @@ import { useCall } from "@/contexts/CallContext";
 import { useGroupCall } from "@/contexts/GroupCallContext";
 import { answer, speakableText } from "@/lib/pixelgram-ai/brain.js";
 import { listenForWake, listenOnce, speak, speechSupported, stopSpeaking, type Listener, type WakeListener } from "@/lib/pixelgram-ai/speech";
+import { keepScreenAwake } from "@/lib/pixelgram-ai/screenAwake";
 import { waitForQuestion } from "@/lib/pixelgram-ai/questionListener.js";
 import { askOnline, type ChatMsg } from "@/lib/pixelgram-ai/online";
 import { OWNER } from "@/lib/pixelgram-ai/knowledge.js";
@@ -236,6 +237,13 @@ const PixelgramAssistant: React.FC = () => {
   }, []);
 
   useEffect(() => { if (open && (!user || inCall)) close(); }, [open, user, inCall, close]);
+
+  // AI khula ho tab tak phone ki screen band na ho.
+  useEffect(() => {
+    if (!open) return;
+    keepScreenAwake(true);
+    return () => keepScreenAwake(false);
+  }, [open]);
 
   // Orb neeche se aaye; browser ko initial position paint karne ka ek frame milta hai.
   useEffect(() => {
