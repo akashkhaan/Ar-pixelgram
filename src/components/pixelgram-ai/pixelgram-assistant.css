@@ -246,3 +246,10 @@
   .pg-ai-glow::before,
   .pg-ai-glow::after { animation: none; }
 }
+
+/* Owner links + AI photos in the answer panel */
+.pg-ai-extras{position:relative;z-index:2;padding:4px 16px 14px;}
+.pg-ai-owner-links{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px;}
+.pg-ai-owner-links a{padding:7px 14px;border-radius:999px;background:rgba(255,255,255,.16);color:#fff;font-size:13px;font-weight:600;text-decoration:none;border:1px solid rgba(255,255,255,.25);}
+.pg-ai-images{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:8px;}
+.pg-ai-images img{width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:12px;background:rgba(255,255,255,.08);display:block;}

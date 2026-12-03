@@ -9,6 +9,8 @@ import { answer, speakableText } from "@/lib/pixelgram-ai/brain.js";
 import { listenForWake, listenOnce, speak, speechSupported, stopSpeaking, type Listener, type WakeListener } from "@/lib/pixelgram-ai/speech";
 import { waitForQuestion } from "@/lib/pixelgram-ai/questionListener.js";
 import { askOnline, type ChatMsg } from "@/lib/pixelgram-ai/online";
+import { OWNER } from "@/lib/pixelgram-ai/knowledge.js";
+import { imageUrls, parseImageRequest } from "@/lib/pixelgram-ai/imageRequest.js";
 import "./pixelgram-assistant.css";
 
 // Pages that use the mic themselves (recording) — AI stays quiet there.
@@ -85,6 +87,8 @@ const PixelgramAssistant: React.FC = () => {
   const [heard, setHeard] = useState("");
   const [replyText, setReplyText] = useState("");
   const [replyVersion, setReplyVersion] = useState(0);
+  const [showOwner, setShowOwner] = useState(false);
+  const [images, setImages] = useState<string[]>([]);
   const historyRef = useRef<ChatMsg[]>([]);
   const qRef = useRef<Listener | null>(null);
   const sheetRef = useRef<HTMLElement | null>(null);
@@ -102,7 +106,13 @@ const PixelgramAssistant: React.FC = () => {
     qRef.current?.stop();
     setHeard(q);
     setPhase("thinking");
+    const imgReq = parseImageRequest(q);
     let r = answer(q);
+    let pics: string[] = [];
+    if (imgReq && !r.showOwner) {
+      pics = imageUrls(imgReq);
+      r = { ...r, text: r.lang === "en" ? `Here are ${pics.length} photos for you.` : `Ye rahe aapke ${pics.length} photos.`, topics: [], suggestions: [], unknown: false };
+    }
     if (r.unknown) {
       const online = await askOnline([...historyRef.current, { role: "user", content: q }]);
       if (!openRef.current) return;
@@ -112,6 +122,8 @@ const PixelgramAssistant: React.FC = () => {
     const fullReply = speakableText(r);
     setHeard("");
     setReplyText(fullReply);
+    setShowOwner(!!r.showOwner);
+    setImages(pics);
     setReplyVersion((version) => version + 1);
     setExpanded(true);
     setPhase("answer");
@@ -273,7 +285,7 @@ const PixelgramAssistant: React.FC = () => {
       observer?.disconnect();
       window.removeEventListener("resize", fitSheet);
     };
-  }, [rendered, replyText, fitSheet]);
+  }, [rendered, replyText, images, showOwner, fitSheet]);
 
   const onDragStart = (event: React.PointerEvent<HTMLElement>) => {
     if (event.pointerType === "mouse" && event.button !== 0) return;
@@ -326,6 +338,27 @@ const PixelgramAssistant: React.FC = () => {
           <div ref={chatRef} className="pg-ai-chat" aria-live="polite">
             <div ref={innerRef} className="pg-ai-inner">
               {replyText && <AnimatedReply key={replyVersion} text={replyText} />}
+              {(showOwner || images.length > 0) && (
+                <div className="pg-ai-extras" onPointerDown={(e) => e.stopPropagation()}>
+                  {showOwner && (
+                    <div className="pg-ai-owner-links">
+                      <a href={OWNER.links.facebook} target="_blank" rel="noopener noreferrer">Facebook</a>
+                      <a href={OWNER.links.instagram} target="_blank" rel="noopener noreferrer">Instagram</a>
+                      <a href={OWNER.links.youtube} target="_blank" rel="noopener noreferrer">YouTube</a>
+                      <a href={`mailto:${OWNER.links.email}`}>Email</a>
+                    </div>
+                  )}
+                  {images.length > 0 && (
+                    <div className="pg-ai-images">
+                      {images.map((src, i) => (
+                        <a key={src} href={src} target="_blank" rel="noopener noreferrer">
+                          <img src={src} alt={`Photo ${i + 1}`} loading="lazy" onLoad={fitSheet} />
+                        </a>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </div>
