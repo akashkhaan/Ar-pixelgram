@@ -11,6 +11,7 @@ import { waitForQuestion } from "@/lib/pixelgram-ai/questionListener.js";
 import { askOnline, type ChatMsg } from "@/lib/pixelgram-ai/online";
 import { OWNER } from "@/lib/pixelgram-ai/knowledge.js";
 import { imageUrls, parseImageRequest } from "@/lib/pixelgram-ai/imageRequest.js";
+import { extractLinks, googleLink, isWebRequest } from "@/lib/pixelgram-ai/webLinks.js";
 import "./pixelgram-assistant.css";
 
 // Pages that use the mic themselves (recording) — AI stays quiet there.
@@ -89,6 +90,7 @@ const PixelgramAssistant: React.FC = () => {
   const [replyVersion, setReplyVersion] = useState(0);
   const [showOwner, setShowOwner] = useState(false);
   const [images, setImages] = useState<string[]>([]);
+  const [links, setLinks] = useState<string[]>([]);
   const historyRef = useRef<ChatMsg[]>([]);
   const qRef = useRef<Listener | null>(null);
   const sheetRef = useRef<HTMLElement | null>(null);
@@ -113,17 +115,24 @@ const PixelgramAssistant: React.FC = () => {
       pics = imageUrls(imgReq);
       r = { ...r, text: r.lang === "en" ? `Here are ${pics.length} photos for you.` : `Ye rahe aapke ${pics.length} photos.`, topics: [], suggestions: [], unknown: false };
     }
-    if (r.unknown) {
-      const online = await askOnline([...historyRef.current, { role: "user", content: q }]);
+    const webAsk = isWebRequest(q) && !r.showOwner && pics.length === 0;
+    let offline = false;
+    if (r.unknown || webAsk) {
+      const ask = webAsk ? `${q}\n(Official website ka poora URL https:// ke saath zaroor likho.)` : q;
+      const online = await askOnline([...historyRef.current, { role: "user", content: ask }]);
       if (!openRef.current) return;
-      if (online) r = { ...r, text: online, suggestions: [], unknown: false };
+      if (online) r = { ...r, text: online, topics: [], suggestions: [], unknown: false };
+      else offline = true;
     }
+    const found = extractLinks(r.text);
+    const replyLinks = pics.length ? [] : (found.length ? found : (webAsk || offline || r.unknown) ? [googleLink(q)] : []);
     historyRef.current = [...historyRef.current, { role: "user" as const, content: q }, { role: "assistant" as const, content: r.text }].slice(-12);
     const fullReply = speakableText(r);
     setHeard("");
     setReplyText(fullReply);
     setShowOwner(!!r.showOwner);
     setImages(pics);
+    setLinks(replyLinks);
     setReplyVersion((version) => version + 1);
     setExpanded(true);
     setPhase("answer");
@@ -285,7 +294,7 @@ const PixelgramAssistant: React.FC = () => {
       observer?.disconnect();
       window.removeEventListener("resize", fitSheet);
     };
-  }, [rendered, replyText, images, showOwner, fitSheet]);
+  }, [rendered, replyText, images, links, showOwner, fitSheet]);
 
   const onDragStart = (event: React.PointerEvent<HTMLElement>) => {
     if (event.pointerType === "mouse" && event.button !== 0) return;
@@ -338,7 +347,7 @@ const PixelgramAssistant: React.FC = () => {
           <div ref={chatRef} className="pg-ai-chat" aria-live="polite">
             <div ref={innerRef} className="pg-ai-inner">
               {replyText && <AnimatedReply key={replyVersion} text={replyText} />}
-              {(showOwner || images.length > 0) && (
+              {(showOwner || images.length > 0 || links.length > 0) && (
                 <div className="pg-ai-extras" onPointerDown={(e) => e.stopPropagation()}>
                   {showOwner && (
                     <div className="pg-ai-owner-links">
@@ -346,6 +355,15 @@ const PixelgramAssistant: React.FC = () => {
                       <a href={OWNER.links.instagram} target="_blank" rel="noopener noreferrer">Instagram</a>
                       <a href={OWNER.links.youtube} target="_blank" rel="noopener noreferrer">YouTube</a>
                       <a href={`mailto:${OWNER.links.email}`}>Email</a>
+                    </div>
+                  )}
+                  {links.length > 0 && (
+                    <div className="pg-ai-owner-links">
+                      {links.map((href) => (
+                        <a key={href} href={href} target="_blank" rel="noopener noreferrer">
+                          {href.startsWith("https://www.google.com/search") ? "Google par dekho" : href.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "").slice(0, 40)}
+                        </a>
+                      ))}
                     </div>
                   )}
                   {images.length > 0 && (
