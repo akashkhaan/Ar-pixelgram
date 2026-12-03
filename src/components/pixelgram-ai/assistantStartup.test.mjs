@@ -8,7 +8,7 @@ const source = readFileSync(componentPath, 'utf8');
 
 test('band hone par koi floating AI button nahi dikhta', () => {
   assert.doesNotMatch(source, /Open Pixelgram AI/);
-  assert.match(source, /if \(!open\) return null;/);
+  assert.match(source, /if \(!rendered\) return null;/);
 });
 
 test('app khula ho to "AI" sunne ke liye wake listener chalta hai', () => {
