@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { listenNativeOnce, PAUSE_MS, FINAL_WAIT_MS, SILENCE_MS } from './nativeListen.js';
+import { listenNativeOnce, PAUSE_MS, FINAL_WAIT_MS, SILENCE_MS, MIC_CHECK_MS } from './nativeListen.js';
 
 const flush = async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); };
 function fakeEngine() {
@@ -66,4 +66,23 @@ test('no speech at all ends the round so the next round can start', async (t) =>
   await flush();
   t.mock.timers.tick(SILENCE_MS);
   assert.equal(done, 1);
+});
+
+test('silently stopped mic is detected in 500ms and heard words answer immediately', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const { SR, emit } = fakeEngine();
+  SR.listening = true;
+  SR.isListening = async () => ({ listening: SR.listening });
+  const heard = []; let done = 0;
+  await listenNativeOnce(SR, 'hi-IN', (x) => heard.push(x), () => done++);
+  await flush();
+  emit('partialResults', { matches: ['haal chaal kaisa hai'] });
+  SR.listening = false; // koi stopped event nahi aata — asli Android bug
+  t.mock.timers.tick(MIC_CHECK_MS - 1);
+  await flush();
+  assert.equal(done, 0);
+  t.mock.timers.tick(1);
+  await flush();
+  assert.equal(done, 1);
+  assert.deepEqual(heard, ['haal chaal kaisa hai']);
 });

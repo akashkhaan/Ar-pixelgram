@@ -9,7 +9,7 @@ import { answer, speakableText } from "@/lib/pixelgram-ai/brain.js";
 import { listenForWake, listenOnce, speak, speechSupported, stopSpeaking, type Listener, type WakeListener } from "@/lib/pixelgram-ai/speech";
 import { keepScreenAwake } from "@/lib/pixelgram-ai/screenAwake";
 import { waitForQuestion } from "@/lib/pixelgram-ai/questionListener.js";
-import { askOnline, type ChatMsg } from "@/lib/pixelgram-ai/online";
+import { askOnline, warmOnline, type ChatMsg } from "@/lib/pixelgram-ai/online";
 import { OWNER } from "@/lib/pixelgram-ai/knowledge.js";
 import { imageUrls, parseImageRequest } from "@/lib/pixelgram-ai/imageRequest.js";
 import { extractLinks, googleLink, isWebRequest } from "@/lib/pixelgram-ai/webLinks.js";
@@ -168,6 +168,7 @@ const PixelgramAssistant: React.FC = () => {
   /** Wake phrase sunte hi naya orb kholo; mic release ke baad sawaal sunno. */
   const openFast = useCallback((question: string, released: Promise<void>) => {
     if (openRef.current) return;
+    warmOnline();
     if (closeTimerRef.current !== null) {
       window.clearTimeout(closeTimerRef.current);
       closeTimerRef.current = null;

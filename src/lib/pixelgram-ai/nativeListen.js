@@ -8,17 +8,20 @@
 export const PAUSE_MS = 700;       // bolte-bolte 0.7 sec chup → jawab (fast)
 export const FINAL_WAIT_MS = 1200; // "stopped" ke baad final ka zyada se zyada intezaar
 export const SILENCE_MS = 9000;    // kuch bola hi nahi
+export const MIC_CHECK_MS = 500;   // mic chupke se band ho gaya to aadhe second me recover
 
 export async function listenNativeOnce(SR, lang, onHeard, onDone) {
   let done = false;
   let ended = false; // engine ne bolna khatam maana
   let last = '';
   let timer;
+  let watchdog;
   const handles = [];
   const finish = () => {
     if (done) return;
     done = true;
     if (timer) clearTimeout(timer);
+    if (watchdog) clearInterval(watchdog);
     handles.forEach((h) => { Promise.resolve(h?.remove?.()).catch(() => {}); });
     Promise.resolve().then(() => SR.stop()).catch(() => {});
     onDone();
@@ -45,7 +48,19 @@ export async function listenNativeOnce(SR, lang, onHeard, onDone) {
     .then(() => SR.start({ language: lang, maxResults: 1, partialResults: true, popup: false }))
     .then((r) => {
       const t = (r?.matches?.[0] || '').trim();
-      if (t && !done) { last = t; onHeard(t, true); finish(); }
+      if (t && !done) { last = t; onHeard(t, true); finish(); return; }
+      if (done || typeof SR.isListening !== 'function') return;
+      // Kai Android phones par start() resolve ho jaata hai par recognizer mic
+      // pakadta hi nahi, ya bina event ke band ho jaata hai. Har 500ms status
+      // dekho; band mila to round khatam karo. Jo words mil chuke hain unka
+      // jawab turant jayega, warna questionListener agla round shuru karega.
+      watchdog = setInterval(async () => {
+        if (done || ended) return; // stopped ke baad final words ka intezaar
+        try {
+          const state = await SR.isListening();
+          if (!done && state?.listening === false) finish();
+        } catch { /* status na mile to existing silence timer kaam karega */ }
+      }, MIC_CHECK_MS);
     })
     .catch(() => {
       // "No match" / busy: jo suna tha (agar kuch) usi par jawab, warna agla round

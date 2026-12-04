@@ -369,8 +369,12 @@ function createDeviceNameResolver(fetchImpl) {
 
 
 // Pixelgram AI: Gemini se asli jawab. Key sirf server par (GEMINI_API_KEY), app me kabhi nahi.
-// Free key: ek model ki limit khatam ho to agla model try hota hai (har model ki alag limit).
-const AI_MODELS = ['gemini-flash-lite-latest', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-2.5-flash-lite', 'gemini-flash-latest', 'gemini-2.5-flash'];
+// Thinking band/minimal rakho. Primary 2.5 sec se deri kare to backup model race karega.
+const AI_MODELS = [
+  { name: 'gemini-3.1-flash-lite', thinkingConfig: { thinkingBudget: 0 } },
+  { name: 'gemini-3.5-flash-lite', thinkingConfig: { thinkingLevel: 'minimal' } },
+];
+export const AI_BACKUP_DELAY_MS = 2500;
 const AI_SYSTEM = 'Tum "Pixelgram AI" ho, Pixelgram app ke andar ka dost jaisa voice assistant (Siri/Gemini ki tarah). ' +
   'User jis bhasha me bole (Hindi, Hinglish ya English) usi me jawab do. Har tarah ke sawaal ka sahi, seedha jawab do, ' +
   'baat-cheet natural rakho. Jawab bol kar sunaya jayega, isliye 1-3 chhote vakya, bina markdown, list ya emoji ke.';
@@ -384,25 +388,57 @@ function readBody(request, limit = 20_000) {
   });
 }
 
-async function askGemini(fetchImpl, messages) {
+async function requestGemini(fetchImpl, key, contents, model) {
+  try {
+    const r = await fetchImpl(`https://generativelanguage.googleapis.com/v1beta/models/${model.name}:generateContent`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: AI_SYSTEM }] },
+        contents,
+        generationConfig: { maxOutputTokens: 300, temperature: 0.7, thinkingConfig: model.thinkingConfig },
+      }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!r.ok) return null;
+    const data = await r.json();
+    return (data?.candidates?.[0]?.content?.parts || []).map((x) => x.text || '').join('').trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+export async function askGemini(fetchImpl, messages) {
   const key = process.env.GEMINI_API_KEY;
   if (!key) return { status: 503, error: 'GEMINI_API_KEY missing' };
   const contents = messages.map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] }));
-  for (const model of AI_MODELS) {
-    try {
-      const r = await fetchImpl(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
-        body: JSON.stringify({ systemInstruction: { parts: [{ text: AI_SYSTEM }] }, contents, generationConfig: { maxOutputTokens: 300, temperature: 0.7 } }),
-        signal: AbortSignal.timeout(15_000),
-      });
-      if (!r.ok) continue; // limit / busy / model nahi mila -> agla model
-      const data = await r.json();
-      const text = (data?.candidates?.[0]?.content?.parts || []).map((x) => x.text || '').join('').trim();
-      if (text) return { status: 200, text };
-    } catch { /* agla model */ }
+  let backupStarted = false;
+  let resolveBackup;
+  const backup = new Promise((resolve) => { resolveBackup = resolve; });
+  const startBackup = () => {
+    if (backupStarted) return;
+    backupStarted = true;
+    resolveBackup(requestGemini(fetchImpl, key, contents, AI_MODELS[1]));
+  };
+  const timer = setTimeout(startBackup, AI_BACKUP_DELAY_MS);
+  const primary = requestGemini(fetchImpl, key, contents, AI_MODELS[0]);
+  void primary.then((text) => {
+    if (text) clearTimeout(timer);
+    else startBackup(); // model busy/limit ho to 2.5 sec bhi intezaar nahi
+  });
+  const requireText = async (promise) => {
+    const text = await promise;
+    if (!text) throw new Error('No AI answer');
+    return text;
+  };
+  try {
+    const text = await Promise.any([requireText(primary), requireText(backup)]);
+    clearTimeout(timer);
+    return { status: 200, text };
+  } catch {
+    clearTimeout(timer);
+    return { status: 502, error: 'AI busy' };
   }
-  return { status: 502, error: 'AI busy' };
 }
 
 export function createMusicApiServer(fetchImpl = globalThis.fetch) {

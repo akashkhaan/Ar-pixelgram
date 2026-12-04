@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createCipheriv } from 'node:crypto';
-import { buildDeviceNameMap, createMusicApiServer, mapSaavnResults } from './server.mjs';
+import { AI_BACKUP_DELAY_MS, askGemini, buildDeviceNameMap, createMusicApiServer, mapSaavnResults } from './server.mjs';
 
 const key = Buffer.from('38346581', 'utf8');
 
@@ -172,4 +172,55 @@ test('device-name endpoint answers any origin (website and APK)', async (t) => {
   assert.equal(res.status, 200);
   assert.equal(res.headers.get('access-control-allow-origin'), '*');
   assert.deepEqual((await res.json()).names, { CPH2681: 'OPPO A3x 5G' });
+});
+
+function aiResponse(text) {
+  return { ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text }] } }] }) };
+}
+
+async function flushPromises() {
+  for (let i = 0; i < 8; i++) await Promise.resolve();
+}
+
+test('Gemini disables thinking and a slow primary races the backup after 2.5 seconds', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const oldKey = process.env.GEMINI_API_KEY;
+  process.env.GEMINI_API_KEY = 'test-key';
+  t.after(() => { if (oldKey === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = oldKey; });
+  const calls = [];
+  let finishPrimary;
+  const fetchImpl = (url, options) => {
+    calls.push({ url: String(url), body: JSON.parse(options.body) });
+    if (calls.length === 1) return new Promise((resolve) => { finishPrimary = () => resolve(aiResponse('primary')); });
+    return Promise.resolve(aiResponse('backup'));
+  };
+  const pending = askGemini(fetchImpl, [{ role: 'user', content: 'haal chaal' }]);
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].url, /gemini-3\.1-flash-lite/);
+  assert.deepEqual(calls[0].body.generationConfig.thinkingConfig, { thinkingBudget: 0 });
+  t.mock.timers.tick(AI_BACKUP_DELAY_MS - 1);
+  assert.equal(calls.length, 1);
+  t.mock.timers.tick(1);
+  await flushPromises();
+  assert.equal(calls.length, 2);
+  assert.match(calls[1].url, /gemini-3\.5-flash-lite/);
+  assert.deepEqual(calls[1].body.generationConfig.thinkingConfig, { thinkingLevel: 'minimal' });
+  const out = await pending;
+  assert.equal(out.status, 200);
+  assert.equal(out.text, 'backup');
+  finishPrimary();
+});
+
+test('a fast primary answer does not spend a backup AI request', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const oldKey = process.env.GEMINI_API_KEY;
+  process.env.GEMINI_API_KEY = 'test-key';
+  t.after(() => { if (oldKey === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = oldKey; });
+  let calls = 0;
+  const out = await askGemini(async () => { calls++; return aiResponse('turant jawab'); }, [{ role: 'user', content: 'hello' }]);
+  t.mock.timers.tick(10_000);
+  await flushPromises();
+  assert.equal(out.status, 200);
+  assert.equal(out.text, 'turant jawab');
+  assert.equal(calls, 1);
 });

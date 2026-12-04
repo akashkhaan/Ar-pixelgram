@@ -16,6 +16,15 @@ function mathAnswer(q: string): string | null {
   } catch { return null; }
 }
 
+// "AI" bolte hi free Render server ko jaga do; sawaal poora hote tak server taiyar rahega.
+export function warmOnline(): void {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 10_000);
+  void fetch(`${API}/api/ai-chat`, { method: "OPTIONS", signal: ctrl.signal })
+    .catch(() => {})
+    .finally(() => clearTimeout(timer));
+}
+
 export async function askOnline(messages: ChatMsg[]): Promise<string | null> {
   const q = [...messages].reverse().find((m) => m.role === "user")?.content || "";
   const math = mathAnswer(q);
