@@ -210,6 +210,14 @@ const BottomNav: React.FC<Props> = ({ hidden = false }) => {
                   mask: radial-gradient(circle 28px at var(--x) 6px, transparent 27px, #000 28px);
         }
 
+        /* Dark mode — bar kaala, icons safed */
+        .dark .floating-ball-nav { --ink: #f2f4ff; filter: drop-shadow(0 8px 14px rgba(0, 0, 0, .55)); }
+        .dark .floating-ball-nav .bar { background: #15171f; }
+        .dark .floating-ball-nav .item:hover,
+        .dark .floating-ball-nav .item:active,
+        .dark .floating-ball-nav .item:focus-visible { color: #ff6fa8; }
+        .dark .floating-ball-nav .item .badge { box-shadow: 0 0 0 2px #15171f; }
+
         .floating-ball-nav .items {
           position: absolute;
           inset: 0;

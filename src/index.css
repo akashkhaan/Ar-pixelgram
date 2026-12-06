@@ -2726,3 +2726,6 @@
 .pgv-linfo .u{color:var(--sub);font-size:14px;margin-top:3px}
 .pgv-linfo .st{display:flex;align-items:center;gap:6px;color:var(--sub);font-size:14px;margin-top:3px}
 .pgv-lshare{width:40px;height:40px;border-radius:14px;border:1px solid var(--line);background:var(--gl);color:var(--sub);display:grid;place-items:center;flex:none}
+
+/* Header ka search khulne par logo hat jata hai, taaki search ko poori jagah mile */
+.pg-app-header:has(.glass-search.open) .pg-app-logo { display: none; }

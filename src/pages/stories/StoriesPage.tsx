@@ -490,7 +490,7 @@ const StoriesPage: React.FC = () => {
   );
 
   return (
-    <MobileLayout autoHideNav stickyContent>
+    <MobileLayout autoHideNav stickyContent statusBarOverlay>
       <PullToRefresh onRefresh={handleRefresh} disabled={!!viewerUserId || showUpload}>
       <div className="page-transition">
         <div className="pgf">

@@ -6,6 +6,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useUnreadNotifications } from '@/hooks/useUnreadNotifications';
 import { cn } from '@/lib/utils';
+import { useStatusBarOverlay } from '@/lib/statusBarOverlay';
 
 interface MobileLayoutProps {
   children: React.ReactNode;
@@ -14,10 +15,13 @@ interface MobileLayoutProps {
   autoHideNav?: boolean; // scroll down पर bottom nav गायब, scroll up पर वापस (YouTube जैसा)
   fullscreen?: boolean; // header + nav दोनों छिपाओ, pure black bg (reels के लिए)
   noScroll?: boolean; // freeze page, only allow internal scroll (e.g. Chat)
+  headerAction?: React.ReactNode; // header me notification bell ke bagal me dikhne wala action (jaise search)
+  statusBarOverlay?: boolean; // APK me page ko time wali patti ke peeche tak full screen dikhao
   stickyContent?: boolean; // page ke andar position:sticky chalne do (Posts feed ke stacked cards)
 }
 
-const MobileLayout: React.FC<MobileLayoutProps> = ({ children, hideNav = false, hideHeader = false, autoHideNav = true, fullscreen = false, noScroll = false, stickyContent = false }) => {
+const MobileLayout: React.FC<MobileLayoutProps> = ({ children, hideNav = false, hideHeader = false, autoHideNav = true, fullscreen = false, noScroll = false, stickyContent = false, headerAction, statusBarOverlay = false }) => {
+  useStatusBarOverlay(statusBarOverlay && !fullscreen && !hideHeader);
   const location = useLocation();
   const [navHidden, setNavHidden] = useState(false);
   const lastScrollY = useRef(0);
@@ -69,15 +73,23 @@ const MobileLayout: React.FC<MobileLayoutProps> = ({ children, hideNav = false, 
     <div className={cn("flex flex-col w-full max-w-lg mx-auto bg-background", noScroll ? "fixed inset-0 overflow-hidden" : "min-h-screen")}>
       {/* Premium Top Header */}
       {!hideHeader && (
-      <header className="sticky top-0 z-40 flex items-center justify-between px-4 py-3 glass-card border-b border-border/40">
+      <header
+        className="pg-app-header sticky top-0 z-40 flex items-center justify-between gap-3 px-4 py-3 glass-card border-b border-border/40"
+        style={statusBarOverlay ? { paddingTop: 'calc(var(--pg-status-bar, 0px) + 0.75rem)' } : undefined}
+      >
+        {/* Time wali patti ke peeche halka parda, taaki time/battery hamesha padhe ja sakein */}
+        {statusBarOverlay && (
+          <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 bg-black/35 dark:bg-black/10" style={{ height: 'var(--pg-status-bar, 0px)' }} />
+        )}
         {/* Logo with animated rainbow */}
-        <Link to="/home" className="flex items-center gap-2">
+        <Link to="/home" className="pg-app-logo flex items-center gap-2 shrink-0">
           <span className="text-xl font-black rainbow-text tracking-tight">Pixelgram</span>
         </Link>
 
-        <div className="flex items-center gap-1">
+        <div className="flex items-center justify-end gap-2 flex-1 min-w-0">
+          {headerAction && <div className="flex-1 min-w-0 flex justify-end">{headerAction}</div>}
           {/* Notifications */}
-          <Link to="/notifications" className="relative w-9 h-9 flex items-center justify-center rounded-full hover:bg-muted/60 transition-colors">
+          <Link to="/notifications" className="relative w-9 h-9 shrink-0 flex items-center justify-center rounded-full hover:bg-muted/60 transition-colors">
             <Bell className="w-5 h-5 text-foreground" />
             {unreadNotifications > 0 && (
               <span className="absolute -right-0.5 -top-0.5 flex min-w-4 h-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold leading-none text-destructive-foreground ring-2 ring-background">

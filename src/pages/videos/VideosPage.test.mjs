@@ -23,7 +23,7 @@ let feeds = 0;
 let voiceStarts = 0;
 let recognition;
 const row = { id: 'video-one', title: 'Na mohabbat na dosti ke liye', video_url: '', duration_sec: 23, visibility: 'public', views_count: 27, created_at: '2026-11-01', profile: { username: 'akash_57' } };
-const passthrough = ({ children }) => React.createElement('div', null, children);
+const passthrough = ({ children, headerAction }) => React.createElement('div', null, headerAction, children);
 const mocks = {
   'react-router-dom': { useNavigate: () => () => {} },
   '@/components/layouts/MobileLayout': { __esModule: true, default: passthrough },

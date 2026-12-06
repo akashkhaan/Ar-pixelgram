@@ -231,7 +231,17 @@ const PeoplePage: React.FC = () => {
   };
 
   return (
-    <MobileLayout autoHideNav>
+    <MobileLayout
+      autoHideNav
+      statusBarOverlay
+      headerAction={
+        <GlassSearch
+          placeholder="Search by name or username..."
+          value={search}
+          onChange={e => setSearch(e.target.value)}
+        />
+      }
+    >
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap');
 
@@ -400,17 +410,6 @@ const PeoplePage: React.FC = () => {
       `}</style>
 
       <div className="people-accounts">
-        {/* Search — jaisa pehle kaam kar raha tha, waisa hi */}
-        <div className="relative z-10 px-3.5 pt-3 pb-2">
-          <div className="relative">
-            <GlassSearch
-              placeholder="Search by name or username..."
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-            />
-          </div>
-        </div>
-
         {loading ? (
           <div className="flex flex-col items-center justify-center py-24 gap-3">
             <Loader2 className="w-8 h-8 animate-spin acc-state" />

@@ -834,6 +834,14 @@ if (typeof window !== 'undefined') {
 const SHARE_CSS = `
 @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap');
 .pgs-root{position:fixed;inset:0;z-index:120;font-family:"Plus Jakarta Sans",system-ui,sans-serif;color:#14172b;--text:#14172b;--muted:#7b8099;--line:#e8eaf5;--tint:#f4f5fb;--g1:#6a5cff;--g2:#ff5fa2}
+.dark .pgs-root{color:#f2f4ff;--text:#f2f4ff;--muted:#9aa0bd;--line:#262a3d;--tint:#1d2030}
+.dark .pgs-sheet{background:#0f111a;box-shadow:0 -24px 60px -24px rgba(0,0,0,.8)}
+.dark .pgs-grab{background:#34384d}
+.dark .pgs-ava{box-shadow:0 0 0 2.5px #0f111a,0 0 0 4.5px hsl(var(--h) 60% 42%)}
+.dark .pgs-ck{box-shadow:0 0 0 2.5px #0f111a}
+.dark .pgs-ai.st{background:linear-gradient(135deg,#231f45,#3a1f33)!important;border-color:#6a5cff}
+.dark .pgs-ap.done .pgs-ai.st{background:#0f111a!important}
+.dark .pgs-hint{background:rgba(29,32,48,.95)}
 .pgs-root button{font-family:inherit;color:inherit;border:0;background:transparent;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .pgs-scrim{position:absolute;inset:0;clip-path:circle(0px at var(--x,85%) var(--y,60%));background:linear-gradient(160deg,rgba(80,60,230,.62),rgba(255,95,162,.5));backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);transition:clip-path .75s cubic-bezier(.55,0,.25,1)}
 .pgs-open .pgs-scrim{clip-path:circle(var(--r,150vmax) at var(--x,85%) var(--y,60%))}

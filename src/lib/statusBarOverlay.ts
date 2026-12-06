@@ -6,6 +6,9 @@ import { useEffect } from 'react';
 type StatusBarBridge = { setOverlay?: (on: boolean) => void; getHeightDp?: () => number };
 
 const VAR = '--pg-status-bar';
+// Ek saath kai jagah (page + story viewer) overlay maang sakti hain — ginti rakho,
+// taaki ek ke band hone se doosre ka full screen na toote.
+let users = 0;
 
 function bridge(): StatusBarBridge | undefined {
   if (typeof window === 'undefined') return undefined;
@@ -28,10 +31,13 @@ export function useStatusBarOverlay(enabled: boolean): void {
     try {
       b.setOverlay(true);
     } catch {
-      root.style.removeProperty(VAR);
+      if (users === 0) root.style.removeProperty(VAR);
       return;
     }
+    users += 1;
     return () => {
+      users = Math.max(0, users - 1);
+      if (users > 0) return;
       root.style.removeProperty(VAR);
       try {
         b.setOverlay?.(false);

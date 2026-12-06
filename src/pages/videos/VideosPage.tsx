@@ -89,37 +89,35 @@ const VideosPage: React.FC = () => {
   };
 
   return (
-    <MobileLayout autoHideNav>
+    <MobileLayout
+      autoHideNav
+      statusBarOverlay
+      headerAction={
+        <GlassSearch
+          placeholder="गाना, film, comedy — कुछ भी खोजें…"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          trailingAction={
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={startVoice}
+              aria-label="Voice search"
+              aria-pressed={listening}
+              title={listening ? 'Stop voice search' : 'Voice search'}
+              className={`w-8 h-8 rounded-full shrink-0 ${
+                listening ? 'bg-destructive text-destructive-foreground animate-pulse hover:bg-destructive' : 'text-muted-foreground'
+              }`}
+            >
+              <Mic className="w-4 h-4" />
+            </Button>
+          }
+        />
+      }
+    >
       <div className="pgv min-h-screen p-4 page-transition">
-        {/* Search + voice */}
-        <div className="flex items-center gap-2 mb-4">
-          <div className="flex-1 min-w-0">
-            <GlassSearch
-              placeholder="गाना, film, comedy — कुछ भी खोजें…"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              trailingAction={
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={startVoice}
-                  aria-label="Voice search"
-                  aria-pressed={listening}
-                  title={listening ? 'Stop voice search' : 'Voice search'}
-                  className={`w-8 h-8 rounded-full shrink-0 ${
-                    listening ? 'bg-destructive text-destructive-foreground animate-pulse hover:bg-destructive' : 'text-muted-foreground'
-                  }`}
-                >
-                  <Mic className="w-4 h-4" />
-                </Button>
-              }
-            />
-          </div>
-
-        </div>
-
         {loading ? (
           <div className="flex items-center justify-center py-16 gap-2">
             <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />
