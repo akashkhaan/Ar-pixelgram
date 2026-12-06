@@ -1,13 +1,14 @@
-// WhatsApp / Facebook / Telegram par photo ke saath link preview ke liye
-// share link hamare chhote server (music API) par jata hai. Wo crawler ko
-// og:image deta hai aur insaan ko turant app ke page par bhej deta hai.
-const DEFAULT_SHARE_BASE = 'https://ar-pixelgram-music-api.onrender.com';
+// Share link hamesha apne domain ka hota hai (Instagram jaisa): pixelgram.cv/s/...
+// Website us /s/ link ko peeche se preview server ko de deti hai, jo WhatsApp /
+// Facebook / Telegram ko photo deta hai aur insaan ko app ke page par bhej deta hai.
+export const SITE_ORIGIN = 'https://pixelgram.cv';
+const PREVIEW_SERVER = 'https://ar-pixelgram-music-api.onrender.com';
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 
 export function getShareBase(): string {
-  const fromEnv = (import.meta.env.VITE_MUSIC_API_URL || '').replace(/\/+$/, '');
-  return fromEnv || DEFAULT_SHARE_BASE;
+  const fromEnv = (import.meta.env.VITE_SHARE_BASE_URL || '').replace(/\/+$/, '');
+  return fromEnv || SITE_ORIGIN;
 }
 
 export type ShareKind = 'video' | 'post' | 'reel' | 'profile';
@@ -34,6 +35,8 @@ export function toPreviewShareUrl(appUrl: string): string {
     }
     m = path.match(new RegExp(`^/profile/(${UUID})`, 'i'));
     if (m) return previewShareUrl('profile', m[1]);
+    // Pehchan na ho to bhi link apne domain ka hi jaye (app ke andar origin localhost hota hai).
+    if (u.origin !== getShareBase()) return `${getShareBase()}${u.pathname === '/' ? '' : u.pathname}${u.search}${u.hash}`;
   } catch {
     /* ignore */
   }
@@ -52,8 +55,21 @@ export function warmShareServer(): void {
   if (now - lastWarm < 60_000) return;
   lastWarm = now;
   try {
-    void fetch(`${getShareBase()}/healthz`, { mode: 'no-cors', cache: 'no-store' }).catch(() => {});
+    const server = (import.meta.env.VITE_MUSIC_API_URL || '').replace(/\/+$/, '') || PREVIEW_SERVER;
+    void fetch(`${server}/healthz`, { mode: 'no-cors', cache: 'no-store' }).catch(() => {});
   } catch {
     /* ignore */
   }
+}
+
+/** Share link (/s/<kind>/<id>) ka app ke andar wala page. Server ke appPathForShare jaisa hi. */
+export function appPathForShareLink(kind: string, id: string): string {
+  const k = kind.toLowerCase();
+  if (k === 'group') return /^[A-Za-z0-9_-]{8,80}$/.test(id) ? `/group/join/${id}` : '/home';
+  if (!new RegExp(`^${UUID}$`, 'i').test(id)) return '/home';
+  if (k === 'video') return `/videos/${id}`;
+  if (k === 'post') return `/post/${id}`;
+  if (k === 'reel') return `/reels?r=${id}`;
+  if (k === 'profile') return `/profile/${id}`;
+  return '/home';
 }

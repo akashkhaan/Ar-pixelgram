@@ -3,7 +3,9 @@ import { createDecipheriv } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 
-const DEFAULT_FRONTEND_ORIGIN = 'https://ar-pixelgram.onrender.com';
+const DEFAULT_FRONTEND_ORIGIN = 'https://pixelgram.cv';
+// Share link hamesha isi domain par khulta aur dikhta hai, purane onrender par nahi.
+const DEFAULT_SITE_ORIGIN = 'https://pixelgram.cv';
 const SAAVN_SEARCH_URL = 'https://www.jiosaavn.com/api.php';
 const DES_KEY = Buffer.from('38346581', 'utf8');
 
@@ -101,6 +103,9 @@ function sendJson(response, status, payload) {
 function getAllowedOrigins() {
   return new Set([
     process.env.FRONTEND_ORIGIN || DEFAULT_FRONTEND_ORIGIN,
+    DEFAULT_SITE_ORIGIN,
+    'https://www.pixelgram.cv',
+    'https://ar-pixelgram.onrender.com',
     'http://localhost:5173',
     'http://127.0.0.1:5173',
   ]);
@@ -287,10 +292,9 @@ async function handleShareRoute(fetchImpl, request, response, requestUrl) {
     response.end('Not found');
     return true;
   }
-  const frontendOrigin = (process.env.FRONTEND_ORIGIN || DEFAULT_FRONTEND_ORIGIN).replace(/\/+$/, '');
+  const frontendOrigin = (process.env.SITE_ORIGIN || DEFAULT_SITE_ORIGIN).replace(/\/+$/, '');
   const targetUrl = `${frontendOrigin}${appPathForShare(type, id)}`;
-  const host = request.headers['x-forwarded-host'] || request.headers.host || '';
-  const shareUrl = host ? `https://${host}${requestUrl.pathname}` : targetUrl;
+  const shareUrl = `${frontendOrigin}${requestUrl.pathname}`;
   const preview = await buildSharePreview(fetchImpl, type, id, frontendOrigin);
   const html = renderShareHtml(preview, targetUrl, shareUrl);
   response.statusCode = 200;

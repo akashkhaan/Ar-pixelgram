@@ -1,4 +1,5 @@
 import RootRedirect from './components/common/RootRedirect';
+import ShareLinkRedirect from './components/common/ShareLinkRedirect';
 import React, { lazy, type ReactNode } from 'react';
 
 /**
@@ -110,6 +111,7 @@ export const routes: RouteConfig[] = [
   // Public routes
   { name: 'Root', path: '/', element: <RootRedirect />, public: true },
   { name: 'Login', path: '/login', element: <LoginPage />, public: true },
+  { name: 'Share Link', path: '/s/:kind/:id', element: <ShareLinkRedirect /> },
   { name: 'Forgot Password', path: '/forgot-password', element: <ForgotPasswordPage />, public: true },
   { name: 'Register', path: '/register', element: <RegisterPage />, public: true },
   { name: 'Admin Login', path: '/admin-login', element: <AdminLoginPage />, public: true },

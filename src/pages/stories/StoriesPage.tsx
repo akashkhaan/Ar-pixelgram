@@ -1,3 +1,4 @@
+import { SITE_ORIGIN } from '@/lib/shareLinks';
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -637,7 +638,7 @@ const StoriesPage: React.FC = () => {
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="z-[110]" onClick={e => e.stopPropagation()}>
                 <DropdownMenuItem onSelect={() => {
-                  const url = window.location.origin;
+                  const url = SITE_ORIGIN;
                   if (navigator.share) navigator.share({ title: 'Pixelgram Story', url }).catch(() => {});
                   else navigator.clipboard.writeText(url).then(() => toast.success('Link copied!')).catch(() => {});
                 }}>

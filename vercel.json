@@ -13,6 +13,10 @@
       "destination": "/sw.js"
     },
     {
+      "source": "/s/:path*",
+      "destination": "https://ar-pixelgram-music-api.onrender.com/s/:path*"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }

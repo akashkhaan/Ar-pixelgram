@@ -8,7 +8,7 @@ services:
     healthCheckPath: /healthz
     envVars:
       - key: FRONTEND_ORIGIN
-        value: https://ar-pixelgram.onrender.com
+        value: https://pixelgram.cv
       - key: GEMINI_API_KEY
         sync: false
   - type: web
@@ -33,6 +33,9 @@ services:
         name: Cache-Control
         value: public, max-age=31536000, immutable
     routes:
+      - type: rewrite
+        source: /s/*
+        destination: https://ar-pixelgram-music-api.onrender.com/s/*
       - type: rewrite
         source: /*
         destination: /index.html

@@ -79,6 +79,10 @@ test('search endpoint rejects unknown origins and malformed routes', async (t) =
   });
   const missing = await fetch(`http://127.0.0.1:${address.port}/missing`);
 
+  const ownDomain = await fetch(`http://127.0.0.1:${address.port}/healthz`, {
+    headers: { Origin: 'https://pixelgram.cv' },
+  });
+  assert.equal(ownDomain.status, 200);
   assert.equal(denied.status, 403);
   assert.equal(missing.status, 404);
 });
@@ -103,7 +107,9 @@ test('share link gives WhatsApp the video thumbnail and sends people to the vide
   assert.equal(res.status, 200);
   assert.match(html, /<meta property="og:image" content="https:\/\/img\.example\/thumb\.jpg">/);
   assert.match(html, /<meta property="og:title" content="My &lt;Video&gt;">/);
-  assert.match(html, new RegExp(`url=https://ar-pixelgram\\.onrender\\.com/videos/${id}`));
+  assert.match(html, new RegExp(`url=https://pixelgram\\.cv/videos/${id}`));
+  assert.doesNotMatch(html, /onrender/);
+  assert.match(html, new RegExp(`og:url" content="https://pixelgram\\.cv/s/video/${id}"`));
 });
 
 test('share link for a reel without a cover falls back to the creator photo, never the mp4', async (t) => {
@@ -149,7 +155,7 @@ test('profile share link gives WhatsApp the profile photo as a small JPG (webp/l
   const id = '352daec4-a4fa-4f1a-ab0e-6e9a0c478a9b';
   const html = await (await fetch(`http://127.0.0.1:${port}/s/profile/${id}`)).text();
   assert.match(html, /og:image" content="https:\/\/wsrv\.nl\/\?url=https%3A%2F%2Fimg\.example%2Fdp\.webp&amp;w=400&amp;h=400&amp;fit=cover&amp;output=jpg/);
-  assert.match(html, new RegExp(`url=https://ar-pixelgram\\.onrender\\.com/profile/${id}`));
+  assert.match(html, new RegExp(`url=https://pixelgram\\.cv/profile/${id}`));
 });
 
 test('phone model codes resolve to brand + marketing name', () => {
