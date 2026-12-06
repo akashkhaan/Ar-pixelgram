@@ -22,8 +22,9 @@ function webCtor(): (new () => WebRec) | null {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
 
+// Website par AI mic hamesha band (browser ka mic tick-tick karta hai); sirf APK me chalta hai.
 export function speechSupported() {
-  return isNative() || !!webCtor();
+  return isNative();
 }
 
 /** Listen once (until a pause). `onHeard` gets partial and final text; `onDone` when it stops. */
