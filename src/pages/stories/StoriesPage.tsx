@@ -11,7 +11,8 @@ import {
   type StoryViewer
 } from '@/services/api';
 import type { Story, Profile, Post } from '@/types/types';
-import PostCard from '@/components/common/PostCard';
+import PostFeed from '@/components/feed/PostFeed';
+import '@/components/feed/feed.css';
 import PullToRefresh from '@/components/common/PullToRefresh';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -489,79 +490,72 @@ const StoriesPage: React.FC = () => {
   );
 
   return (
-    <MobileLayout autoHideNav>
+    <MobileLayout autoHideNav stickyContent>
       <PullToRefresh onRefresh={handleRefresh} disabled={!!viewerUserId || showUpload}>
       <div className="page-transition">
-        {/* Stories row */}
-        <div className="flex items-start gap-3 px-4 py-4 overflow-x-auto" style={{ scrollbarWidth: 'none' }}>
+        <div className="pgf">
+          <div className="pgf-bg" />
+          {/* Stories row */}
+          <div className="pgf-stories">
+            {/* Add story button */}
+            <input
+              ref={storyFileInputRef}
+              type="file"
+              accept="image/*,video/*"
+              className="hidden"
+              onChange={handleMediaSelect}
+            />
+            <button type="button" onClick={() => storyFileInputRef.current?.click()} className="pgf-ns own">
+              <div className="pgf-ring">
+                <Plus className="w-[22px] h-[22px]" strokeWidth={2.4} />
+              </div>
+              <span>{t('newStory')}</span>
+            </button>
 
-
-          {/* Add story button */}
-          <input
-            ref={storyFileInputRef}
-            type="file"
-            accept="image/*,video/*"
-            className="hidden"
-            onChange={handleMediaSelect}
-          />
-          <button onClick={() => storyFileInputRef.current?.click()} className="flex flex-col items-center gap-1.5 shrink-0 group">
-            <div className="w-16 h-16 rounded-full border-2 border-dashed border-primary/50 flex items-center justify-center bg-primary/5 group-hover:bg-primary/10 transition-all group-hover:border-primary">
-              <Plus className="w-6 h-6 text-primary transition-transform group-hover:scale-110" />
-            </div>
-            <span className="text-[11px] text-muted-foreground w-16 text-center truncate">{t('newStory')}</span>
-          </button>
-
-          {loading ? (
-            <div className="flex items-center justify-center w-full py-2">
-              <Loader2 className="w-5 h-5 animate-spin text-primary" />
-            </div>
-          ) : groupKeys.map(uid => {
-            const group = groups[uid];
-            const p = group.profile;
-            return (
-              <button key={uid} onClick={() => openViewer(uid)} className="flex flex-col items-center gap-1.5 shrink-0">
-                <div className="story-ring animate-pulse-glow">
-                  <div className="story-ring-inner">
+            {loading ? (
+              <div className="flex items-center justify-center h-[50px] px-2">
+                <Loader2 className="w-5 h-5 animate-spin text-primary" />
+              </div>
+            ) : groupKeys.map(uid => {
+              const group = groups[uid];
+              const p = group.profile;
+              return (
+                <button type="button" key={uid} onClick={() => openViewer(uid)} className="pgf-ns">
+                  <div className="pgf-ring has">
                     {p.avatar_url ? (
-                      <img src={p.avatar_url} alt={p.username} className="w-14 h-14 rounded-full object-cover" />
+                      <img src={p.avatar_url} alt={p.username} />
                     ) : (
-                      <div className="w-14 h-14 rounded-full bg-primary/20 flex items-center justify-center">
-                        <span className="text-primary font-bold">{p.username[0]?.toUpperCase()}</span>
-                      </div>
+                      p.username[0]?.toUpperCase()
                     )}
                   </div>
-                </div>
-                <span className="text-[11px] text-foreground w-16 text-center truncate">{p.username}</span>
-              </button>
-            );
-          })}
-        </div>
+                  <span>{p.username}</span>
+                </button>
+              );
+            })}
+          </div>
 
-        {/* Posts feed — below the stories row */}
-        <div className="border-t border-border pt-2 pb-24">
+          {/* Posts feed — below the stories row */}
           {postsLoading ? (
-            <div className="flex items-center justify-center py-10">
+            <div className="pgf-state">
               <Loader2 className="w-6 h-6 animate-spin text-primary" />
             </div>
           ) : posts.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-16 text-center px-6">
+            <div className="pgf-state">
               <span className="text-5xl mb-4">🖼️</span>
-              <h3 className="font-semibold text-foreground mb-1">अभी कोई पोस्ट नहीं</h3>
-              <p className="text-sm text-muted-foreground">पहली पोस्ट अपलोड करें!</p>
+              <h3>अभी कोई पोस्ट नहीं</h3>
+              <p className="text-sm">पहली पोस्ट अपलोड करें!</p>
             </div>
           ) : (
-            <div className="flex flex-col">
-              {posts.map(post => (
-                <PostCard key={post.id} post={post} />
-              ))}
+            <>
+              <PostFeed posts={posts} />
               {hasMorePosts && (
-                <div className="flex justify-center py-4">
-                  <Button variant="outline" onClick={loadMorePosts} disabled={loadingMore}>
+                <div className="pgf-more">
+                  <button type="button" onClick={loadMorePosts} disabled={loadingMore}>
                     {loadingMore ? <Loader2 className="w-4 h-4 animate-spin" /> : 'और पोस्ट देखें'}
-                  </Button>
+                  </button>
                 </div>
               )}
-            </div>
+            </>
           )}
         </div>
       </div>

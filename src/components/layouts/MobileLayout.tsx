@@ -14,9 +14,10 @@ interface MobileLayoutProps {
   autoHideNav?: boolean; // scroll down पर bottom nav गायब, scroll up पर वापस (YouTube जैसा)
   fullscreen?: boolean; // header + nav दोनों छिपाओ, pure black bg (reels के लिए)
   noScroll?: boolean; // freeze page, only allow internal scroll (e.g. Chat)
+  stickyContent?: boolean; // page ke andar position:sticky chalne do (Posts feed ke stacked cards)
 }
 
-const MobileLayout: React.FC<MobileLayoutProps> = ({ children, hideNav = false, hideHeader = false, autoHideNav = true, fullscreen = false, noScroll = false }) => {
+const MobileLayout: React.FC<MobileLayoutProps> = ({ children, hideNav = false, hideHeader = false, autoHideNav = true, fullscreen = false, noScroll = false, stickyContent = false }) => {
   const location = useLocation();
   const [navHidden, setNavHidden] = useState(false);
   const lastScrollY = useRef(0);
@@ -89,7 +90,7 @@ const MobileLayout: React.FC<MobileLayoutProps> = ({ children, hideNav = false, 
       )}
 
       {/* Main Content */}
-      <main ref={mainRef} className={cn('flex-1', noScroll ? 'min-h-0 overflow-hidden flex flex-col' : 'overflow-y-auto', !hideNav && 'pb-nav')}>
+      <main ref={mainRef} className={cn('flex-1', noScroll ? 'min-h-0 overflow-hidden flex flex-col' : stickyContent ? 'overflow-visible' : 'overflow-y-auto', !hideNav && 'pb-nav')}>
         {children}
       </main>
 
