@@ -3,8 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import MobileLayout from '@/components/layouts/MobileLayout';
 import GlassSearch from '@/components/common/GlassSearch';
 import { Button } from '@/components/ui/button';
-import { Mic, Loader2, Lock, Eye, Share2 } from 'lucide-react';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { Mic, Loader2, Lock, Eye, Share2, Play } from 'lucide-react';
 import { toast } from 'sonner';
 import { useDebounce } from '@/hooks/useDebounce';
 import InstagramShareSheet from '@/components/common/InstagramShareSheet';
@@ -91,7 +90,7 @@ const VideosPage: React.FC = () => {
 
   return (
     <MobileLayout autoHideNav>
-      <div className="p-4 page-transition">
+      <div className="pgv min-h-screen p-4 page-transition">
         {/* Search + voice */}
         <div className="flex items-center gap-2 mb-4">
           <div className="flex-1 min-w-0">
@@ -133,57 +132,45 @@ const VideosPage: React.FC = () => {
             </p>
           </div>
         ) : (
-          <div className="space-y-4">
+          <div>
             {videos.map((v) => (
-              <button
+              <div
                 key={v.id}
-                type="button"
+                role="button"
+                tabIndex={0}
                 onClick={() => navigate(`/videos/${v.id}`)}
-                className="w-full text-left rounded-2xl overflow-hidden active:scale-[0.99] transition-transform"
+                className="pgv-lcard"
               >
-                <div className="relative w-full bg-muted rounded-2xl overflow-hidden" style={{ aspectRatio: '16 / 9' }}>
+                <div className="pgv-lthumb">
                   {v.thumbnail_url ? (
-                    <img
-                      src={v.thumbnail_url}
-                      alt={v.title}
-                      loading="lazy"
-                      className="absolute inset-0 w-full h-full object-cover"
-                    />
+                    <img src={v.thumbnail_url} alt={v.title} loading="lazy" />
                   ) : (
-                    <video
-                      src={v.video_url}
-                      className="absolute inset-0 w-full h-full object-cover"
-                      muted
-                      playsInline
-                      preload="metadata"
-                    />
+                    <video src={v.video_url} muted playsInline preload="metadata" />
                   )}
-                  {formatDuration(v.duration_sec) && (
-                    <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/80 text-white text-[10px] font-semibold">
-                      {formatDuration(v.duration_sec)}
-                    </span>
-                  )}
+                  <div className="pgv-lplay">
+                    <Play className="w-7 h-7 fill-white text-white" />
+                  </div>
+                  {formatDuration(v.duration_sec) && <div className="pgv-dur">{formatDuration(v.duration_sec)}</div>}
                   {v.visibility === 'private' && (
-                    <span className="absolute top-1.5 left-1.5 flex items-center gap-1 px-1.5 py-0.5 rounded bg-black/70 text-white text-[10px] font-semibold">
+                    <div className="pgv-priv">
                       <Lock className="w-3 h-3" /> Private
-                    </span>
+                    </div>
                   )}
                 </div>
-                <div className="flex items-start justify-between gap-3 px-1 py-2">
-                  <div className="flex gap-3 flex-1 min-w-0">
-                    <Avatar className="w-9 h-9 shrink-0">
-                      <AvatarImage src={v.profile?.avatar_url || undefined} />
-                      <AvatarFallback>{(v.profile?.username || '?').slice(0, 2).toUpperCase()}</AvatarFallback>
-                    </Avatar>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-semibold text-foreground line-clamp-2">{v.title}</p>
-                      <p className="text-xs text-muted-foreground truncate">
-                        {v.profile?.username || 'user'}
-                      </p>
-                      <p className="flex items-center gap-1 text-xs text-muted-foreground">
-                        <Eye className="w-3 h-3" />
-                        {formatVideoViews(v.views_count)} views · {timeAgoHi(v.created_at)}
-                      </p>
+                <div className="pgv-linfo">
+                  <div className="pgv-av">
+                    {v.profile?.avatar_url ? (
+                      <img src={v.profile.avatar_url} alt="" />
+                    ) : (
+                      (v.profile?.username || '?').slice(0, 2).toUpperCase()
+                    )}
+                  </div>
+                  <div className="pgv-txt">
+                    <div className="t">{v.title}</div>
+                    <div className="u">{v.profile?.username || 'user'}</div>
+                    <div className="st">
+                      <Eye className="w-4 h-4" />
+                      {formatVideoViews(v.views_count)} views · {timeAgoHi(v.created_at)}
                     </div>
                   </div>
                   <button
@@ -192,14 +179,14 @@ const VideosPage: React.FC = () => {
                       e.stopPropagation();
                       setSharingVideo(v);
                     }}
-                    className="p-2 rounded-full hover:bg-muted text-muted-foreground hover:text-foreground shrink-0 active:scale-90 transition-transform"
+                    className="pgv-lshare"
                     title="Share video"
                     aria-label="Share video"
                   >
-                    <Share2 className="w-4 h-4" />
+                    <Share2 className="w-5 h-5" />
                   </button>
                 </div>
-              </button>
+              </div>
             ))}
           </div>
         )}

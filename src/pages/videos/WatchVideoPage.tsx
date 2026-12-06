@@ -24,11 +24,12 @@ import {
   Play,
   Scissors,
   Flag,
+  Volume2,
+  VolumeX,
+  Maximize,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Input } from '@/components/ui/input';
 import {
   getVideoById,
   getVideosFeed,
@@ -202,6 +203,15 @@ const WatchVideoPage: React.FC = () => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const viewCountedRef = useRef<string | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const playerBoxRef = useRef<HTMLDivElement | null>(null);
+
+  // Custom player controls (new design)
+  const [playing, setPlaying] = useState(false);
+  const [playerMuted, setPlayerMuted] = useState(false);
+  const [playerTime, setPlayerTime] = useState(0);
+  const [playerDuration, setPlayerDuration] = useState(0);
+  const [likeFx, setLikeFx] = useState(0);
+  const [dislikeFx, setDislikeFx] = useState(0);
 
   const load = useCallback(async () => {
     if (!videoId) return;
@@ -478,10 +488,10 @@ const WatchVideoPage: React.FC = () => {
 
   if (!loading && !video) {
     return (
-      <div className="fixed inset-0 bg-background flex flex-col items-center justify-center gap-3 px-6 text-center">
-        <Lock className="w-10 h-10 text-muted-foreground" />
-        <p className="text-sm font-semibold text-foreground">यह video उपलब्ध नहीं है या private है।</p>
-        <button onClick={goBack} className="text-xs font-bold text-primary hover:underline">
+      <div className="pgv fixed inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center">
+        <Lock className="w-10 h-10" style={{ color: 'var(--sub)' }} />
+        <p className="text-sm font-semibold">यह video उपलब्ध नहीं है या private है।</p>
+        <button onClick={goBack} className="text-xs font-bold" style={{ color: '#c4b5fd' }}>
           वीडियो पर वापस जाएं
         </button>
       </div>
@@ -490,11 +500,14 @@ const WatchVideoPage: React.FC = () => {
 
   if (!video) {
     return (
-      <div className="min-h-screen bg-gradient-to-b from-[#151322] to-[#0c0a14] text-white flex flex-col">
-        <div className="h-14 flex items-center px-4">
-          <button onClick={goBack} className="p-2 rounded-full bg-white/10 text-white">
+      <div className="pgv fixed inset-0 flex flex-col">
+        <div className="pgv-player w-full">
+          <button onClick={goBack} className="pgv-back pgv-glass" aria-label="वापस">
             <ArrowLeft className="w-5 h-5" />
           </button>
+          <div className="pgv-big pgv-glass">
+            <Loader2 className="w-7 h-7 animate-spin" />
+          </div>
         </div>
       </div>
     );
@@ -505,54 +518,109 @@ const WatchVideoPage: React.FC = () => {
   const authorFullName = video.profile?.full_name || authorName;
   const authorAvatar = video.profile?.avatar_url;
   const topComment = comments[0];
+  const progressPct = playerDuration > 0 ? Math.min(100, (playerTime / playerDuration) * 100) : 0;
+
+  const togglePlay = () => {
+    const el = videoRef.current;
+    if (!el) return;
+    if (el.paused) void el.play().catch(() => {});
+    else el.pause();
+  };
+
+  const toggleMute = () => {
+    const el = videoRef.current;
+    if (!el) return;
+    el.muted = !el.muted;
+    setPlayerMuted(el.muted);
+  };
+
+  const goFullscreen = () => {
+    const box = playerBoxRef.current as (HTMLDivElement & { webkitRequestFullscreen?: () => void }) | null;
+    const el = videoRef.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null;
+    if (box?.requestFullscreen) void box.requestFullscreen().catch(() => {});
+    else if (box?.webkitRequestFullscreen) box.webkitRequestFullscreen();
+    else el?.webkitEnterFullscreen?.();
+  };
+
+  const seekTo = (e: React.MouseEvent<HTMLDivElement>) => {
+    const el = videoRef.current;
+    if (!el || !playerDuration) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    el.currentTime = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * playerDuration;
+  };
+
+  const onLikeClick = () => {
+    if (!liked) setLikeFx((n) => n + 1);
+    void handleLike();
+  };
+
+  const onDislikeClick = () => {
+    setDislikeFx((n) => n + 1);
+    handleDislike();
+  };
+
+  const PgAv = ({ src, name, cls = '' }: { src?: string | null; name?: string | null; cls?: string }) => (
+    <div className={`pgv-av ${cls}`}>
+      {src ? <img src={src} alt="" /> : (name || '?').slice(0, 2).toUpperCase()}
+    </div>
+  );
 
   return (
-    <div className="fixed inset-0 bg-background flex flex-col select-none overflow-hidden">
+    <div className="pgv fixed inset-0 flex flex-col select-none overflow-hidden">
       {/* 1. VIDEO PLAYER */}
-      <div className="relative w-full bg-gradient-to-b from-[#181628] to-[#0e0c18] shrink-0 z-30 shadow-md" style={{ aspectRatio: '16 / 9' }}>
+      <div ref={playerBoxRef} className="pgv-player w-full">
         <video
           ref={videoRef}
           key={video.id}
           src={video.video_url}
           poster={video.thumbnail_url || undefined}
-          className="w-full h-full object-contain"
-          controls
           autoPlay
           playsInline
           preload="auto"
+          onPlay={() => setPlaying(true)}
+          onPause={() => setPlaying(false)}
+          onEnded={() => setPlaying(false)}
+          onTimeUpdate={(e) => setPlayerTime(e.currentTarget.currentTime)}
+          onLoadedMetadata={(e) => {
+            setPlayerDuration(e.currentTarget.duration || 0);
+            setPlayerMuted(e.currentTarget.muted);
+          }}
+          onVolumeChange={(e) => setPlayerMuted(e.currentTarget.muted)}
         />
-
-        {/* Top Floating Controls - Back Button only */}
-        <div className="absolute top-2 inset-x-2 flex items-center justify-between pointer-events-none z-20">
-          <button
-            onClick={goBack}
-            className="w-9 h-9 rounded-full bg-black/60 backdrop-blur-md flex items-center justify-center text-white pointer-events-auto hover:bg-black/80 active:scale-95 transition-all"
-            aria-label="वापस"
-          >
-            <ArrowLeft className="w-5 h-5" />
+        <button onClick={goBack} className="pgv-back pgv-glass" aria-label="वापस">
+          <ArrowLeft className="w-5 h-5" />
+        </button>
+        <div className="pgv-tap" onClick={togglePlay} />
+        <div className={`pgv-big pgv-glass ${playing ? 'hide' : ''}`}>
+          <Play className="w-7 h-7 fill-white" />
+        </div>
+        <div className="pgv-ctl">
+          <span>{formatDuration(Math.floor(playerTime)) || '0:00'}</span>
+          <span className="sp" />
+          <button onClick={toggleMute} aria-label={playerMuted ? 'Unmute' : 'Mute'}>
+            {playerMuted ? <VolumeX className="w-[22px] h-[22px]" /> : <Volume2 className="w-[22px] h-[22px]" />}
           </button>
+          <button onClick={goFullscreen} aria-label="Fullscreen">
+            <Maximize className="w-[22px] h-[22px]" />
+          </button>
+          <button onClick={() => setRecommendedMenuVideo(video)} aria-label="More options">
+            <MoreVertical className="w-[22px] h-[22px]" />
+          </button>
+        </div>
+        <div className="pgv-trk" onClick={seekTo}>
+          <b style={{ width: `${progressPct}%` }} />
         </div>
       </div>
 
       {/* 2. SCROLLABLE DETAILS & UP NEXT FEED */}
-      <div ref={scrollContainerRef} className="flex-1 overflow-y-auto px-3.5 py-2.5 space-y-2.5">
-        {/* Title Block (Tapping title or '...more' opens YouTube description drawer) */}
-        <div
-          onClick={() => setDescSheetOpen(true)}
-          className="cursor-pointer active:opacity-75 transition-opacity"
-          role="button"
-          tabIndex={0}
-          title="Click to view description"
-        >
-          <div className="flex items-start justify-between gap-1.5">
-            <h1 className="text-[15px] font-bold text-foreground leading-snug tracking-tight flex-1">
-              {video.title}
-            </h1>
-            <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0 mt-0.5" />
+      <div ref={scrollContainerRef} className="flex-1 overflow-y-auto">
+        <div key={video.id} className="pgv-main">
+          <div className="pgv-trow" onClick={() => setDescSheetOpen(true)} role="button" tabIndex={0}>
+            <h1>{video.title}</h1>
+            <ChevronRight className="w-[22px] h-[22px] shrink-0" />
           </div>
-
-          <div className="flex items-center gap-1.5 text-xs text-muted-foreground mt-0.5 flex-wrap">
-            <Eye className="w-3.5 h-3.5" />
+          <div className="pgv-meta">
+            <Eye className="w-4 h-4" />
             <span>{formatVideoViews(video.views_count)} views</span>
             <span>•</span>
             <span>{timeAgoHi(video.created_at)}</span>
@@ -562,428 +630,277 @@ const WatchVideoPage: React.FC = () => {
                 <span>{formatDuration(video.duration_sec)}</span>
               </>
             )}
-            {video.visibility === 'private' && (
-              <span className="text-destructive font-semibold">• Private</span>
-            )}
-            <span className="text-xs font-semibold text-foreground hover:underline ml-0.5">
-              ...more
-            </span>
-          </div>
-        </div>
-
-        {/* 3. CREATOR ROW - Closer to Title (Follow / Following toggle & real follower count) */}
-        <div className="flex items-center justify-between gap-3 pt-0.5 pb-0.5">
-          <Link to={`/profile/${video.user_id}`} className="flex items-center gap-2.5 min-w-0">
-            <Avatar className="w-9 h-9 border border-border">
-              <AvatarImage src={authorAvatar || undefined} />
-              <AvatarFallback className="font-bold text-xs bg-primary/20 text-primary">
-                {authorName.slice(0, 2).toUpperCase()}
-              </AvatarFallback>
-            </Avatar>
-            <div className="min-w-0">
-              <p className="text-sm font-bold text-foreground truncate leading-tight">
-                {authorFullName}
-              </p>
-              <p className="text-[11px] text-muted-foreground truncate">
-                @{authorName}
-                {followersCount > 0 && ` • ${formatVideoViews(followersCount)} followers`}
-              </p>
-            </div>
-          </Link>
-
-          {!isOwner ? (
-            <button
-              onClick={handleFollowToggle}
-              disabled={togglingFollow}
-              className={`shrink-0 text-xs font-bold px-4 py-1.5 rounded-full transition-transform active:scale-95 flex items-center gap-1.5 ${
-                isFollowing
-                  ? 'bg-muted text-foreground hover:bg-muted/80 border border-border/40'
-                  : isRequested
-                  ? 'bg-muted/80 text-muted-foreground border border-border/40'
-                  : 'bg-primary text-primary-foreground hover:opacity-90 shadow-sm'
-              }`}
-            >
-              {isFollowing ? (
-                <>
-                  <UserCheck className="w-3.5 h-3.5" />
-                  <span>Following</span>
-                </>
-              ) : isRequested ? (
-                <span>Requested</span>
-              ) : (
-                <>
-                  <UserPlus className="w-3.5 h-3.5" />
-                  <span>Follow</span>
-                </>
-              )}
-            </button>
-          ) : (
-            <button
-              onClick={handleDelete}
-              className="shrink-0 p-2 rounded-full bg-destructive/10 text-destructive hover:bg-destructive/20 text-xs font-bold"
-              title="Delete video"
-            >
-              <Trash2 className="w-4 h-4" />
-            </button>
-          )}
-        </div>
-
-        {/* 4. YOUTUBE HORIZONTAL ACTION BAR */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
-          {/* Like / Dislike Split Pill */}
-          <div className="flex items-center rounded-full bg-muted/80 text-foreground border border-border/40 shrink-0">
-            <button
-              onClick={handleLike}
-              className={`flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold rounded-l-full transition-colors ${
-                liked ? 'text-primary' : 'hover:bg-muted'
-              }`}
-            >
-              <ThumbsUp className={`w-4 h-4 ${liked ? 'fill-primary' : ''}`} />
-              <span>{likesCount > 0 ? likesCount : 'Like'}</span>
-            </button>
-            <div className="w-[1px] h-4 bg-border/60" />
-            <button
-              onClick={handleDislike}
-              className={`px-3 py-1.5 text-xs font-bold rounded-r-full transition-colors ${
-                disliked ? 'text-destructive' : 'hover:bg-muted text-muted-foreground'
-              }`}
-            >
-              <ThumbsDown className={`w-4 h-4 ${disliked ? 'fill-destructive' : ''}`} />
-            </button>
+            {video.visibility === 'private' && <span style={{ color: '#f87171', fontWeight: 600 }}>• Private</span>}
+            <b onClick={() => setDescSheetOpen(true)}>…more</b>
           </div>
 
-          {/* Share Button (Opens InstagramShareSheet) */}
-          <button
-            onClick={() => setShareSheetOpen(true)}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-muted/80 hover:bg-muted text-foreground text-xs font-bold border border-border/40 shrink-0 active:scale-95 transition-transform"
-          >
-            <Share2 className="w-4 h-4 text-foreground" />
-            <span>Share</span>
-          </button>
-
-          {/* Download Button */}
-          <button
-            onClick={handleDownload}
-            disabled={downloading}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-muted/80 hover:bg-muted text-foreground text-xs font-bold border border-border/40 shrink-0 active:scale-95 transition-transform"
-          >
-            {downloading ? (
-              <Loader2 className="w-4 h-4 animate-spin text-primary" />
+          {/* CREATOR ROW */}
+          <div className="pgv-up">
+            <Link to={`/profile/${video.user_id}`} className="flex items-center gap-3 min-w-0 flex-1">
+              <PgAv src={authorAvatar} name={authorName} />
+              <div className="pgv-txt">
+                <b>{authorFullName}</b>
+                <span>
+                  @{authorName}
+                  {followersCount > 0 && ` • ${formatVideoViews(followersCount)} followers`}
+                </span>
+              </div>
+            </Link>
+            {!isOwner ? (
+              <button
+                onClick={handleFollowToggle}
+                disabled={togglingFollow}
+                className={`pgv-follow ${isFollowing || isRequested ? 'off' : ''}`}
+              >
+                {isFollowing ? (
+                  <>
+                    <UserCheck className="w-4 h-4" />
+                    <span>Following</span>
+                  </>
+                ) : isRequested ? (
+                  <span>Requested</span>
+                ) : (
+                  <>
+                    <UserPlus className="w-4 h-4" />
+                    <span>Follow</span>
+                  </>
+                )}
+              </button>
             ) : (
-              <Download className="w-4 h-4 text-foreground" />
+              <button onClick={handleDelete} className="pgv-trash" aria-label="Delete video" title="Delete video">
+                <Trash2 className="w-5 h-5" />
+              </button>
             )}
-            <span>{downloading ? 'Downloading...' : 'Download'}</span>
-          </button>
-
-          {/* Save / Watch Later Button */}
-          <button
-            onClick={handleSaveToggle}
-            className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold border border-border/40 shrink-0 active:scale-95 transition-transform ${
-              isSaved ? 'bg-primary/15 text-primary border-primary/40' : 'bg-muted/80 text-foreground hover:bg-muted'
-            }`}
-          >
-            {isSaved ? <BookmarkCheck className="w-4 h-4 fill-primary" /> : <Bookmark className="w-4 h-4" />}
-            <span>{isSaved ? 'Saved' : 'Save'}</span>
-          </button>
-
-          {/* Remix button */}
-          <button
-            onClick={() => {
-              navigate('/upload-video');
-              toast.info('Audio remix / naya video create karein');
-            }}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-muted/80 hover:bg-muted text-foreground text-xs font-bold border border-border/40 shrink-0 active:scale-95 transition-transform"
-          >
-            <Scissors className="w-4 h-4 text-foreground" />
-            <span>Remix</span>
-          </button>
-
-          {/* Report */}
-          <button
-            onClick={() => toast.success('Video report ho gaya. Review team ise check karegi.')}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-muted/80 hover:bg-muted text-muted-foreground text-xs font-bold border border-border/40 shrink-0 active:scale-95 transition-transform"
-          >
-            <Flag className="w-3.5 h-3.5" />
-            <span>Report</span>
-          </button>
-        </div>
-
-        {/* 5. YOUTUBE-STYLE COMMENTS PREVIEW BOX */}
-        <div
-          onClick={() => setCommentsSheetOpen(true)}
-          className="rounded-2xl bg-muted/60 hover:bg-muted/80 p-3 cursor-pointer transition-colors border border-border/30 space-y-2"
-        >
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-bold text-foreground">
-              Comments <span className="font-normal text-muted-foreground ml-1">{comments.length}</span>
-            </p>
-            <ChevronDown className="w-4 h-4 text-muted-foreground" />
           </div>
 
-          {topComment ? (
-            <div className="flex items-center gap-2 pt-0.5">
-              <Avatar className="w-6 h-6 shrink-0">
-                <AvatarImage src={topComment.profile?.avatar_url || undefined} />
-                <AvatarFallback className="text-[10px]">
-                  {(topComment.profile?.username || '?').slice(0, 2).toUpperCase()}
-                </AvatarFallback>
-              </Avatar>
-              <p className="text-xs text-foreground line-clamp-1 flex-1 min-w-0">
-                <span className="font-semibold text-muted-foreground mr-1">@{topComment.profile?.username}:</span>
-                {topComment.content}
-              </p>
+          {/* ACTION BAR */}
+          <div className="pgv-acts">
+            <div className="pgv-pill">
+              <button
+                key={`like-${likeFx}`}
+                onClick={onLikeClick}
+                className={`${liked ? 'on' : ''} ${likeFx ? 'pgv-pop' : ''}`}
+              >
+                <ThumbsUp className="w-5 h-5" />
+                <span>{likesCount > 0 ? likesCount : 'Like'}</span>
+                {liked && likeFx > 0 && (
+                  <span className="pgv-burst">
+                    {Array.from({ length: 8 }).map((_, k) => (
+                      <b key={k} style={{ ['--a' as string]: `${k * 45}deg`, ['--c' as string]: k % 2 ? '#ec4899' : '#8b5cf6' }} />
+                    ))}
+                  </span>
+                )}
+              </button>
+              <i className="dv" />
+              <button
+                key={`dis-${dislikeFx}`}
+                onClick={onDislikeClick}
+                className={`${disliked ? 'on' : ''} ${dislikeFx ? 'pgv-wig' : ''}`}
+                aria-label="Dislike"
+              >
+                <ThumbsDown className="w-5 h-5" />
+              </button>
             </div>
-          ) : (
-            <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <MessageCircle className="w-4 h-4 text-muted-foreground" />
-              <span>Add a comment…</span>
-            </div>
-          )}
-        </div>
 
-        {/* 6. RECOMMENDED VIDEOS FEED (Directly below comments, chips removed) */}
-        <div className="pt-1 space-y-3 pb-8">
-          {related.length === 0 ? (
-            <div className="text-center py-8 text-xs text-muted-foreground">
-              Aur video upload hone par yahan show honge
+            <button onClick={() => setShareSheetOpen(true)} className="pgv-btn">
+              <Share2 className="w-[18px] h-[18px]" />
+              <span>Share</span>
+            </button>
+
+            <button onClick={handleDownload} disabled={downloading} className={`pgv-btn ${downloading ? 'busy' : ''}`}>
+              {downloading ? <Loader2 className="w-[18px] h-[18px] animate-spin" /> : <Download className="w-[18px] h-[18px]" />}
+              <span>{downloading ? 'Downloading...' : 'Download'}</span>
+            </button>
+
+            <button onClick={handleSaveToggle} className={`pgv-btn ${isSaved ? 'on' : ''}`}>
+              {isSaved ? <BookmarkCheck className="w-[18px] h-[18px]" /> : <Bookmark className="w-[18px] h-[18px]" />}
+              <span>{isSaved ? 'Saved' : 'Save'}</span>
+            </button>
+
+            <button
+              onClick={() => {
+                navigate('/upload-video');
+                toast.info('Audio remix / naya video create karein');
+              }}
+              className="pgv-btn"
+            >
+              <Scissors className="w-[18px] h-[18px]" />
+              <span>Remix</span>
+            </button>
+
+            <button
+              onClick={() => toast.success('Video report ho gaya. Review team ise check karegi.')}
+              className="pgv-btn"
+            >
+              <Flag className="w-[18px] h-[18px]" />
+              <span>Report</span>
+            </button>
+          </div>
+
+          {/* COMMENTS PREVIEW */}
+          <div className="pgv-ccard" onClick={() => setCommentsSheetOpen(true)}>
+            <div className="pgv-ch">
+              <div>
+                Comments<span>{comments.length}</span>
+              </div>
+              <ChevronDown className="w-5 h-5" />
             </div>
-          ) : (
-            <div className="space-y-4">
-              {related.map((r) => (
-                <div key={r.id} className="group flex flex-col gap-2">
-                  {/* Thumbnail */}
-                  <div
-                    onClick={() => navigate(`/videos/${r.id}`)}
-                    className="relative w-full rounded-2xl overflow-hidden bg-muted cursor-pointer active:scale-[0.99] transition-transform"
-                    style={{ aspectRatio: '16 / 9' }}
-                  >
+            {topComment ? (
+              <div className="pgv-cp">
+                <PgAv src={topComment.profile?.avatar_url} name={topComment.profile?.username} cls="xs" />
+                <span>
+                  <b>@{topComment.profile?.username}:</b> {topComment.content}
+                </span>
+              </div>
+            ) : (
+              <div className="pgv-cp z">
+                <MessageCircle className="w-[18px] h-[18px]" />
+                <span>Add a comment...</span>
+              </div>
+            )}
+          </div>
+
+          {/* RECOMMENDED */}
+          <div className="pgv-rel">
+            {related.length === 0 ? (
+              <div className="text-center py-8 text-sm" style={{ color: 'var(--sub)' }}>
+                Aur video upload hone par yahan show honge
+              </div>
+            ) : (
+              related.map((r) => (
+                <div key={r.id} className="pgv-rc" onClick={() => navigate(`/videos/${r.id}`)}>
+                  <div className="pgv-th">
                     {r.thumbnail_url ? (
-                      <img
-                        src={r.thumbnail_url}
-                        alt={r.title}
-                        loading="lazy"
-                        className="w-full h-full object-cover group-hover:scale-102 transition-transform duration-200"
-                      />
+                      <img src={r.thumbnail_url} alt={r.title} loading="lazy" />
                     ) : (
-                      <video
-                        src={firstFrameSrc(r.video_url)}
-                        className="w-full h-full object-cover pointer-events-none"
-                        muted
-                        playsInline
-                        preload="metadata"
-                      />
+                      <video src={firstFrameSrc(r.video_url)} className="pointer-events-none" muted playsInline preload="metadata" />
                     )}
-                    {/* Duration Badge */}
-                    {r.duration_sec && (
-                      <span className="absolute bottom-2 right-2 px-1.5 py-0.5 rounded bg-black/85 text-white text-[10px] font-semibold">
-                        {formatDuration(r.duration_sec)}
-                      </span>
-                    )}
+                    <div className="pgv-pl">
+                      <Play className="w-6 h-6 fill-white text-white" />
+                    </div>
+                    {r.duration_sec && <div className="pgv-dur">{formatDuration(r.duration_sec)}</div>}
                     {r.visibility === 'private' && (
-                      <span className="absolute top-2 left-2 flex items-center gap-1 px-1.5 py-0.5 rounded bg-black/75 text-white text-[10px] font-semibold">
+                      <div className="pgv-priv">
                         <Lock className="w-3 h-3" /> Private
-                      </span>
+                      </div>
                     )}
                   </div>
-
-                  {/* Info Row */}
-                  <div className="flex gap-2.5 px-0.5">
-                    <Link
-                      to={`/profile/${r.user_id}`}
-                      onClick={(e) => e.stopPropagation()}
-                      className="shrink-0 pt-0.5"
-                    >
-                      <Avatar className="w-9 h-9 border border-border/50">
-                        <AvatarImage src={r.profile?.avatar_url || undefined} />
-                        <AvatarFallback className="text-xs font-bold">
-                          {(r.profile?.username || '?').slice(0, 2).toUpperCase()}
-                        </AvatarFallback>
-                      </Avatar>
+                  <div className="pgv-ri">
+                    <Link to={`/profile/${r.user_id}`} onClick={(e) => e.stopPropagation()} className="shrink-0">
+                      <PgAv src={r.profile?.avatar_url} name={r.profile?.username} />
                     </Link>
-                    <div
-                      onClick={() => navigate(`/videos/${r.id}`)}
-                      className="flex-1 min-w-0 cursor-pointer"
-                    >
-                      <h3 className="text-sm font-semibold text-foreground line-clamp-2 leading-snug">
-                        {r.title}
-                      </h3>
-                      <p className="text-xs text-muted-foreground truncate mt-0.5">
+                    <div className="pgv-txt">
+                      <div className="t">{r.title}</div>
+                      <div className="u">
                         {r.profile?.full_name || r.profile?.username || 'user'} • {formatVideoViews(r.views_count)} views • {timeAgoHi(r.created_at)}
-                      </p>
+                      </div>
                     </div>
-
-                    {/* 3-dots Menu Button */}
                     <button
+                      className="pgv-dots"
                       onClick={(e) => {
                         e.stopPropagation();
                         setRecommendedMenuVideo(r);
                       }}
-                      className="shrink-0 p-1 text-muted-foreground hover:text-foreground active:scale-95"
+                      aria-label="More options"
                     >
-                      <MoreVertical className="w-4 h-4" />
+                      <MoreVertical className="w-5 h-5" />
                     </button>
                   </div>
                 </div>
-              ))}
-            </div>
-          )}
+              ))
+            )}
+          </div>
         </div>
       </div>
 
-      {/* 7. YOUTUBE-STYLE DESCRIPTION BOTTOM DRAWER (Opened on tapping title) */}
+      {/* DESCRIPTION SHEET */}
       {descSheetOpen && (
-        <div className="fixed inset-0 z-50 flex flex-col justify-end bg-black/60 backdrop-blur-sm animate-in fade-in">
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-h-[80vh] bg-background border-t border-border rounded-t-3xl flex flex-col shadow-2xl animate-in slide-in-from-bottom"
-          >
-            {/* Header */}
-            <div className="p-4 border-b border-border/60 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <span className="w-10 h-1 rounded-full bg-muted-foreground/30 absolute left-1/2 -translate-x-1/2 top-2" />
-                <h2 className="text-base font-bold text-foreground">Description</h2>
-              </div>
-              <button
-                onClick={() => setDescSheetOpen(false)}
-                className="w-8 h-8 rounded-full bg-muted flex items-center justify-center text-foreground hover:bg-muted/80"
-              >
-                <X className="w-4 h-4" />
+        <>
+          <div className="pgv-scrim" onClick={() => setDescSheetOpen(false)} />
+          <div className="pgv-sheet" style={{ maxHeight: '80vh', overflowY: 'auto' }}>
+            <div className="pgv-hd" />
+            <div className="pgv-sh">
+              <h3>Description</h3>
+              <button className="pgv-x" onClick={() => setDescSheetOpen(false)} aria-label="Close">
+                <X className="w-5 h-5" />
               </button>
             </div>
-
-            {/* Description Body */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-4">
-              <h3 className="text-sm font-bold text-foreground">{video.title}</h3>
-
-              {/* YouTube-style Stats Cards */}
-              <div className="grid grid-cols-3 gap-2 py-2">
-                <div className="bg-muted/60 p-2.5 rounded-xl text-center">
-                  <p className="text-xs font-bold text-foreground">{formatVideoViews(video.views_count)}</p>
-                  <p className="text-[10px] text-muted-foreground">Views</p>
+            <div className="pgv-stg">
+              <div style={{ fontSize: 17, fontWeight: 700 }}>{video.title}</div>
+              <div className="pgv-tiles">
+                <div className="pgv-tile">
+                  <b>{formatVideoViews(video.views_count)}</b>
+                  <span>Views</span>
                 </div>
-                <div className="bg-muted/60 p-2.5 rounded-xl text-center">
-                  <p className="text-xs font-bold text-foreground">{formatVideoViews(likesCount)}</p>
-                  <p className="text-[10px] text-muted-foreground">Likes</p>
+                <div className="pgv-tile">
+                  <b>{formatVideoViews(likesCount)}</b>
+                  <span>Likes</span>
                 </div>
-                <div className="bg-muted/60 p-2.5 rounded-xl text-center">
-                  <p className="text-xs font-bold text-foreground">
-                    {new Date(video.created_at).toLocaleDateString('hi-IN', {
-                      day: 'numeric',
-                      month: 'short',
-                    })}
-                  </p>
-                  <p className="text-[10px] text-muted-foreground">
-                    {new Date(video.created_at).getFullYear()}
-                  </p>
+                <div className="pgv-tile">
+                  <b>{new Date(video.created_at).toLocaleDateString('hi-IN', { day: 'numeric', month: 'short' })}</b>
+                  <span>{new Date(video.created_at).getFullYear()}</span>
                 </div>
               </div>
-
-              {/* Text content */}
-              <div className="text-xs text-foreground whitespace-pre-wrap leading-relaxed bg-muted/30 p-3 rounded-2xl border border-border/30">
-                {renderDescriptionWithLinks(video.description)}
-              </div>
-
-              {/* Creator info */}
-              <Link
-                to={`/profile/${video.user_id}`}
-                onClick={() => setDescSheetOpen(false)}
-                className="flex items-center gap-3 p-3 bg-muted/40 rounded-2xl border border-border/40"
-              >
-                <Avatar className="w-10 h-10">
-                  <AvatarImage src={authorAvatar || undefined} />
-                  <AvatarFallback>{authorName.slice(0, 2).toUpperCase()}</AvatarFallback>
-                </Avatar>
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs font-bold text-foreground truncate">{authorFullName}</p>
-                  <p className="text-[11px] text-muted-foreground">
+              <div className="pgv-dbox">{renderDescriptionWithLinks(video.description)}</div>
+              <Link to={`/profile/${video.user_id}`} onClick={() => setDescSheetOpen(false)} className="pgv-ucard">
+                <PgAv src={authorAvatar} name={authorName} />
+                <div className="pgv-txt">
+                  <b>{authorFullName}</b>
+                  <span>
                     @{authorName} • {formatVideoViews(followersCount)} followers
-                  </p>
+                  </span>
                 </div>
               </Link>
             </div>
           </div>
-        </div>
+        </>
       )}
 
-      {/* 8. YOUTUBE-STYLE COMMENTS BOTTOM SHEET */}
+      {/* COMMENTS SHEET */}
       {commentsSheetOpen && (
-        <div className="fixed inset-0 z-50 flex flex-col justify-end bg-black/60 backdrop-blur-sm animate-in fade-in">
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full h-[75vh] max-h-[85vh] bg-background border-t border-border rounded-t-3xl flex flex-col shadow-2xl animate-in slide-in-from-bottom"
-          >
-            {/* Header */}
-            <div className="p-4 border-b border-border/60 flex items-center justify-between">
-              <span className="w-10 h-1 rounded-full bg-muted-foreground/30 absolute left-1/2 -translate-x-1/2 top-2" />
-              <div className="flex items-center gap-2">
-                <h2 className="text-base font-bold text-foreground">Comments</h2>
-                <span className="text-xs text-muted-foreground font-semibold">
-                  {comments.length}
-                </span>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setCommentsSort((s) => (s === 'newest' ? 'top' : 'newest'))}
-                  className="text-xs font-bold px-2.5 py-1 rounded-full bg-muted hover:bg-muted/80 text-foreground"
-                >
-                  {commentsSort === 'newest' ? 'Newest' : 'Top'}
-                </button>
-                <button
-                  onClick={() => setCommentsSheetOpen(false)}
-                  className="w-8 h-8 rounded-full bg-muted flex items-center justify-center text-foreground hover:bg-muted/80"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
+        <>
+          <div className="pgv-scrim" onClick={() => setCommentsSheetOpen(false)} />
+          <div className="pgv-sheet pgv-csheet">
+            <div className="pgv-hd" />
+            <div className="pgv-sh">
+              <h3>
+                Comments <span>{comments.length}</span>
+              </h3>
+              <button className="pgv-sort" onClick={() => setCommentsSort((s) => (s === 'newest' ? 'top' : 'newest'))}>
+                {commentsSort === 'newest' ? 'Newest' : 'Top'}
+              </button>
+              <button className="pgv-x" onClick={() => setCommentsSheetOpen(false)} aria-label="Close">
+                <X className="w-5 h-5" />
+              </button>
             </div>
 
-            {/* Comments List */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-4">
+            <div className="pgv-clist">
               {displayedComments.length === 0 ? (
-                <div className="text-center py-12 space-y-2">
-                  <MessageCircle className="w-8 h-8 text-muted-foreground mx-auto opacity-50" />
-                  <p className="text-xs text-muted-foreground font-medium">
-                    अभी कोई comment नहीं है। पहला comment लिखें!
-                  </p>
+                <div style={{ textAlign: 'center', color: 'var(--sub)', padding: '40px 0' }}>
+                  अभी कोई comment नहीं है। पहला comment लिखें!
                 </div>
               ) : (
                 displayedComments.map((c) => (
-                  <div key={c.id} id={`comment-${c.id}`} className={`flex gap-3 rounded-xl transition-colors ${highlightCommentId === c.id ? 'bg-primary/15 ring-1 ring-primary/40 p-2 -mx-2' : ''}`}>
-                    <Avatar className="w-8 h-8 shrink-0 mt-0.5">
-                      <AvatarImage src={c.profile?.avatar_url || undefined} />
-                      <AvatarFallback className="text-xs font-bold">
-                        {(c.profile?.username || '?').slice(0, 2).toUpperCase()}
-                      </AvatarFallback>
-                    </Avatar>
-                    <div className="flex-1 min-w-0 space-y-1">
-                      <p className="text-xs font-bold text-foreground">
-                        @{c.profile?.username || 'user'}{' '}
-                        <span className="font-normal text-[11px] text-muted-foreground ml-1">
-                          {timeAgoHi(c.created_at)}
-                        </span>
-                      </p>
-                      <p className="text-xs text-foreground whitespace-pre-wrap break-words leading-relaxed">
-                        {c.content}
-                      </p>
-                      <div className="flex items-center gap-3 pt-1 text-[11px] text-muted-foreground">
+                  <div key={c.id} id={`comment-${c.id}`} className={`pgv-cm ${highlightCommentId === c.id ? 'hl' : ''}`}>
+                    <PgAv src={c.profile?.avatar_url} name={c.profile?.username} cls="s" />
+                    <div className="pgv-cb">
+                      <div className="pgv-cu">
+                        @{c.profile?.username || 'user'}
+                        <span>{timeAgoHi(c.created_at)}</span>
+                      </div>
+                      <div className="pgv-cx">{c.content}</div>
+                      <div className="pgv-ca">
                         <button
                           type="button"
                           disabled={!!commentLikeBusy[c.id]}
                           onClick={() => void handleLikeComment(c)}
-                          className={`flex items-center gap-1 transition-colors disabled:opacity-60 ${
-                            commentLikes[c.id]?.mine ? 'text-red-500 font-semibold' : 'hover:text-red-500'
-                          }`}
+                          className={commentLikes[c.id]?.mine ? 'on' : ''}
                           aria-label={commentLikes[c.id]?.mine ? 'Comment like hatayein' : 'Comment like karein'}
                         >
-                          <ThumbsUp className="w-3.5 h-3.5" />
+                          <ThumbsUp className="w-4 h-4" />
                           {!!commentLikes[c.id]?.count && <span>{commentLikes[c.id]?.count}</span>}
                         </button>
-                        <button
-                          onClick={() => setCommentText(`@${c.profile?.username} `)}
-                          className="hover:text-foreground font-semibold"
-                        >
-                          Reply
-                        </button>
+                        <button onClick={() => setCommentText(`@${c.profile?.username} `)}>Reply</button>
                       </div>
                     </div>
                   </div>
@@ -991,33 +908,21 @@ const WatchVideoPage: React.FC = () => {
               )}
             </div>
 
-            {/* Pinned Bottom Input Bar */}
-            <div className="p-3 border-t border-border/60 bg-background/95 backdrop-blur-md space-y-2">
-              {/* Quick emojis */}
-              <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+            <div className="pgv-cbot">
+              <div className="pgv-emo">
                 {['❤️', '🔥', '👏', '😂', '😍', '🙌', '💯'].map((emoji) => (
-                  <button
-                    key={emoji}
-                    type="button"
-                    onClick={() => setCommentText((prev) => prev + emoji)}
-                    className="px-2 py-1 rounded-full bg-muted/60 hover:bg-muted text-xs shrink-0 active:scale-90 transition-transform"
-                  >
+                  <button key={emoji} type="button" onClick={() => setCommentText((prev) => prev + emoji)}>
                     {emoji}
                   </button>
                 ))}
               </div>
-              <div className="flex items-center gap-2">
-                <Avatar className="w-8 h-8 shrink-0">
-                  <AvatarImage src={user?.user_metadata?.avatar_url || undefined} />
-                  <AvatarFallback className="text-xs font-bold">
-                    {(user?.email || 'ME').slice(0, 2).toUpperCase()}
-                  </AvatarFallback>
-                </Avatar>
-                <Input
+              <div className="pgv-inp">
+                <PgAv src={user?.user_metadata?.avatar_url} name={user?.email || 'ME'} cls="s" />
+                <input
                   value={commentText}
                   onChange={(e) => setCommentText(e.target.value)}
-                  placeholder="Add a comment…"
-                  className="h-10 text-xs rounded-full bg-muted/60 border-none"
+                  placeholder="Add a comment..."
+                  autoComplete="off"
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') handleComment();
                   }}
@@ -1025,75 +930,66 @@ const WatchVideoPage: React.FC = () => {
                 <button
                   onClick={handleComment}
                   disabled={posting || !commentText.trim()}
-                  className="w-10 h-10 rounded-full flex items-center justify-center text-white disabled:opacity-40 shrink-0 bg-primary active:scale-95 transition-transform"
+                  className={`pgv-send ${commentText.trim() ? 'on' : ''}`}
                   aria-label="Send comment"
                 >
-                  {posting ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <Send className="w-4 h-4" />
-                  )}
+                  {posting ? <Loader2 className="w-5 h-5 animate-spin" /> : <Send className="w-5 h-5" />}
                 </button>
               </div>
             </div>
           </div>
-        </div>
+        </>
       )}
 
-      {/* 9. RECOMMENDED VIDEO 3-DOTS MENU MODAL */}
+      {/* 3-DOTS MENU */}
       {recommendedMenuVideo && (
-        <div
-          onClick={() => setRecommendedMenuVideo(null)}
-          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex flex-col justify-end animate-in fade-in"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full bg-background rounded-t-3xl p-4 space-y-2 border-t border-border shadow-2xl animate-in slide-in-from-bottom"
-          >
-            <div className="flex items-center justify-between pb-2 border-b border-border/50">
-              <p className="text-xs font-bold text-foreground truncate max-w-[80%]">
+        <>
+          <div className="pgv-scrim" onClick={() => setRecommendedMenuVideo(null)} />
+          <div className="pgv-sheet">
+            <div className="pgv-hd" />
+            <div className="pgv-sh">
+              <h3 style={{ fontSize: 16 }} className="truncate">
                 {recommendedMenuVideo.title}
-              </p>
-              <button onClick={() => setRecommendedMenuVideo(null)}>
-                <X className="w-4 h-4 text-muted-foreground" />
+              </h3>
+              <button className="pgv-x" onClick={() => setRecommendedMenuVideo(null)} aria-label="Close">
+                <X className="w-5 h-5" />
               </button>
             </div>
-
-            <button
-              onClick={() => {
-                navigate(`/videos/${recommendedMenuVideo.id}`);
-                setRecommendedMenuVideo(null);
-              }}
-              className="w-full flex items-center gap-3 p-3 text-xs font-semibold text-foreground hover:bg-muted rounded-xl text-left"
-            >
-              <Play className="w-4 h-4 text-primary fill-primary" />
-              <span>Play video</span>
-            </button>
-
-            <button
-              onClick={() => {
-                setRecommendedMenuVideo(null);
-                setShareSheetOpen(true);
-              }}
-              className="w-full flex items-center gap-3 p-3 text-xs font-semibold text-foreground hover:bg-muted rounded-xl text-left"
-            >
-              <Share2 className="w-4 h-4 text-foreground" />
-              <span>Share video</span>
-            </button>
-
-            <button
-              onClick={() => {
-                toggleSaveVideoLocal(recommendedMenuVideo.id);
-                toast.success('Saved to Watch Later');
-                setRecommendedMenuVideo(null);
-              }}
-              className="w-full flex items-center gap-3 p-3 text-xs font-semibold text-foreground hover:bg-muted rounded-xl text-left"
-            >
-              <Bookmark className="w-4 h-4 text-foreground" />
-              <span>Save to Watch Later</span>
-            </button>
+            <div className="pgv-stg">
+              <button
+                className="pgv-opt"
+                onClick={() => {
+                  navigate(`/videos/${recommendedMenuVideo.id}`);
+                  setRecommendedMenuVideo(null);
+                }}
+              >
+                <Play className="w-[22px] h-[22px]" style={{ fill: '#8b5cf6' }} />
+                <span>Play video</span>
+              </button>
+              <button
+                className="pgv-opt"
+                onClick={() => {
+                  setRecommendedMenuVideo(null);
+                  setShareSheetOpen(true);
+                }}
+              >
+                <Share2 className="w-[22px] h-[22px]" />
+                <span>Share video</span>
+              </button>
+              <button
+                className="pgv-opt"
+                onClick={() => {
+                  toggleSaveVideoLocal(recommendedMenuVideo.id);
+                  toast.success('Saved to Watch Later');
+                  setRecommendedMenuVideo(null);
+                }}
+              >
+                <Bookmark className="w-[22px] h-[22px]" />
+                <span>Save to Watch Later</span>
+              </button>
+            </div>
           </div>
-        </div>
+        </>
       )}
 
       {/* 10. REELS-STYLE INSTAGRAM SHARE SHEET (for Videos!) */}
