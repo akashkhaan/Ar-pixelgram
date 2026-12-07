@@ -27,4 +27,4 @@
 - Keep active assistant question-listening retries in the browser-safe questionListener module, shared by initial and follow-up questions; silence restarts recognition, while stop cancels retries before AI speech or closing.
 - While the Pixelgram AI sheet is open the screen stays awake through the local ScreenAwake plugin (never cleared during a call, which owns the same window flag); question listening ends after a short silence so replies start right after the user stops speaking, but after the phone reports end of speech it waits for the final result (src/lib/pixelgram-ai/nativeListen.js) because many phones send the words only then.
 
-- Scope authentication palette tokens to the mobile and desktop auth wrappers so supplied login/signup colors cannot change signed-in screens.
+- Scope supplied authentication palette tokens and overrides only to the mobile auth wrapper; leave desktop auth styles independent so mobile color updates cannot change desktop or signed-in screens.

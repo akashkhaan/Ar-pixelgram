@@ -357,8 +357,8 @@
   display: inline-block;
 }
 
-/* Supplied HTML palette, scoped to authentication screens only. */
-.aurora-auth-root, .auth-desktop-wrapper {
+/* Supplied HTML palette, scoped to mobile authentication only. */
+.aurora-auth-root {
   --auth-surface: oklch(1.0000000 0.0000000 89.87556);
   --auth-ink: oklch(0.2139488 0.0666882 299.13143);
   --auth-muted: oklch(0.5209723 0.0473560 295.40741);
@@ -400,7 +400,7 @@
 
 /* ── Desktop Dual Sliding Auth Container (From User HTML) ── */
 .auth-desktop-wrapper {
-  background-color: var(--auth-surface);
+  background-color: #f3f4f6;
   min-height: 100vh;
   width: 100%;
   display: flex;
@@ -411,7 +411,7 @@
 }
 
 .auth-desktop-card {
-  background-color: var(--auth-surface);
+  background-color: #fff;
   border-radius: 30px;
   box-shadow: 0 15px 35px rgba(0, 0, 0, 0.1);
   position: relative;
@@ -434,7 +434,7 @@
 }
 
 .auth-desktop-card .form-container form {
-  background-color: var(--auth-surface);
+  background-color: #fff;
   display: flex;
   flex-direction: column;
   width: 100%;
@@ -444,7 +444,7 @@
   font-size: 32px;
   font-weight: 700;
   text-align: center;
-  background: linear-gradient(45deg, #d946ef, var(--auth-link));
+  background: linear-gradient(45deg, #d946ef, #8b5cf6);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   margin-bottom: 4px;
@@ -452,7 +452,7 @@
 
 .auth-desktop-card .subtitle {
   font-size: 13px;
-  color: var(--auth-muted);
+  color: #6b7280;
   text-align: center;
   margin-bottom: 20px;
 }
@@ -466,7 +466,7 @@
 .auth-desktop-card .input-group label {
   font-size: 12px;
   font-weight: 600;
-  color: var(--auth-label);
+  color: #1f2937;
   margin-bottom: 4px;
 }
 
@@ -474,8 +474,8 @@
   position: relative;
   width: 100%;
   height: 42px;
-  background-color: var(--auth-surface);
-  border: 1px solid var(--auth-line);
+  background-color: #fff;
+  border: 1px solid #d1d5db;
   border-radius: 8px;
   display: flex;
   align-items: center;
@@ -483,7 +483,7 @@
 }
 
 .auth-desktop-card .input-box:focus-within {
-  border-color: var(--auth-link);
+  border-color: #8b5cf6;
 }
 
 .auth-desktop-card .input-box input {
@@ -494,11 +494,11 @@
   outline: none;
   padding: 0 38px 0 14px;
   font-size: 13px;
-  color: var(--auth-ink);
+  color: #374151;
 }
 
 .auth-desktop-card .input-box input::placeholder {
-  color: var(--auth-icon);
+  color: #9ca3af;
 }
 
 .auth-desktop-card .input-box .eye-icon-btn {
@@ -506,7 +506,7 @@
   right: 12px;
   background: transparent;
   border: none;
-  color: var(--auth-icon);
+  color: #9ca3af;
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -514,7 +514,7 @@
 }
 
 .auth-desktop-card .forgot-password {
-  color: var(--auth-link);
+  color: #8b5cf6;
   font-size: 12px;
   font-weight: 500;
   text-decoration: none;
@@ -529,8 +529,8 @@
 }
 
 .auth-desktop-card .btn-primary-auth {
-  background-color: var(--auth-link);
-  color: var(--auth-surface);
+  background-color: #8b5cf6;
+  color: #fff;
   font-size: 14px;
   font-weight: 600;
   border: none;
@@ -547,7 +547,7 @@
 }
 
 .auth-desktop-card .btn-primary-auth:hover {
-  background-color: var(--auth-link);
+  background-color: #7c3aed;
 }
 
 .auth-desktop-card .btn-primary-auth:active {
@@ -557,12 +557,12 @@
 .auth-desktop-card .bottom-text {
   text-align: center;
   font-size: 13px;
-  color: var(--auth-muted);
+  color: #6b7280;
   margin-top: 18px;
 }
 
 .auth-desktop-card .bottom-text span {
-  color: var(--auth-link);
+  color: #8b5cf6;
   font-weight: 600;
   cursor: pointer;
   text-decoration: none;
@@ -624,8 +624,8 @@
 }
 
 .auth-desktop-card .toggle {
-  background: linear-gradient(to right, #d946ef, var(--auth-link));
-  color: var(--auth-surface);
+  background: linear-gradient(to right, #d946ef, #8b5cf6);
+  color: #fff;
   position: relative;
   left: -100%;
   height: 100%;
@@ -665,8 +665,8 @@
 
 .auth-desktop-card .toggle-panel button {
   background-color: transparent;
-  border: 2px solid var(--auth-surface);
-  color: var(--auth-surface);
+  border: 2px solid #fff;
+  color: #fff;
   border-radius: 8px;
   width: 140px;
   height: 45px;
@@ -677,8 +677,8 @@
 }
 
 .auth-desktop-card .toggle-panel button:hover {
-  background-color: var(--auth-surface);
-  color: var(--auth-link);
+  background-color: #fff;
+  color: #8b5cf6;
 }
 
 .auth-desktop-card .toggle-left {
@@ -1255,14 +1255,8 @@
 .aurora-auth-root .field:focus-within .ico, .aurora-auth-root .eye:hover svg { fill: var(--auth-link); }
 .aurora-auth-root .btn-aurora, .aurora-auth-root .btn-aurora:hover { background: var(--auth-button-gradient); box-shadow: var(--auth-button-shadow); }
 .aurora-auth-root .note { background: var(--auth-hint-bg); border-color: var(--auth-hint-border); }
-.auth-desktop-card { box-shadow: var(--auth-card-shadow); }
-.auth-desktop-card .brand-title { background: none; -webkit-text-fill-color: var(--auth-ink); color: var(--auth-ink); }
-.auth-desktop-card .toggle { background: var(--auth-panel-gradient); color: var(--auth-ink); }
-.auth-desktop-card .toggle-panel p { color: var(--auth-muted); }
-.auth-desktop-card .btn-primary-auth, .auth-desktop-card .btn-primary-auth:hover,
-.auth-desktop-card .toggle-panel button, .auth-desktop-card .toggle-panel button:hover { background: var(--auth-button-gradient); color: var(--auth-surface); border-color: transparent; box-shadow: var(--auth-button-shadow); }
-.aurora-auth-root .auth-contact-chip, .auth-desktop-wrapper .auth-contact-chip { color: var(--auth-muted); border-color: var(--auth-line); background: transparent; }
-.aurora-auth-root .auth-contact-chip.is-active, .auth-desktop-wrapper .auth-contact-chip.is-active { color: var(--auth-link); border-color: var(--auth-link); background: var(--auth-chip-bg); font-weight: 700; }
+.aurora-auth-root .auth-contact-chip { color: var(--auth-muted); border-color: var(--auth-line); background: transparent; }
+.aurora-auth-root .auth-contact-chip.is-active { color: var(--auth-link); border-color: var(--auth-link); background: var(--auth-chip-bg); font-weight: 700; }
 
 /* ── Ultra-Premium Dynamic Shifting Rainbow Suite (Rang-Birange Animated Colors) ── */
 @keyframes premium-rainbow-cycle {

@@ -295,7 +295,7 @@ export const DesktopSlidingAuth: React.FC<DesktopSlidingAuthProps> = ({ initialM
                     type="button"
                     onClick={() => { setContactMode('email'); setRegEmail(''); }}
                     className={`px-2.5 py-1 rounded-lg border text-xs transition-all ${
-                      contactMode === 'email' ? 'auth-contact-chip is-active' : 'auth-contact-chip'
+                      contactMode === 'email' ? 'bg-primary text-white font-bold border-primary' : 'text-muted-foreground border-border hover:text-foreground'
                     }`}
                   >
                     ✉️ Email
@@ -304,7 +304,7 @@ export const DesktopSlidingAuth: React.FC<DesktopSlidingAuthProps> = ({ initialM
                     type="button"
                     onClick={() => { setContactMode('phone'); setRegEmail(''); }}
                     className={`px-2.5 py-1 rounded-lg border text-xs transition-all ${
-                      contactMode === 'phone' ? 'auth-contact-chip is-active' : 'auth-contact-chip'
+                      contactMode === 'phone' ? 'bg-primary text-white font-bold border-primary' : 'text-muted-foreground border-border hover:text-foreground'
                     }`}
                   >
                     📱 Mobile Number
