@@ -357,9 +357,50 @@
   display: inline-block;
 }
 
+/* Supplied HTML palette, scoped to authentication screens only. */
+.aurora-auth-root, .auth-desktop-wrapper {
+  --auth-surface: oklch(1.0000000 0.0000000 89.87556);
+  --auth-ink: oklch(0.2139488 0.0666882 299.13143);
+  --auth-muted: oklch(0.5209723 0.0473560 295.40741);
+  --auth-line: oklch(0.8896006 0.0265254 300.23738);
+  --auth-link: oklch(0.5413371 0.2465859 293.00897);
+  --auth-start: oklch(0.4906665 0.2412317 292.58094);
+  --auth-middle: oklch(0.5914716 0.2568757 322.89612);
+  --auth-end: oklch(0.6559196 0.2117734 354.30844);
+  --auth-panel-start: oklch(0.9513246 0.0206469 301.14367);
+  --auth-panel-end: oklch(0.9083469 0.0347591 300.28483);
+  --auth-label: oklch(0.5367297 0.0344613 295.63195);
+  --auth-icon: oklch(0.5833973 0.0384075 296.18527);
+  --auth-secondary-ink: oklch(0.4065149 0.0451184 292.76934);
+  --auth-particle: oklch(0.7089690 0.1591682 293.54120);
+  --auth-edge: oklch(0.9147217 0.0195488 302.18943);
+  --auth-button-gradient: linear-gradient(90deg, var(--auth-start), var(--auth-middle) 60%, var(--auth-end));
+  --auth-panel-gradient: linear-gradient(160deg, var(--auth-panel-start), var(--auth-panel-end));
+  --auth-detail-gradient: linear-gradient(90deg, var(--auth-start), var(--auth-end));
+  --auth-card-shadow: 0 20px 50px -20px oklch(from var(--auth-ink) l c h / .25), 0 0 0 1px var(--auth-edge);
+  --auth-button-shadow: 0 14px 28px -8px oklch(from var(--auth-middle) l c h / .65);
+  --auth-hint-bg: oklch(from var(--auth-link) l c h / .06);
+  --auth-hint-border: oklch(from var(--auth-link) l c h / .35);
+  --auth-chip-bg: oklch(from var(--auth-link) l c h / .12);
+  --background: 0.000000 0.000000% 100.000000%;
+  --foreground: 264.000000 52.238806% 13.137255%;
+  --primary: 262.122905 83.255814% 57.843137%;
+  --primary-foreground: 0.000000 0.000000% 100.000000%;
+  --muted: 260.000000 65.217391% 95.490196%;
+  --muted-foreground: 254.000000 13.043478% 45.098039%;
+  --border: 258.947368 31.147541% 88.039216%;
+  --input: 258.947368 31.147541% 88.039216%;
+  --popover: 0.000000 0.000000% 100.000000%;
+  --popover-foreground: 264.000000 52.238806% 13.137255%;
+  --ring: 262.122905 83.255814% 57.843137%;
+  --card: var(--background);
+  --card-foreground: var(--foreground);
+  color-scheme: light;
+}
+
 /* ── Desktop Dual Sliding Auth Container (From User HTML) ── */
 .auth-desktop-wrapper {
-  background-color: #f3f4f6;
+  background-color: var(--auth-surface);
   min-height: 100vh;
   width: 100%;
   display: flex;
@@ -370,7 +411,7 @@
 }
 
 .auth-desktop-card {
-  background-color: #fff;
+  background-color: var(--auth-surface);
   border-radius: 30px;
   box-shadow: 0 15px 35px rgba(0, 0, 0, 0.1);
   position: relative;
@@ -393,7 +434,7 @@
 }
 
 .auth-desktop-card .form-container form {
-  background-color: #fff;
+  background-color: var(--auth-surface);
   display: flex;
   flex-direction: column;
   width: 100%;
@@ -403,7 +444,7 @@
   font-size: 32px;
   font-weight: 700;
   text-align: center;
-  background: linear-gradient(45deg, #d946ef, #8b5cf6);
+  background: linear-gradient(45deg, #d946ef, var(--auth-link));
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   margin-bottom: 4px;
@@ -411,7 +452,7 @@
 
 .auth-desktop-card .subtitle {
   font-size: 13px;
-  color: #6b7280;
+  color: var(--auth-muted);
   text-align: center;
   margin-bottom: 20px;
 }
@@ -425,7 +466,7 @@
 .auth-desktop-card .input-group label {
   font-size: 12px;
   font-weight: 600;
-  color: #1f2937;
+  color: var(--auth-label);
   margin-bottom: 4px;
 }
 
@@ -433,8 +474,8 @@
   position: relative;
   width: 100%;
   height: 42px;
-  background-color: #fff;
-  border: 1px solid #d1d5db;
+  background-color: var(--auth-surface);
+  border: 1px solid var(--auth-line);
   border-radius: 8px;
   display: flex;
   align-items: center;
@@ -442,7 +483,7 @@
 }
 
 .auth-desktop-card .input-box:focus-within {
-  border-color: #8b5cf6;
+  border-color: var(--auth-link);
 }
 
 .auth-desktop-card .input-box input {
@@ -453,11 +494,11 @@
   outline: none;
   padding: 0 38px 0 14px;
   font-size: 13px;
-  color: #374151;
+  color: var(--auth-ink);
 }
 
 .auth-desktop-card .input-box input::placeholder {
-  color: #9ca3af;
+  color: var(--auth-icon);
 }
 
 .auth-desktop-card .input-box .eye-icon-btn {
@@ -465,7 +506,7 @@
   right: 12px;
   background: transparent;
   border: none;
-  color: #9ca3af;
+  color: var(--auth-icon);
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -473,7 +514,7 @@
 }
 
 .auth-desktop-card .forgot-password {
-  color: #8b5cf6;
+  color: var(--auth-link);
   font-size: 12px;
   font-weight: 500;
   text-decoration: none;
@@ -488,8 +529,8 @@
 }
 
 .auth-desktop-card .btn-primary-auth {
-  background-color: #8b5cf6;
-  color: #fff;
+  background-color: var(--auth-link);
+  color: var(--auth-surface);
   font-size: 14px;
   font-weight: 600;
   border: none;
@@ -506,7 +547,7 @@
 }
 
 .auth-desktop-card .btn-primary-auth:hover {
-  background-color: #7c3aed;
+  background-color: var(--auth-link);
 }
 
 .auth-desktop-card .btn-primary-auth:active {
@@ -516,12 +557,12 @@
 .auth-desktop-card .bottom-text {
   text-align: center;
   font-size: 13px;
-  color: #6b7280;
+  color: var(--auth-muted);
   margin-top: 18px;
 }
 
 .auth-desktop-card .bottom-text span {
-  color: #8b5cf6;
+  color: var(--auth-link);
   font-weight: 600;
   cursor: pointer;
   text-decoration: none;
@@ -583,8 +624,8 @@
 }
 
 .auth-desktop-card .toggle {
-  background: linear-gradient(to right, #d946ef, #8b5cf6);
-  color: #fff;
+  background: linear-gradient(to right, #d946ef, var(--auth-link));
+  color: var(--auth-surface);
   position: relative;
   left: -100%;
   height: 100%;
@@ -624,8 +665,8 @@
 
 .auth-desktop-card .toggle-panel button {
   background-color: transparent;
-  border: 2px solid #fff;
-  color: #fff;
+  border: 2px solid var(--auth-surface);
+  color: var(--auth-surface);
   border-radius: 8px;
   width: 140px;
   height: 45px;
@@ -636,8 +677,8 @@
 }
 
 .auth-desktop-card .toggle-panel button:hover {
-  background-color: #fff;
-  color: #8b5cf6;
+  background-color: var(--auth-surface);
+  color: var(--auth-link);
 }
 
 .auth-desktop-card .toggle-left {
@@ -711,7 +752,7 @@
   --spring: cubic-bezier(.34, 1.4, .4, 1);
   font-family: 'Poppins', system-ui, sans-serif;
   background: #0a0918;
-  color: #15132b;
+  color: var(--auth-ink);
   min-height: 100vh;
   width: 100%;
   display: flex;
@@ -736,7 +777,7 @@
   height: 46vmax;
   left: -14vmax;
   top: -16vmax;
-  background: var(--accent, #8b5cf6);
+  background: var(--accent, var(--auth-link));
   animation: aurora1 14s ease-in-out infinite;
 }
 .aurora-auth-root .a2 {
@@ -763,7 +804,7 @@
   width: min(940px, 100%);
   padding: 2px;
   border-radius: 26px;
-  background: conic-gradient(from var(--ang, 0deg), var(--accent, #8b5cf6), transparent 30%, var(--accent2, #d946ef) 55%, transparent 80%, var(--accent, #8b5cf6));
+  background: conic-gradient(from var(--ang, 0deg), var(--accent, var(--auth-link)), transparent 30%, var(--accent2, #d946ef) 55%, transparent 80%, var(--accent, var(--auth-link)));
   animation: spin-ang 7s linear infinite, intro .9s var(--spring) backwards;
   transform: perspective(1300px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
   transition: transform .25s ease-out;
@@ -774,7 +815,7 @@
   position: relative;
   aspect-ratio: 16/10;
   min-height: 540px;
-  background: #fff;
+  background: var(--auth-surface);
   overflow: hidden;
   border-radius: 24px;
 }
@@ -791,7 +832,7 @@
   position: absolute;
   inset: 0;
   overflow: hidden;
-  background: linear-gradient(135deg, var(--accent, #8b5cf6) 0%, var(--deep, #2e1065) 58%, var(--accent2, #d946ef) 100%);
+  background: linear-gradient(135deg, var(--accent, var(--auth-link)) 0%, var(--deep, #2e1065) 58%, var(--accent2, #d946ef) 100%);
   clip-path: polygon(34% 0, 100% 0, 100% 100%, 82% 100%);
   transition: clip-path 1s cubic-bezier(.7, -.15, .2, 1.15);
 }
@@ -849,7 +890,7 @@
   position: absolute;
   top: 50%;
   width: 30%;
-  color: #fff;
+  color: var(--auth-surface);
   text-shadow: 0 2px 16px rgba(0, 0, 0, .3);
   transition: transform .8s var(--spring);
 }
@@ -942,7 +983,7 @@
   position: relative;
   padding-bottom: 12px;
   margin-bottom: 6px;
-  background: linear-gradient(90deg, #15132b 30%, var(--accent, #8b5cf6));
+  background: linear-gradient(90deg, var(--auth-ink) 30%, var(--accent, var(--auth-link)));
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -955,7 +996,7 @@
   width: 46px;
   height: 4px;
   border-radius: 4px;
-  background: linear-gradient(90deg, var(--accent, #8b5cf6), var(--accent2, #d946ef));
+  background: linear-gradient(90deg, var(--accent, var(--auth-link)), var(--accent2, #d946ef));
   transform: translateX(-50%);
 }
 
@@ -968,10 +1009,10 @@
   border: none;
   outline: none;
   background: transparent;
-  border-bottom: 2px solid #dcdaea;
+  border-bottom: 2px solid var(--auth-line);
   padding: 14px 48px 6px 0;
   font: 500 .86rem 'Poppins', sans-serif;
-  color: #15132b;
+  color: var(--auth-ink);
 }
 .aurora-auth-root .field::after {
   content: "";
@@ -980,7 +1021,7 @@
   bottom: 0;
   height: 2px;
   width: 100%;
-  background: linear-gradient(90deg, var(--accent, #8b5cf6), var(--accent2, #d946ef));
+  background: linear-gradient(90deg, var(--accent, var(--auth-link)), var(--accent2, #d946ef));
   transform: scaleX(0);
   transform-origin: left;
   transition: transform .4s ease;
@@ -994,7 +1035,7 @@
   top: 14px;
   font-size: .86rem;
   font-weight: 500;
-  color: #6d6b85;
+  color: var(--auth-label);
   pointer-events: none;
   transition: all .25s var(--spring);
 }
@@ -1002,7 +1043,7 @@
 .aurora-auth-root .field input:not(:placeholder-shown) + label {
   top: -6px;
   font-size: .7rem;
-  color: var(--accent, #8b5cf6);
+  color: var(--accent, var(--auth-link));
   font-weight: 700;
 }
 .aurora-auth-root .ico {
@@ -1011,11 +1052,11 @@
   top: 17px;
   width: 16px;
   height: 16px;
-  fill: #9a98b3;
+  fill: var(--auth-icon);
   transition: fill .25s, transform .35s var(--spring);
 }
 .aurora-auth-root .field:focus-within .ico {
-  fill: var(--accent, #8b5cf6);
+  fill: var(--accent, var(--auth-link));
   transform: scale(1.3) rotate(-8deg);
 }
 .aurora-auth-root .eye {
@@ -1034,11 +1075,11 @@
 .aurora-auth-root .eye svg {
   width: 16px;
   height: 16px;
-  fill: #9a98b3;
+  fill: var(--auth-icon);
   transition: fill .2s;
 }
 .aurora-auth-root .eye:hover svg {
-  fill: var(--accent, #8b5cf6);
+  fill: var(--accent, var(--auth-link));
 }
 
 .aurora-auth-root .btn-aurora {
@@ -1049,12 +1090,12 @@
   padding: 12px;
   border: none;
   border-radius: 999px;
-  background: linear-gradient(90deg, var(--accent, #8b5cf6), var(--accent2, #d946ef), var(--accent, #8b5cf6));
+  background: linear-gradient(90deg, var(--accent, var(--auth-link)), var(--accent2, #d946ef), var(--accent, var(--auth-link)));
   background-size: 200% 100%;
-  color: #fff;
+  color: var(--auth-surface);
   font: 700 .9rem 'Poppins', sans-serif;
   cursor: pointer;
-  box-shadow: 0 12px 26px -8px var(--accent, #8b5cf6);
+  box-shadow: 0 12px 26px -8px var(--accent, var(--auth-link));
   transition: transform .2s ease-out, box-shadow .25s, background-position .6s;
   display: flex;
   align-items: center;
@@ -1063,7 +1104,7 @@
 }
 .aurora-auth-root .btn-aurora:hover {
   background-position: 100% 0;
-  box-shadow: 0 18px 32px -8px var(--accent, #8b5cf6);
+  box-shadow: 0 18px 32px -8px var(--accent, var(--auth-link));
 }
 .aurora-auth-root .btn-aurora:active {
   transform: scale(.97);
@@ -1073,13 +1114,13 @@
   margin-top: 14px;
   font-size: .75rem;
   font-weight: 500;
-  color: #55536d;
+  color: var(--auth-secondary-ink);
 }
 .aurora-auth-root .switch {
   background: none;
   border: none;
   font: 700 .75rem 'Poppins', sans-serif;
-  color: var(--accent, #8b5cf6);
+  color: var(--accent, var(--auth-link));
   cursor: pointer;
   padding: 0;
 }
@@ -1096,7 +1137,7 @@
   text-align: center;
   font-size: .78rem;
   font-weight: 500;
-  color: #6d6b85;
+  color: var(--auth-label);
   margin-top: 6px;
 }
 .aurora-auth-root .noico input {
@@ -1126,7 +1167,7 @@
   font-size: .7rem;
   font-weight: 500;
   line-height: 1.45;
-  color: #55536d;
+  color: var(--auth-secondary-ink);
   background: hsl(var(--hue, 260) 100% 96%);
   border: 1px solid hsl(var(--hue, 260) 80% 86%);
 }
@@ -1198,6 +1239,30 @@
     transform: none;
   }
 }
+
+
+/* Fixed HTML colors; preserve all existing layout and form behavior. */
+.aurora-auth-root { animation: none; background: var(--auth-surface); color: var(--auth-ink); }
+.aurora-auth-root .aurora { opacity: 0; }
+.aurora-auth-root .tilt { background: var(--auth-edge); box-shadow: var(--auth-card-shadow); animation: intro .9s var(--spring) backwards; }
+.aurora-auth-root .glow, .aurora-auth-root .grain { opacity: 0; }
+.aurora-auth-root .panel { background: var(--auth-panel-gradient); }
+.aurora-auth-root .welcome { color: var(--auth-ink); text-shadow: none; }
+.aurora-auth-root .welcome p { color: var(--auth-muted); }
+.aurora-auth-root .form-box h1 { background: none; color: var(--auth-ink); }
+.aurora-auth-root .form-box h1::after, .aurora-auth-root .field::after { background: var(--auth-detail-gradient); }
+.aurora-auth-root .field input:focus + label, .aurora-auth-root .field input:not(:placeholder-shown) + label, .aurora-auth-root .switch { color: var(--auth-link); }
+.aurora-auth-root .field:focus-within .ico, .aurora-auth-root .eye:hover svg { fill: var(--auth-link); }
+.aurora-auth-root .btn-aurora, .aurora-auth-root .btn-aurora:hover { background: var(--auth-button-gradient); box-shadow: var(--auth-button-shadow); }
+.aurora-auth-root .note { background: var(--auth-hint-bg); border-color: var(--auth-hint-border); }
+.auth-desktop-card { box-shadow: var(--auth-card-shadow); }
+.auth-desktop-card .brand-title { background: none; -webkit-text-fill-color: var(--auth-ink); color: var(--auth-ink); }
+.auth-desktop-card .toggle { background: var(--auth-panel-gradient); color: var(--auth-ink); }
+.auth-desktop-card .toggle-panel p { color: var(--auth-muted); }
+.auth-desktop-card .btn-primary-auth, .auth-desktop-card .btn-primary-auth:hover,
+.auth-desktop-card .toggle-panel button, .auth-desktop-card .toggle-panel button:hover { background: var(--auth-button-gradient); color: var(--auth-surface); border-color: transparent; box-shadow: var(--auth-button-shadow); }
+.aurora-auth-root .auth-contact-chip, .auth-desktop-wrapper .auth-contact-chip { color: var(--auth-muted); border-color: var(--auth-line); background: transparent; }
+.aurora-auth-root .auth-contact-chip.is-active, .auth-desktop-wrapper .auth-contact-chip.is-active { color: var(--auth-link); border-color: var(--auth-link); background: var(--auth-chip-bg); font-weight: 700; }
 
 /* ── Ultra-Premium Dynamic Shifting Rainbow Suite (Rang-Birange Animated Colors) ── */
 @keyframes premium-rainbow-cycle {

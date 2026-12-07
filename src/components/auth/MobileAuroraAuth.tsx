@@ -488,7 +488,7 @@ export const MobileAuroraAuth: React.FC<MobileAuroraAuthProps> = ({ initialMode 
                   type="button"
                   onClick={() => { setContactMode('email'); setRegContact(''); }}
                   className={`flex-1 py-1.5 px-3 text-xs rounded-xl border transition-all ${
-                    contactMode === 'email' ? 'border-primary bg-primary/20 text-white font-bold' : 'border-white/10 text-white/60 hover:text-white'
+                    contactMode === 'email' ? 'auth-contact-chip is-active' : 'auth-contact-chip'
                   }`}
                 >
                   ✉️ Email
@@ -497,7 +497,7 @@ export const MobileAuroraAuth: React.FC<MobileAuroraAuthProps> = ({ initialMode 
                   type="button"
                   onClick={() => { setContactMode('phone'); setRegContact(''); }}
                   className={`flex-1 py-1.5 px-3 text-xs rounded-xl border transition-all ${
-                    contactMode === 'phone' ? 'border-primary bg-primary/20 text-white font-bold' : 'border-white/10 text-white/60 hover:text-white'
+                    contactMode === 'phone' ? 'auth-contact-chip is-active' : 'auth-contact-chip'
                   }`}
                 >
                   📱 Mobile Number

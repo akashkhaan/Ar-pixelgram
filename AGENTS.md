@@ -26,3 +26,5 @@
 - The AI wake word on Android uses the offline Vosk engine (local WakeWord plugin, Hindi small model with the WakeModelStore grammar plus look-alike decoy words, model downloaded once) because Google SpeechRecognizer beeps on every restart; Google recognition is used only after the sheet opens. QuietMic stays registered so volumes muted by older builds are restored on launch.
 - Keep active assistant question-listening retries in the browser-safe questionListener module, shared by initial and follow-up questions; silence restarts recognition, while stop cancels retries before AI speech or closing.
 - While the Pixelgram AI sheet is open the screen stays awake through the local ScreenAwake plugin (never cleared during a call, which owns the same window flag); question listening ends after a short silence so replies start right after the user stops speaking, but after the phone reports end of speech it waits for the final result (src/lib/pixelgram-ai/nativeListen.js) because many phones send the words only then.
+
+- Scope authentication palette tokens to the mobile and desktop auth wrappers so supplied login/signup colors cannot change signed-in screens.
