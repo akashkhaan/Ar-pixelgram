@@ -1,6 +1,7 @@
 /* Posts feed — naya design (stacked glass cards, comments sheet, story bar).
    Saari classes "pgf-" se shuru hoti hain taaki app ki baaki styling se na takrayein. */
-.pgf,.pgf-layer{--bg:#07070f;--text:#f5f3ff;--sub:#9d9bbd;--line:rgba(255,255,255,.1);--gl:rgba(255,255,255,.06);--g1:#8b5cf6;--g2:#ec4899;--g3:#22d3ee}
+.pgf,.pgf-layer{--bg:#fff;--text:#211b2d;--sub:#746b82;--line:rgba(32,24,48,.14);--gl:rgba(32,24,48,.06);--sheet:#fff;--bar:rgba(255,255,255,.86);--handle:rgba(32,24,48,.2);--g1:#8b5cf6;--g2:#ec4899;--g3:#22d3ee}
+.dark .pgf,.dark .pgf-layer{--bg:#07070f;--text:#f5f3ff;--sub:#9d9bbd;--line:rgba(255,255,255,.1);--gl:rgba(255,255,255,.06);--sheet:rgba(17,17,31,.97);--bar:rgba(7,7,15,.72);--handle:rgba(255,255,255,.2)}
 .pgf{position:relative;background:var(--bg);color:var(--text);min-height:70vh;padding:0 0 30px}
 .pgf *,.pgf-layer *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 :where(.pgf,.pgf-layer) button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0}
@@ -9,7 +10,7 @@
 .pgf-prog{position:fixed;top:0;left:0;height:3px;width:0;z-index:50;pointer-events:none;background:linear-gradient(90deg,var(--g3),var(--g1),var(--g2));box-shadow:0 0 12px var(--g2)}
 
 /* Story bar */
-.pgf-stories{position:sticky;top:var(--pgf-hd,0px);z-index:20;display:flex;align-items:flex-start;gap:14px;overflow-x:auto;scrollbar-width:none;padding:8px 14px;background:rgba(7,7,15,.72);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border-bottom:1px solid var(--line)}
+.pgf-stories{position:sticky;top:var(--pgf-hd,0px);z-index:20;display:flex;align-items:flex-start;gap:14px;overflow-x:auto;scrollbar-width:none;padding:8px 14px;background:var(--bar);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border-bottom:1px solid var(--line)}
 .pgf-stories::-webkit-scrollbar{display:none}
 .pgf-ns{display:inline-flex;flex:none;flex-direction:column;align-items:center;gap:4px;font-size:11.5px;line-height:1.3;color:var(--sub);font-weight:600;max-width:68px}
 .pgf-ns>span{max-width:68px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -82,14 +83,14 @@
 .pgf-state{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:56px 24px;color:var(--sub)}
 .pgf-state h3{margin:0 0 4px;font-weight:700;color:var(--text)}
 .pgf-more{position:relative;z-index:1;display:flex;justify-content:center;padding:18px 0 6px}
-.pgf .pgf-more button{height:40px;padding:0 20px;border-radius:20px;font-weight:700;font-size:13.5px;color:#fff;background:var(--gl);border:1px solid var(--line);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.pgf .pgf-more button{height:40px;padding:0 20px;border-radius:20px;font-weight:700;font-size:13.5px;color:var(--text);background:var(--gl);border:1px solid var(--line);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
 .pgf .pgf-more button:disabled{opacity:.6}
 
 /* Comments sheet (body par portal hota hai) */
 .pgf-layer{color:var(--text)}
 .pgf-scrim{position:fixed;inset:0;z-index:160;background:rgba(3,3,10,.6);-webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px);opacity:0;pointer-events:none;transition:.3s}
 .pgf-scrim.show{opacity:1;pointer-events:auto}
-.pgf-sheet{position:fixed;z-index:170;left:0;right:0;bottom:0;margin:auto;max-width:460px;height:72vh;height:72dvh;display:flex;flex-direction:column;background:rgba(17,17,31,.97);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);border:1px solid var(--line);border-bottom:0;border-radius:34px 34px 0 0;padding:10px 0 0;transform:translateY(105%) scale(.96);transition:transform .7s cubic-bezier(.16,1.15,.3,1);box-shadow:0 -14px 50px rgba(139,92,246,.4)}
+.pgf-sheet{position:fixed;z-index:170;left:0;right:0;bottom:0;margin:auto;max-width:460px;height:72vh;height:72dvh;display:flex;flex-direction:column;background:var(--sheet);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);border:1px solid var(--line);border-bottom:0;border-radius:34px 34px 0 0;padding:10px 0 0;transform:translateY(105%) scale(.96);transition:transform .7s cubic-bezier(.16,1.15,.3,1);box-shadow:0 -14px 50px rgba(139,92,246,.4)}
 .pgf-sheet::before{content:"";position:absolute;top:-1px;left:36px;right:36px;height:3px;border-radius:3px;background:linear-gradient(90deg,var(--g3),var(--g1),var(--g2))}
 .pgf-sheet.show{transform:none}
 .pgf-sheet.show .pgf-sh h3{animation:pgf-tp .7s .15s both cubic-bezier(.2,1.4,.4,1)}
@@ -98,7 +99,7 @@
 @keyframes pgf-ci{from{opacity:0;transform:translateY(40px) scale(.95)}}
 .pgf-sheet .pgf-bot{transform:translateY(110%);transition:transform .7s .2s cubic-bezier(.2,1.1,.3,1)}
 .pgf-sheet.show .pgf-bot{transform:none}
-.pgf-hd{width:46px;height:5px;border-radius:5px;background:rgba(255,255,255,.2);margin:6px auto 12px;flex:none}
+.pgf-hd{width:46px;height:5px;border-radius:5px;background:var(--handle);margin:6px auto 12px;flex:none}
 .pgf-sh{display:flex;align-items:center;padding:0 18px 14px;border-bottom:1px solid var(--line);flex:none}
 .pgf-sh h3{flex:1;margin:0;font-size:20px;font-weight:700;color:var(--text)}
 .pgf-layer .pgf-x{width:40px;height:40px;border-radius:14px;background:var(--gl);border:1px solid var(--line);display:grid;place-items:center}
@@ -118,7 +119,7 @@
 .pgf-layer .pgf-ch{margin-top:6px;color:var(--sub);display:flex;align-items:center;gap:5px;font-size:12px;font-weight:700}
 .pgf-layer .pgf-ch:disabled{opacity:.6}
 .pgf-layer .pgf-ch.on{color:#ff3b5c}.pgf-ch.on svg{fill:currentColor}.pgf-ch.pop svg{animation:pgf-pop .55s cubic-bezier(.3,1.8,.5,1)}
-.pgf-bot{display:flex;align-items:center;gap:10px;flex:none;padding:12px 18px calc(14px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line);background:rgba(17,17,31,.98)}
+.pgf-bot{display:flex;align-items:center;gap:10px;flex:none;padding:12px 18px calc(14px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line);background:var(--sheet)}
 .pgf-bot input{flex:1;min-width:0;height:48px;border-radius:24px;border:1px solid var(--line);background:var(--gl);color:var(--text);padding:0 18px;font:inherit;font-size:15px;outline:none;transition:.2s}
 .pgf-bot input::placeholder{color:var(--sub)}
 .pgf-bot input:focus{border-color:var(--g1);box-shadow:0 0 0 3px rgba(139,92,246,.28)}

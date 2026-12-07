@@ -2654,7 +2654,8 @@
 .ns-switch.on::after{transform:translateX(18px)}
 
 /* ── Pixelgram Video (new design) — watch page + video list ── */
-.pgv{--bg:#07070f;--text:#f5f3ff;--sub:#9d9bbd;--line:rgba(255,255,255,.1);--gl:rgba(255,255,255,.06);--g1:#8b5cf6;--g2:#ec4899;--g3:#22d3ee;background:radial-gradient(420px 320px at 95% 0%,rgba(139,92,246,.3),transparent 70%),radial-gradient(380px 300px at -10% 60%,rgba(236,72,153,.16),transparent 70%),var(--bg);color:var(--text)}
+.pgv{--bg:#fff;--text:#211b2d;--sub:#746b82;--line:rgba(32,24,48,.14);--gl:rgba(32,24,48,.06);--sheet:rgba(255,255,255,.98);--handle:rgba(32,24,48,.2);--g1:#8b5cf6;--g2:#ec4899;--g3:#22d3ee;background:radial-gradient(420px 320px at 95% 0%,rgba(139,92,246,.3),transparent 70%),radial-gradient(380px 300px at -10% 60%,rgba(236,72,153,.16),transparent 70%),var(--bg);color:var(--text)}
+.dark .pgv{--bg:#07070f;--text:#f5f3ff;--sub:#9d9bbd;--line:rgba(255,255,255,.1);--gl:rgba(255,255,255,.06);--sheet:rgba(17,17,31,.96);--handle:rgba(255,255,255,.2)}
 .pgv button{-webkit-tap-highlight-color:transparent}
 .pgv-player{position:relative;aspect-ratio:16/9;overflow:hidden;background:linear-gradient(135deg,#312e81,#7e22ce);border-radius:0 0 28px 28px;box-shadow:0 22px 44px -18px rgba(139,92,246,.55);flex:none;z-index:30}
 .pgv-player video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
@@ -2695,7 +2696,7 @@
 .pgv-pill{display:flex;height:44px;border-radius:22px;background:var(--gl);border:1px solid var(--line)}
 .pgv-pill button{position:relative;display:flex;align-items:center;gap:8px;padding:0 16px;font-weight:700;font-size:14px;border-radius:22px;transition:color .2s;color:var(--text)}
 .pgv-pill .dv{width:1px;background:var(--line);margin:10px 0}
-.pgv-pill button.on{color:#c4b5fd}
+.pgv-pill button.on{color:var(--g1)}
 .pgv-pill button.on svg{fill:currentColor}
 .pgv-pop svg{animation:pgvPop .5s cubic-bezier(.3,1.8,.5,1)}
 .pgv-wig svg{animation:pgvWig .45s}
@@ -2708,7 +2709,7 @@
 .pgv-ccard:active{transform:scale(.98)}
 .pgv-ch{display:flex;align-items:center;justify-content:space-between;font-weight:700;font-size:15px}
 .pgv-ch span{color:var(--sub);margin-left:6px;font-weight:600}
-.pgv-cp{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:14px;color:#d4d2ec;white-space:nowrap;overflow:hidden}
+.pgv-cp{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:14px;color:var(--text);white-space:nowrap;overflow:hidden}
 .pgv-cp>span{overflow:hidden;text-overflow:ellipsis}
 .pgv-cp.z{color:var(--sub)}
 .pgv-rel{margin-top:22px}
@@ -2728,10 +2729,10 @@
 .pgv-dots:active{background:var(--gl)}
 .pgv-scrim{position:fixed;inset:0;z-index:60;background:rgba(3,3,10,.6);backdrop-filter:blur(5px);animation:pgvFade .3s}
 @keyframes pgvFade{from{opacity:0}}
-.pgv-sheet{position:fixed;z-index:70;left:0;right:0;bottom:0;margin:auto;max-width:460px;background:rgba(17,17,31,.96);backdrop-filter:blur(24px);border:1px solid var(--line);border-bottom:0;border-radius:32px 32px 0 0;padding:10px 18px calc(16px + env(safe-area-inset-bottom,0px));box-shadow:0 -14px 50px rgba(139,92,246,.4);animation:pgvSheet .45s cubic-bezier(.2,.9,.2,1);color:var(--text)}
+.pgv-sheet{position:fixed;z-index:70;left:0;right:0;bottom:0;margin:auto;max-width:460px;background:var(--sheet);backdrop-filter:blur(24px);border:1px solid var(--line);border-bottom:0;border-radius:32px 32px 0 0;padding:10px 18px calc(16px + env(safe-area-inset-bottom,0px));box-shadow:0 -14px 50px rgba(139,92,246,.4);animation:pgvSheet .45s cubic-bezier(.2,.9,.2,1);color:var(--text)}
 @keyframes pgvSheet{from{transform:translateY(105%)}}
 .pgv-sheet::before{content:"";position:absolute;top:-1px;left:36px;right:36px;height:3px;border-radius:3px;background:linear-gradient(90deg,var(--g3),var(--g1),var(--g2))}
-.pgv-hd{width:46px;height:5px;border-radius:5px;background:rgba(255,255,255,.2);margin:6px auto 14px}
+.pgv-hd{width:46px;height:5px;border-radius:5px;background:var(--handle);margin:6px auto 14px}
 .pgv-sh{display:flex;align-items:center;gap:10px;margin-bottom:14px}
 .pgv-sh h3{flex:1;margin:0;font-size:20px;font-weight:700;min-width:0}.pgv-sh h3 span{color:var(--sub);font-size:15px;margin-left:6px}
 .pgv-x{width:40px;height:40px;border-radius:14px;background:var(--gl);border:1px solid var(--line);display:grid;place-items:center;flex:none;color:var(--text)}
@@ -2752,8 +2753,8 @@
 .pgv-cx{font-size:15px;margin-top:3px;word-break:break-word;white-space:pre-wrap}
 .pgv-ca{display:flex;gap:18px;margin-top:6px;color:var(--sub);font-size:13px;font-weight:600}
 .pgv-ca button{display:flex;align-items:center;gap:6px;color:var(--sub);transition:transform .2s}
-.pgv-ca button.on{color:#c4b5fd}.pgv-ca button.on svg{fill:currentColor}
-.pgv-cbot{padding:10px 18px calc(12px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line);background:rgba(17,17,31,.98);margin:0 -18px}
+.pgv-ca button.on{color:var(--g1)}.pgv-ca button.on svg{fill:currentColor}
+.pgv-cbot{padding:10px 18px calc(12px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line);background:var(--sheet);margin:0 -18px}
 .pgv-emo{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin-bottom:10px}
 .pgv-emo::-webkit-scrollbar{display:none}
 .pgv-emo button{flex:none;height:36px;padding:0 12px;border-radius:18px;background:var(--gl);border:1px solid var(--line);font-size:18px;transition:transform .15s}
