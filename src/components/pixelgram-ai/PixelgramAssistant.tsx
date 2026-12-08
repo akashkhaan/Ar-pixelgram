@@ -379,7 +379,6 @@ const PixelgramAssistant: React.FC = () => {
 
   return (
     <div className={`pg-ai-root${entered ? " pg-ai-open" : ""} pg-ai-state-${phase}`}>
-      <div className="pg-ai-glow" aria-hidden="true" />
       <span className="pg-ai-sr-only" aria-live="polite">{heard}</span>
       <section
         ref={sheetRef}
