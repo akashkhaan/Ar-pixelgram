@@ -201,6 +201,13 @@ const ChatListPage: React.FC = () => {
       }
       setAllContacts(combined);
 
+      // Naam turant dikhao; aakhri message peeche se aakar jud jaata hai.
+      setConversations(prev => {
+        const byId = new Map(prev.map(c => [c.profile.id, c]));
+        return combined.map(p => byId.get(p.id) ?? { profile: p, lastMessage: null, unreadCount: 0 });
+      });
+      setLoading(false);
+
       // Load last message and unread count for each profile
       const convs: ConversationItem[] = await Promise.all(
         combined.map(async (p) => {

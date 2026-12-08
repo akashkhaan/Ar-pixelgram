@@ -370,13 +370,7 @@ const ReelCard: React.FC<{
               alt=""
               className="w-full h-full object-cover"
             />
-          ) : (
-            <div className="w-full h-full bg-gradient-to-tr from-purple-950/70 via-zinc-900 to-indigo-950/70 flex items-center justify-center">
-              <div className="w-14 h-14 rounded-full bg-white/10 flex items-center justify-center animate-pulse">
-                <span className="text-2xl">🎬</span>
-              </div>
-            </div>
-          )}
+          ) : null}
         </div>
 
         <video

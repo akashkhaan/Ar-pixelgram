@@ -25,6 +25,7 @@ import UploadProgressOverlay from "@/components/common/UploadProgressOverlay";
 import AppUpdateSheet from "@/components/common/AppUpdateSheet";
 import { routes } from "./routes";
 import { useVisitTracker } from "@/hooks/useVisitTracker";
+import { prewarmScreens } from "@/lib/screenPrewarm";
 
 
 const UploadAutoResumer: React.FC = () => {
@@ -36,6 +37,14 @@ const UploadAutoResumer: React.FC = () => {
     } catch (e) {
       console.warn("Upload resume error:", e);
     }
+  }, [user?.id]);
+  return null;
+};
+
+const ScreenPrewarmer: React.FC = () => {
+  const { user } = useAuth();
+  useEffect(() => {
+    if (user) prewarmScreens();
   }, [user?.id]);
   return null;
 };
@@ -103,6 +112,7 @@ const App: React.FC = () => {
               <VisitTracker />
               <GlobalAudioAutoStopper />
               <UploadAutoResumer />
+              <ScreenPrewarmer />
               <RouteGuard>
                 <Suspense fallback={<StartupBackdrop />}>
                 <Routes>
