@@ -358,42 +358,42 @@
   display: inline-block;
 }
 
-/* Supplied HTML palette, scoped to mobile authentication only. */
+/* Reference grey/blue palette, scoped to mobile authentication only. */
 .aurora-auth-root {
-  --auth-surface: oklch(1.0000000 0.0000000 89.87556);
-  --auth-ink: oklch(0.2139488 0.0666882 299.13143);
-  --auth-muted: oklch(0.5209723 0.0473560 295.40741);
-  --auth-line: oklch(0.8896006 0.0265254 300.23738);
-  --auth-link: oklch(0.5413371 0.2465859 293.00897);
-  --auth-start: oklch(0.4906665 0.2412317 292.58094);
-  --auth-middle: oklch(0.5914716 0.2568757 322.89612);
-  --auth-end: oklch(0.6559196 0.2117734 354.30844);
-  --auth-panel-start: oklch(0.9513246 0.0206469 301.14367);
-  --auth-panel-end: oklch(0.9083469 0.0347591 300.28483);
-  --auth-label: oklch(0.5367297 0.0344613 295.63195);
-  --auth-icon: oklch(0.5833973 0.0384075 296.18527);
-  --auth-secondary-ink: oklch(0.4065149 0.0451184 292.76934);
-  --auth-particle: oklch(0.7089690 0.1591682 293.54120);
-  --auth-edge: oklch(0.9147217 0.0195488 302.18943);
-  --auth-button-gradient: linear-gradient(90deg, var(--auth-start), var(--auth-middle) 60%, var(--auth-end));
-  --auth-panel-gradient: linear-gradient(160deg, var(--auth-panel-start), var(--auth-panel-end));
-  --auth-detail-gradient: linear-gradient(90deg, var(--auth-start), var(--auth-end));
+  --auth-surface: oklch(0.936 0.007 225);
+  --auth-ink: oklch(0.235 0.014 225);
+  --auth-muted: oklch(0.480 0.020 225);
+  --auth-line: oklch(0.815 0.014 225);
+  --auth-link: oklch(0.530 0.150 245);
+  --auth-start: oklch(0.530 0.150 245);
+  --auth-middle: oklch(0.530 0.150 245);
+  --auth-end: oklch(0.530 0.150 245);
+  --auth-panel-start: oklch(0.936 0.007 225);
+  --auth-panel-end: oklch(0.936 0.007 225);
+  --auth-label: oklch(0.480 0.020 225);
+  --auth-icon: oklch(0.510 0.020 225);
+  --auth-secondary-ink: oklch(0.390 0.020 225);
+  --auth-particle: oklch(0.800 0.010 225);
+  --auth-edge: oklch(0.865 0.012 225);
+  --auth-button-gradient: var(--auth-link);
+  --auth-panel-gradient: var(--auth-surface);
+  --auth-detail-gradient: var(--auth-link);
   --auth-card-shadow: 0 20px 50px -20px oklch(from var(--auth-ink) l c h / .25), 0 0 0 1px var(--auth-edge);
   --auth-button-shadow: 0 14px 28px -8px oklch(from var(--auth-middle) l c h / .65);
   --auth-hint-bg: oklch(from var(--auth-link) l c h / .06);
   --auth-hint-border: oklch(from var(--auth-link) l c h / .35);
   --auth-chip-bg: oklch(from var(--auth-link) l c h / .12);
-  --background: 0.000000 0.000000% 100.000000%;
-  --foreground: 264.000000 52.238806% 13.137255%;
-  --primary: 262.122905 83.255814% 57.843137%;
-  --primary-foreground: 0.000000 0.000000% 100.000000%;
-  --muted: 260.000000 65.217391% 95.490196%;
-  --muted-foreground: 254.000000 13.043478% 45.098039%;
-  --border: 258.947368 31.147541% 88.039216%;
-  --input: 258.947368 31.147541% 88.039216%;
-  --popover: 0.000000 0.000000% 100.000000%;
-  --popover-foreground: 264.000000 52.238806% 13.137255%;
-  --ring: 262.122905 83.255814% 57.843137%;
+  --background: 201 12% 92%;
+  --foreground: 201 18% 12%;
+  --primary: 207 100% 36%;
+  --primary-foreground: 0 0% 100%;
+  --muted: 201 12% 92%;
+  --muted-foreground: 201 10% 36%;
+  --border: 201 12% 78%;
+  --input: 201 12% 78%;
+  --popover: 201 12% 92%;
+  --popover-foreground: 201 18% 12%;
+  --ring: 207 100% 36%;
   --card: var(--background);
   --card-foreground: var(--foreground);
   color-scheme: light;
@@ -1254,7 +1254,7 @@
 .aurora-auth-root .form-box h1::after, .aurora-auth-root .field::after { background: var(--auth-detail-gradient); }
 .aurora-auth-root .field input:focus + label, .aurora-auth-root .field input:not(:placeholder-shown) + label, .aurora-auth-root .switch { color: var(--auth-link); }
 .aurora-auth-root .field:focus-within .ico, .aurora-auth-root .eye:hover svg { fill: var(--auth-link); }
-.aurora-auth-root .btn-aurora, .aurora-auth-root .btn-aurora:hover { background: var(--auth-button-gradient); box-shadow: var(--auth-button-shadow); }
+.aurora-auth-root .btn-aurora, .aurora-auth-root .btn-aurora:hover { background: var(--auth-button-gradient); color: hsl(var(--primary-foreground)); box-shadow: var(--auth-button-shadow); }
 .aurora-auth-root .note { background: var(--auth-hint-bg); border-color: var(--auth-hint-border); }
 .aurora-auth-root .auth-contact-chip { color: var(--auth-muted); border-color: var(--auth-line); background: transparent; }
 .aurora-auth-root .auth-contact-chip.is-active { color: var(--auth-link); border-color: var(--auth-link); background: var(--auth-chip-bg); font-weight: 700; }
