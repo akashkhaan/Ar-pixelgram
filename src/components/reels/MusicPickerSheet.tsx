@@ -330,7 +330,7 @@ const MusicPickerSheet: React.FC<Props> = ({ open, onClose, onSelect }) => {
       {/* Top Search & Action Bar */}
       <div
         className="px-4 pb-2 border-b border-white/10 space-y-2.5"
-        style={{ paddingTop: 'max(calc(env(safe-area-inset-top, 0px) + 12px), 42px)' }}
+        style={{ paddingTop: 'calc(var(--pg-status-bar, 0px) + 12px)' }}
       >
         <div className="flex items-center gap-2">
           {/* Search box */}
