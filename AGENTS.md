@@ -8,6 +8,7 @@
 
 - Keep music availability and recording deduplication in the shared browser-safe musicAvailability module; distinguish preview sources from complete audio and isolate catalog failures so every composer keeps available full tracks.
 
+- Publish playable reel rows before optional likes finish, preload only the active and next video, and release the Android splash after the resolved route paints to avoid startup flashes and serial feed delays.
 - Lazy-load route pages behind the existing router suspense boundary so unrelated composers and admin tools do not block startup.
 - Bound each inbox/profile loading phase; publish inbox rows before optional presence and calls, and fetch only the newest message for inbox summaries while preserving full conversation history.
 - Keep reel like decoration best-effort: optional session/like failures must not discard successfully loaded feed rows.

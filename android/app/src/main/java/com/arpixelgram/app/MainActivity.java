@@ -175,9 +175,11 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(QuietMicPlugin.class);
         registerPlugin(WakeWordPlugin.class);
         registerPlugin(ScreenAwakePlugin.class);
+        isWebReady = false;
         super.onCreate(savedInstanceState);
         final long appBootTime = System.currentTimeMillis();
-        splashScreen.setKeepOnScreenCondition(() -> !isWebReady && (System.currentTimeMillis() - appBootTime < 1000));
+        // Release as soon as the resolved route paints; timeout is only crash recovery.
+        splashScreen.setKeepOnScreenCondition(() -> !isWebReady && (System.currentTimeMillis() - appBootTime < 8000));
         instance = this;
         createNotificationChannels();
         // App band ho tab bhi naya update aate hi notification aaye

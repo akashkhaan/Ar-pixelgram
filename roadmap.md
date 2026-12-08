@@ -4,3 +4,6 @@
 - [x] Show resolved phone names in Access Token without changing token/logout behavior.
 - [x] Check Render free sleep behavior and explain the actual limitation; do not add artificial keep-alive traffic.
 - [x] Run focused checks and save changes to GitHub main.
+
+- [x] Remove the white startup transition and reduce reel startup/swipe delays; four focused tests and web bundle pass.
+- [ ] Verify startup and reel playback on a signed-in Android phone (requires the user’s phone/session).

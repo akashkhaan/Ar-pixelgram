@@ -77,13 +77,6 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   });
 }
 
-// Local bundle instant boot
-try {
-  if (typeof window !== 'undefined') {
-    (window as any).AndroidNotification?.setWebReady?.();
-  }
-} catch {}
-
 createRoot(document.getElementById("root")!).render(
   <Sentry.ErrorBoundary
     fallback={({ error }: { error?: any }) => (

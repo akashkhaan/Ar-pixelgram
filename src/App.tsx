@@ -1,3 +1,4 @@
+import { signalAfterPaint } from '@/lib/nativeStartup.js';
 import InAppBrowserModal from "@/components/common/InAppBrowserModal";
 import React, { Suspense, useEffect } from "react";
 import { useAuth } from '@/contexts/AuthContext';
@@ -73,14 +74,26 @@ const GlobalAudioAutoStopper: React.FC = () => {
   return null;
 };
 
-const App: React.FC = () => {
+const StartupBackdrop: React.FC = () => {
+  const { pathname } = useLocation();
+  const isReels = ['/', '/home', '/reels'].includes(pathname);
+  return <div className={isReels ? 'min-h-screen startup-reels' : 'min-h-screen bg-background'} aria-busy="true" />;
+};
+
+// This effect mounts only after the lazy route resolves, not before React paints.
+const NativePageReady: React.FC = () => {
+  const { pathname } = useLocation();
+  const { loading, user } = useAuth();
   useEffect(() => {
-    try {
-      if (typeof window !== 'undefined') {
-        (window as any).AndroidNotification?.setWebReady?.();
-      }
-    } catch {}
-  }, []);
+    if (loading || (pathname === '/' && user)) return;
+    return signalAfterPaint(() => {
+      try { (window as any).AndroidNotification?.setWebReady?.(); } catch {}
+    }, requestAnimationFrame, cancelAnimationFrame);
+  }, [pathname, loading, user?.id]);
+  return null;
+};
+
+const App: React.FC = () => {
   return (
     <LanguageProvider>
       <Router>
@@ -91,7 +104,7 @@ const App: React.FC = () => {
               <GlobalAudioAutoStopper />
               <UploadAutoResumer />
               <RouteGuard>
-                <Suspense fallback={<div className="min-h-screen bg-background" aria-busy="true" />}>
+                <Suspense fallback={<StartupBackdrop />}>
                 <Routes>
                   {routes.map((route, index) => (
                     <Route
@@ -102,6 +115,7 @@ const App: React.FC = () => {
                   ))}
                   <Route path="*" element={<Navigate to="/home" replace />} />
                 </Routes>
+                <NativePageReady />
                 </Suspense>
               </RouteGuard>
               <IncomingCallModal />

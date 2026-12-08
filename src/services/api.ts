@@ -1,3 +1,4 @@
+import { publishReelsFirst } from '@/lib/reelsStartup.js';
 import { markPostDeleted, markReelDeleted, filterDeletedPosts, filterDeletedReels } from '@/lib/hiddenContent';
 import { decodeStoryText } from '@/lib/storyText';
 import { decryptRows, encryptForUsers, ENCRYPTED_PREVIEW, isEncrypted } from '@/services/e2ee';
@@ -1619,7 +1620,7 @@ export function decodeReelMusic(reel: Reel): Reel {
   };
 }
 
-export async function getReelsFeed(limit = 20, offset = 0): Promise<Reel[]> {
+export async function getReelsFeed(limit = 20, offset = 0, onRows?: (rows: Reel[]) => void): Promise<Reel[]> {
   const { data, error } = await supabase
     .from('reels')
     .select('*, profile:profiles(id, user_id, username, full_name, avatar_url, is_verified, is_private)')
@@ -1633,19 +1634,22 @@ export async function getReelsFeed(limit = 20, offset = 0): Promise<Reel[]> {
   const rows = dropRestrictedRows(
     filterDeletedReels(dropLegacyReels((data || []) as Reel[])).map(decodeReelMusic),
   );
-  // Optional like decoration must not discard an already-loaded feed.
-  try {
-    const { data: { session } } = await withTimeout(supabase.auth.getSession(), 1500);
-    if (!session?.user || rows.length === 0) return rows;
-    const { data: likes, error: likesError } = await withTimeout(Promise.resolve(
-      supabase.from('reel_likes').select('reel_id').eq('user_id', session.user.id).in('reel_id', rows.map(r => r.id))
-    ), 1500);
-    if (likesError) return rows;
-    const likedSet = new Set((likes || []).map((l: { reel_id: string }) => l.reel_id));
-    return rows.map(r => ({ ...r, is_liked: likedSet.has(r.id) }));
-  } catch {
-    return rows;
-  }
+  // Show video rows immediately; account likes finish independently.
+  return publishReelsFirst(rows, onRows, async () => {
+    // Optional like decoration must not discard an already-loaded feed.
+    try {
+      const { data: { session } } = await withTimeout(supabase.auth.getSession(), 1500);
+      if (!session?.user || rows.length === 0) return rows;
+      const { data: likes, error: likesError } = await withTimeout(Promise.resolve(
+        supabase.from('reel_likes').select('reel_id').eq('user_id', session.user.id).in('reel_id', rows.map(r => r.id))
+      ), 1500);
+      if (likesError) return rows;
+      const likedSet = new Set((likes || []).map((l: { reel_id: string }) => l.reel_id));
+      return rows.map(r => ({ ...r, is_liked: likedSet.has(r.id) }));
+    } catch {
+      return rows;
+    }
+  });
 }
 
 export async function recordReelView(reelId: string): Promise<void> {

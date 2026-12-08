@@ -10,6 +10,7 @@
     --p2: 330 85% 58%;   /* hot pink      */
     --p3: 200 90% 55%;   /* cyan-blue     */
 
+    --startup-reels-background: 248 28% 7%;
     --background: 250 20% 98%;
     --foreground: 250 30% 10%;
     --card: 0 0% 100%;
@@ -2789,3 +2790,6 @@
 
 /* Header ka search khulne par logo hat jata hai, taaki search ko poori jagah mile */
 .pg-app-header:has(.glass-search.open) .pg-app-logo { display: none; }
+
+/* Reel routes stay dark even when the surrounding app uses light mode. */
+.startup-reels { background-color: hsl(var(--startup-reels-background)); }

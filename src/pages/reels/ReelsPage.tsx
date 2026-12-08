@@ -1,3 +1,4 @@
+import { reelPreload } from '@/lib/reelsStartup.js';
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { useStatusBarOverlay } from '@/lib/statusBarOverlay';
 import StoryRing from '@/components/common/StoryRing';
@@ -20,12 +21,13 @@ import { audioPlayerService } from '@/services/audioPlayerService';
 import { retryMediaOnError, isLegacyMediaUrl } from '@/lib/mediaUrl';
 
 // Only render video for active ± 1 reels — prevents loading all videos at once
-const RENDER_WINDOW = 3;
+const RENDER_WINDOW = 1;
 const FEED_PAGE = 20;
 
 const ReelCard: React.FC<{
   reel: Reel;
   isActive: boolean;
+  isNext: boolean;
   isNear: boolean; // within render window — mount video element
   onDelete: (id: string) => void;
   onUpdate: (reel: Reel) => void;
@@ -33,7 +35,7 @@ const ReelCard: React.FC<{
   manageable: boolean;
   autoOpenComments?: boolean;
   highlightCommentId?: string | null;
-}> = ({ reel, isActive, isNear, onDelete, onUpdate, manageable, autoOpenComments, highlightCommentId }) => {
+}> = ({ reel, isActive, isNext, isNear, onDelete, onUpdate, manageable, autoOpenComments, highlightCommentId }) => {
   const { user } = useAuth();
   const { t } = useLanguage();
   const navigate = useNavigate();
@@ -44,6 +46,7 @@ const ReelCard: React.FC<{
   const musicStart = (reel.music_start_ms || 0) / 1000;
   const muteOriginal = hasMusic && !!reel.mute_original;
   const [liked, setLiked] = useState(reel.is_liked || false);
+  useEffect(() => { setLiked(reel.is_liked || false); }, [reel.is_liked]);
   const [likesCount, setLikesCount] = useState(reel.likes_count || 0);
   const [commentsCount, setCommentsCount] = useState(reel.comments_count || 0);
   const [commentsOpen, setCommentsOpen] = useState(false);
@@ -384,9 +387,8 @@ const ReelCard: React.FC<{
           autoPlay={isActive}
           loop
           playsInline
-          poster={reel.thumbnail_url || (reel.video_url ? `${reel.video_url}#t=0.001` : undefined)}
-          preload={isActive ? "auto" : "metadata"}
-          onLoadedMetadata={() => setVideoReady(true)}
+          poster={reel.thumbnail_url || undefined}
+          preload={reelPreload(isActive, isNext)}
           onLoadedData={() => {
             setVideoReady(true);
             setIsBuffering(false);
@@ -748,7 +750,18 @@ const ReelsPage: React.FC = () => {
       const commentIdParam = searchParams.get('c');
       let data = profileUserId
         ? await withTimeout(getUserReels(profileUserId), 10000)
-        : await withTimeout(getReelsFeed(FEED_PAGE), 10000);
+        : await withTimeout(getReelsFeed(FEED_PAGE, 0, targetId ? undefined : (rows) => {
+            if (!rows.length) return;
+            feedOffsetRef.current = FEED_PAGE;
+            hasMoreRef.current = rows.length > 0;
+            setReels(rows);
+            reelsCountRef.current = rows.length;
+            try {
+              localStorage.setItem('pixelgram_cached_reels', JSON.stringify(rows.slice(0, 15)));
+              sessionStorage.setItem('pixelgram_cached_reels', JSON.stringify(rows.slice(0, 15)));
+            } catch {}
+            setLoading(false);
+          }), 10000);
       if (!profileUserId) {
         feedOffsetRef.current = FEED_PAGE;
         hasMoreRef.current = data.length > 0;
@@ -1122,6 +1135,7 @@ const ReelsPage: React.FC = () => {
               <ReelCard
                 reel={reel}
                 isActive={isActive}
+                isNext={idx === activeIndex + 1}
                 isNear={isNear}
                 onDelete={handleDelete}
                 onUpdate={handleUpdate}
