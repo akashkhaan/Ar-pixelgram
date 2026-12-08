@@ -445,6 +445,46 @@ export async function askGemini(fetchImpl, messages) {
   }
 }
 
+// Pixelgram AI: Gemini se photo banana (APK ke liye). Wahi GEMINI_API_KEY.
+const IMAGE_MODELS = ['gemini-2.5-flash-image', 'gemini-2.0-flash-preview-image-generation'];
+export const MAX_AI_IMAGES = 10;
+
+async function requestGeminiImage(fetchImpl, key, prompt, model) {
+  try {
+    const r = await fetchImpl(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        generationConfig: { responseModalities: ['TEXT', 'IMAGE'] },
+      }),
+      signal: AbortSignal.timeout(60_000),
+    });
+    if (!r.ok) return null;
+    const data = await r.json();
+    const part = (data?.candidates?.[0]?.content?.parts || []).find((p) => p?.inlineData?.data);
+    return part ? `data:${part.inlineData.mimeType || 'image/png'};base64,${part.inlineData.data}` : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function generateGeminiImages(fetchImpl, subject, count) {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) return { status: 503, error: 'GEMINI_API_KEY missing' };
+  const n = Math.min(Math.max(Number(count) || 1, 1), MAX_AI_IMAGES);
+  const one = async (i) => {
+    const prompt = `Generate a realistic, high quality photo of: ${subject}. Tasteful, fully clothed, adult, safe for work, portrait 4:5. Variation ${i + 1} — different pose, look and background.`;
+    for (const model of IMAGE_MODELS) {
+      const img = await requestGeminiImage(fetchImpl, key, prompt, model);
+      if (img) return img;
+    }
+    return null;
+  };
+  const images = (await Promise.all(Array.from({ length: n }, (_, i) => one(i)))).filter(Boolean);
+  return images.length ? { status: 200, images } : { status: 502, error: 'AI image busy' };
+}
+
 export function createMusicApiServer(fetchImpl = globalThis.fetch) {
   const resolveDeviceNames = createDeviceNameResolver(fetchImpl);
   return createServer(async (request, response) => {
@@ -470,6 +510,23 @@ export function createMusicApiServer(fetchImpl = globalThis.fetch) {
       if (!messages.length || messages[messages.length - 1].role !== 'user') { sendJson(response, 400, { error: 'No question' }); return; }
       const out = await askGemini(fetchImpl, messages);
       sendJson(response, out.status, out.text ? { text: out.text } : { error: out.error });
+      return;
+    }
+    if (requestUrl.pathname === '/api/ai-image') {
+      response.setHeader('Access-Control-Allow-Origin', '*');
+      response.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+      response.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+      if (request.method === 'OPTIONS') { response.statusCode = 204; response.end(); return; }
+      if (request.method !== 'POST') { sendJson(response, 405, { error: 'Method not allowed' }); return; }
+      let subject; let count;
+      try {
+        const body = JSON.parse(await readBody(request));
+        subject = String(body?.subject || '').trim().slice(0, 300);
+        count = body?.count;
+      } catch { sendJson(response, 400, { error: 'Bad request' }); return; }
+      if (!subject) { sendJson(response, 400, { error: 'No subject' }); return; }
+      const out = await generateGeminiImages(fetchImpl, subject, count);
+      sendJson(response, out.status, out.images ? { images: out.images } : { error: out.error });
       return;
     }
     if (requestUrl.pathname === '/api/device-name') {

@@ -9,7 +9,7 @@ import { answer, speakableText } from "@/lib/pixelgram-ai/brain.js";
 import { listenForWake, listenOnce, speak, speechSupported, stopSpeaking, type Listener, type WakeListener } from "@/lib/pixelgram-ai/speech";
 import { keepScreenAwake } from "@/lib/pixelgram-ai/screenAwake";
 import { waitForQuestion } from "@/lib/pixelgram-ai/questionListener.js";
-import { askOnline, warmOnline, type ChatMsg } from "@/lib/pixelgram-ai/online";
+import { askOnline, generateImages, warmOnline, type ChatMsg } from "@/lib/pixelgram-ai/online";
 import { OWNER } from "@/lib/pixelgram-ai/knowledge.js";
 import { imageUrls, parseImageRequest } from "@/lib/pixelgram-ai/imageRequest.js";
 import { extractLinks, googleLink, isWebRequest } from "@/lib/pixelgram-ai/webLinks.js";
@@ -114,7 +114,9 @@ const PixelgramAssistant: React.FC = () => {
     let r = answer(q);
     let pics: string[] = [];
     if (imgReq && !r.showOwner) {
-      pics = imageUrls(imgReq);
+      pics = await generateImages(imgReq.subject, imgReq.count);
+      if (!openRef.current) return;
+      if (!pics.length) pics = imageUrls(imgReq);
       r = { ...r, text: r.lang === "en" ? `Here are ${pics.length} photos for you.` : `Ye rahe aapke ${pics.length} photos.`, topics: [], suggestions: [], unknown: false };
     }
     const webAsk = isWebRequest(q) && !r.showOwner && pics.length === 0;
@@ -390,7 +392,7 @@ const PixelgramAssistant: React.FC = () => {
                   {images.length > 0 && (
                     <div className="pg-ai-images">
                       {images.map((src, i) => (
-                        <a key={src} href={src} target="_blank" rel="noopener noreferrer">
+                        <a key={i} href={src} target="_blank" rel="noopener noreferrer">
                           <img src={src} alt={`Photo ${i + 1}`} loading="lazy" onLoad={fitSheet} />
                         </a>
                       ))}

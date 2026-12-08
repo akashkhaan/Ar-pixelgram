@@ -47,3 +47,24 @@ export async function askOnline(messages: ChatMsg[]): Promise<string | null> {
   }
   return null;
 }
+
+// "photo banao" — Gemini se asli photos banwao (hamare server ke through). Fail ho to [].
+export async function generateImages(subject: string, count: number): Promise<string[]> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 90_000);
+  try {
+    const r = await fetch(`${API}/api/ai-image`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ subject, count }),
+      signal: ctrl.signal,
+    });
+    if (!r.ok) return [];
+    const imgs = ((await r.json()) as { images?: unknown }).images;
+    return Array.isArray(imgs) ? imgs.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  } finally {
+    clearTimeout(timer);
+  }
+}
