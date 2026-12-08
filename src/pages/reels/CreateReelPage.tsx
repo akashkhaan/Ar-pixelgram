@@ -19,7 +19,6 @@ import {
   Check,
   Camera,
   RotateCw,
-  Scissors,
   ImagePlus,
   Send,
   SlidersHorizontal,
@@ -122,6 +121,7 @@ const CreateReelPage: React.FC = () => {
   const [trimTrack, setTrimTrack] = useState<MusicTrack | null>(null);
   const [track, setTrack] = useState<MusicTrack | null>(null);
   const [startMs, setStartMs] = useState(0);
+  const [clipMs, setClipMs] = useState(0);
   const [muteOriginal, setMuteOriginal] = useState(true);
   const audioPreviewRef = useRef<HTMLAudioElement>(null);
 
@@ -508,12 +508,29 @@ const CreateReelPage: React.FC = () => {
     if (type === 'video') {
       const tempV = document.createElement('video');
       tempV.src = url;
-      tempV.onloadedmetadata = () => {
-        const d = tempV.duration || 15;
+      const applyDuration = (d: number) => {
         setVideoDuration(d);
         setTrimStart(0);
         setTrimEnd(d);
-        captureCoverFromTime(tempV, Math.min(0.5, d));
+      };
+      tempV.onloadedmetadata = () => {
+        const d = tempV.duration;
+        if (Number.isFinite(d) && d > 0) {
+          applyDuration(d);
+          captureCoverFromTime(tempV, Math.min(0.5, d));
+          return;
+        }
+        // Recorded webm reports Infinity: seek far so the browser finds the real length
+        const fix = () => {
+          if (Number.isFinite(tempV.duration) && tempV.duration > 0) {
+            tempV.removeEventListener('durationchange', fix);
+            applyDuration(tempV.duration);
+            tempV.currentTime = Math.min(0.5, tempV.duration);
+            tempV.onseeked = () => { tempV.onseeked = null; captureCoverFromTime(tempV, 0.5); };
+          }
+        };
+        tempV.addEventListener('durationchange', fix);
+        tempV.currentTime = 1e7;
       };
       setStep('edit');
     } else {
@@ -576,7 +593,14 @@ const CreateReelPage: React.FC = () => {
     } else {
       a.pause();
     }
-  }, [track, startMs, isPlayingPreview, step]);
+    if (!clipMs) return;
+    // Keep the song inside the chosen part (start .. start + length)
+    const onTime = () => {
+      if (a.currentTime >= (startMs + clipMs) / 1000) a.currentTime = startMs / 1000;
+    };
+    a.addEventListener('timeupdate', onTime);
+    return () => a.removeEventListener('timeupdate', onTime);
+  }, [track, startMs, clipMs, isPlayingPreview, step]);
 
   // Capture cover image from video at specified time
   const captureCoverFromTime = (videoEl: HTMLVideoElement, timeSec: number) => {
@@ -621,6 +645,7 @@ const CreateReelPage: React.FC = () => {
       // On the camera: use the song right away so it plays while recording
       setTrack(selected);
       setStartMs(0);
+      setClipMs(0);
       setMuteOriginal(true);
       toast.success(`Music added: ${selected.title}`);
       return;
@@ -647,14 +672,17 @@ const CreateReelPage: React.FC = () => {
 
   const handleDoneTrim = ({
     startMs: chosenStart,
+    clipMs: chosenClip,
     muteOriginal: nextMuteOriginal,
   }: {
     startMs: number;
+    clipMs: number;
     muteOriginal: boolean;
   }) => {
     if (trimTrack) {
       setTrack(trimTrack);
       setStartMs(chosenStart);
+      setClipMs(chosenClip);
       setMuteOriginal(nextMuteOriginal);
       toast.success(`Music added: ${trimTrack.title}`);
     }
@@ -1121,14 +1149,20 @@ const CreateReelPage: React.FC = () => {
               <ArrowLeft className="w-5 h-5" />
             </button>
 
-            {/* Music Button */}
+            {/* Music pill: tap to see / adjust the added song (Instagram style) */}
             <button
               type="button"
-              onClick={() => setPickerOpen(true)}
-              className="px-4 py-2 rounded-full bg-black/60 backdrop-blur-md border border-white/20 flex items-center gap-1.5 text-xs font-bold text-white hover:bg-black/80 active:scale-95 transition-transform"
+              onClick={() => (track ? setTrimTrack(track) : setPickerOpen(true))}
+              className="min-w-0 max-w-[60%] pl-1.5 pr-4 py-1.5 rounded-full bg-black/60 backdrop-blur-md border border-white/20 flex items-center gap-2 text-xs font-bold text-white hover:bg-black/80 active:scale-95 transition-transform"
             >
-              <Music2 className="w-3.5 h-3.5 text-primary" />
-              <span className="truncate max-w-[140px]">{track ? track.title : 'Add Music'}</span>
+              {track?.artwork ? (
+                <img src={track.artwork} alt="" className="w-7 h-7 rounded-full object-cover shrink-0 animate-spin [animation-duration:6s]" />
+              ) : (
+                <span className="w-7 h-7 rounded-full bg-white/10 flex items-center justify-center shrink-0">
+                  <Music2 className="w-3.5 h-3.5 text-primary" />
+                </span>
+              )}
+              <span className="truncate">{track ? track.title : 'Add Music'}</span>
             </button>
 
             {/* Next / Continue */}
@@ -1143,9 +1177,9 @@ const CreateReelPage: React.FC = () => {
           </div>
 
           {/* Media Center Preview */}
-          <div className="flex-1 relative flex items-center justify-center overflow-hidden px-2">
+          <div className="flex-1 relative flex items-center justify-center overflow-hidden px-3 pb-6">
             {mediaType === 'video' && mediaPreview ? (
-              <div className="relative max-h-[68vh] aspect-[9/16] h-full">
+              <div className="relative max-h-[80vh] aspect-[9/16] h-full">
               <video
                 ref={editVideoRef}
                 src={mediaPreview}
@@ -1172,99 +1206,16 @@ const CreateReelPage: React.FC = () => {
                   <span><Play className="w-8 h-8 text-white ml-1" fill="currentColor" /></span>
                 </div>
               )}
-              {/* Add music to the recorded video */}
-              <button
-                type="button"
-                onClick={() => setPickerOpen(true)}
-                className="reel-music-fab"
-                aria-label={track ? 'Change music' : 'Add music'}
-                title={track ? 'Change music' : 'Add music'}
-              >
-                <Music2 className={`w-6 h-6 ${track ? 'animate-spin [animation-duration:3s]' : ''}`} />
-              </button>
               </div>
             ) : mediaPreview ? (
               <img
                 src={mediaPreview}
                 alt="Preview"
-                className="max-h-[68vh] w-auto aspect-square object-cover rounded-2xl shadow-2xl"
+                className="max-h-[80vh] w-auto aspect-square object-cover rounded-2xl shadow-2xl"
               />
             ) : null}
           </div>
 
-          {/* Video Trimmer & Controls */}
-          <div className="p-4 bg-zinc-950 border-t border-zinc-800 space-y-3">
-            {mediaType === 'video' && videoDuration > 0 && (
-              <div className="space-y-1.5 bg-zinc-900 p-3.5 rounded-2xl border border-zinc-800">
-                <div className="flex items-center justify-between text-xs font-semibold text-zinc-300">
-                  <span className="flex items-center gap-1.5">
-                    <Scissors className="w-3.5 h-3.5 text-primary" />
-                    <span>Trim / Chhota karein</span>
-                  </span>
-                  <span className="text-zinc-400">
-                    {(trimEnd - trimStart).toFixed(1)}s / {videoDuration.toFixed(1)}s
-                  </span>
-                </div>
-
-                {/* Range Sliders for Start & End Time */}
-                <div className="grid grid-cols-2 gap-3 pt-1">
-                  <div>
-                    <label className="text-[10px] text-zinc-400">Start: {trimStart.toFixed(1)}s</label>
-                    <input
-                      type="range"
-                      min={0}
-                      max={Math.max(0, trimEnd - 1)}
-                      step={0.5}
-                      value={trimStart}
-                      onChange={(e) => {
-                        const val = parseFloat(e.target.value);
-                        setTrimStart(val);
-                        if (editVideoRef.current) editVideoRef.current.currentTime = val;
-                      }}
-                      className="w-full accent-primary h-1.5 bg-zinc-800 rounded-lg cursor-pointer"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[10px] text-zinc-400">End: {trimEnd.toFixed(1)}s</label>
-                    <input
-                      type="range"
-                      min={trimStart + 1}
-                      max={videoDuration}
-                      step={0.5}
-                      value={trimEnd}
-                      onChange={(e) => {
-                        const val = parseFloat(e.target.value);
-                        setTrimEnd(val);
-                        if (editVideoRef.current) editVideoRef.current.currentTime = val;
-                      }}
-                      className="w-full accent-primary h-1.5 bg-zinc-800 rounded-lg cursor-pointer"
-                    />
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Music Preview Pill */}
-            {track && (
-              <div className="flex items-center justify-between bg-zinc-900 px-3.5 py-2.5 rounded-xl border border-zinc-800 text-xs">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  {track.artwork ? (
-                    <img src={track.artwork} alt="" className="w-8 h-8 rounded-lg object-cover" />
-                  ) : (
-                    <Music2 className="w-4 h-4 text-primary" />
-                  )}
-                  <span className="font-semibold truncate max-w-[150px]">{track.title}</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setTrimTrack(track)}
-                  className="text-primary font-bold hover:underline"
-                >
-                  Edit audio
-                </button>
-              </div>
-            )}
-          </div>
         </div>
       )}
 
@@ -1456,9 +1407,11 @@ const CreateReelPage: React.FC = () => {
           track={trimTrack}
           videoUrl={mediaPreview}
           mediaType={mediaType}
-          initialStartMs={startMs}
+          initialStartMs={trimTrack.id === track?.id ? startMs : 0}
+          initialClipMs={trimTrack.id === track?.id ? clipMs || undefined : undefined}
           initialMuteOriginal={muteOriginal}
           onBack={() => setTrimTrack(null)}
+          onChangeSong={() => { setTrimTrack(null); setPickerOpen(true); }}
           onDone={handleDoneTrim}
         />
       )}
