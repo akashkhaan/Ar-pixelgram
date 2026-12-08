@@ -7,7 +7,12 @@ export type Fx =
   | 'prism' | 'snow' | 'hearts' | 'glitter' | 'cloud' | 'edgeBlur' | 'smooth'
   | 'bloom' | 'loading' | 'super8' | 'sunset' | 'twilight' | 'tealOrange'
   | 'scanlines' | 'letterbox' | 'rec' | 'dateStamp' | 'zoomPulse' | 'blackFade'
-  | 'lab' | 'pinkGlow';
+  | 'lab' | 'pinkGlow' | 'bgBlur' | 'skinGlow' | 'skinFair';
+
+export type EffectMask = HTMLCanvasElement | HTMLImageElement;
+
+/** Effects that need to know where the people are in the frame. */
+export const effectNeedsPerson = (e: CameraEffect) => e.fx.some((f) => f === 'bgBlur' || f === 'skinGlow' || f === 'skinFair');
 
 export interface CameraEffect {
   id: string;
@@ -28,6 +33,10 @@ function effect(id: string, name: string, category: EffectCategory, filter = 'no
 // and the recorded video, so what you see in the list is what gets recorded.
 export const EFFECTS: CameraEffect[] = [
   effect('none', 'No effect', 'trending'),
+  // ---- Person aware: blur the background, brighten faces and bodies
+  effect('portrait-blur', 'Portrait Blur', 'trending', 'contrast(1.04) saturate(1.08)', ['bgBlur'], 'blur background portrait bokeh dslr'),
+  effect('blur-glow', 'Blur + Glow ✨', 'trending', 'brightness(1.03) saturate(1.05)', ['skinGlow', 'bgBlur'], 'blur background glow fair skin beauty face body'),
+  effect('fair-glow', 'Fair Glow ✨', 'trending', 'brightness(1.04)', ['skinFair'], 'fair glow skin beauty face body everyone group'),
   // ---- Trending
   effect('photograph', 'photograph', 'trending', 'sepia(.28) contrast(1.06) saturate(.9) brightness(1.05)', ['grain', 'vignette', 'dateStamp'], 'photo film date vintage'),
   effect('4k-ultra', '4K Ultra', 'trending', 'contrast(1.2) saturate(1.25) brightness(1.05)', ['bloom'], '4k hd ultra clear'),
@@ -56,6 +65,7 @@ export const EFFECTS: CameraEffect[] = [
   effect('bright', 'Bright', 'appearance', 'brightness(1.3) contrast(1.04)', [], 'bright light'),
   effect('view-hd', 'View HD', 'appearance', 'contrast(1.24) saturate(1.12)', [], 'hd clear sharp'),
   effect('stitch', 'Stitch', 'appearance', 'sepia(.3) hue-rotate(165deg) saturate(1.6)', [], 'blue stitch'),
+  effect('fair-blur', 'Fair + Blur', 'appearance', 'brightness(1.04) saturate(1.04)', ['skinFair', 'bgBlur'], 'fair glow blur background beauty'),
   effect('honey', 'Honey', 'appearance', 'sepia(.3) saturate(1.2) brightness(1.08)', ['flare'], 'honey warm golden'),
   // ---- Aesthetic
   effect('luts', 'luts', 'aesthetic', 'contrast(1.1) saturate(1.15)', ['tealOrange'], 'luts cinematic teal orange'),
@@ -75,6 +85,7 @@ export const EFFECTS: CameraEffect[] = [
   effect('twilight', 'Twilight', 'aesthetic', 'brightness(.92) saturate(1.1)', ['twilight'], 'twilight purple blue'),
   effect('super-8mm-2', 'super 8mm 📽', 'aesthetic', 'sepia(.5) saturate(.7) contrast(1.1)', ['super8', 'grain', 'flicker', 'rec'], 'super 8mm camcorder'),
   effect('f1', 'F1', 'aesthetic', 'contrast(1.3) saturate(1.3)', ['letterbox', 'vignette'], 'f1 cinematic'),
+  effect('dslr-blur', 'DSLR Blur', 'aesthetic', 'contrast(1.08) saturate(1.12)', ['bgBlur', 'bloom', 'vignette'], 'dslr blur background portrait bokeh'),
   effect('aesthetic-blur', 'Aesthetic blur', 'aesthetic', 'saturate(.9) brightness(1.05)', ['edgeBlur'], 'aesthetic blur dreamy'),
   effect('aesthetic-brown', 'AESTHETIC BROWN', 'aesthetic', 'sepia(.45) saturate(1.1) contrast(1.05)', ['grain', 'vignette'], 'aesthetic brown warm'),
   effect('moments', 'moments', 'aesthetic', 'sepia(.22) brightness(1.07) contrast(.92)', ['rec', 'scanlines', 'flare'], 'moments camcorder vhs'),
@@ -133,8 +144,63 @@ function blurredCopy(ctx: CanvasRenderingContext2D, factor = 10) {
   return small;
 }
 
+/** Person mask scaled into canvas space with the same crop and mirror as the frame. */
+function personLayer(mask: EffectMask, w: number, h: number, sourceWidth: number, sourceHeight: number, sx: number, sy: number, sw: number, sh: number, jx: number, jy: number, mirror: boolean) {
+  const mw = (mask as HTMLImageElement).naturalWidth || mask.width, mh = (mask as HTMLImageElement).naturalHeight || mask.height;
+  const fx = mw / sourceWidth, fy = mh / sourceHeight;
+  const layer = getScratch('pmask_' + w + 'x' + h, w, h);
+  const lc = layer.getContext('2d')!;
+  lc.save();
+  lc.clearRect(0, 0, w, h);
+  lc.filter = `blur(${Math.max(1, Math.min(w, h) * .006)}px)`;
+  if (mirror) { lc.translate(w, 0); lc.scale(-1, 1); }
+  lc.drawImage(mask, sx * fx, sy * fy, sw * fx, sh * fy, jx, jy, w, h);
+  lc.restore();
+  return layer;
+}
+
+/** Soft mask of visible skin (optionally only inside people). */
+function skinLayer(ctx: CanvasRenderingContext2D, w: number, h: number, person: HTMLCanvasElement | null) {
+  const sw = 96, sh = Math.max(2, Math.round(96 * h / w));
+  const small = getScratch('skin_small', sw, sh);
+  const sc = small.getContext('2d', { willReadFrequently: true })!;
+  sc.clearRect(0, 0, sw, sh);
+  sc.drawImage(ctx.canvas, 0, 0, sw, sh);
+  const img = sc.getImageData(0, 0, sw, sh);
+  let personData: Uint8ClampedArray | null = null;
+  if (person) {
+    const ps = getScratch('skin_person', sw, sh);
+    const pc = ps.getContext('2d', { willReadFrequently: true })!;
+    pc.clearRect(0, 0, sw, sh);
+    pc.drawImage(person, 0, 0, sw, sh);
+    personData = pc.getImageData(0, 0, sw, sh).data;
+  }
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const r = d[i], g = d[i + 1], b = d[i + 2];
+    const y = .299 * r + .587 * g + .114 * b;
+    const cb = 128 - .168736 * r - .331264 * g + .5 * b;
+    const cr = 128 + .5 * r - .418688 * g - .081312 * b;
+    // soft distance from the typical skin chroma range (works for all skin tones)
+    const dcr = cr < 134 ? (134 - cr) / 8 : cr > 180 ? (cr - 180) / 8 : 0;
+    const dcb = cb < 82 ? (82 - cb) / 8 : cb > 130 ? (cb - 130) / 8 : 0;
+    let a = Math.max(0, 1 - Math.hypot(dcr, dcb)) * (y < 30 ? 0 : y < 50 ? (y - 30) / 20 : 1);
+    if (personData) a *= personData[i + 3] / 255;
+    d[i] = d[i + 1] = d[i + 2] = 255; d[i + 3] = a * 255;
+  }
+  sc.putImageData(img, 0, 0);
+  const big = getScratch('skin_big_' + w + 'x' + h, w, h);
+  const bc = big.getContext('2d')!;
+  bc.save();
+  bc.clearRect(0, 0, w, h);
+  bc.filter = `blur(${Math.max(1, Math.min(w, h) * .012)}px)`;
+  bc.drawImage(small, 0, 0, w, h);
+  bc.restore();
+  return big;
+}
+
 /** One render path: thumbnails, preview, and capture use the same effect. */
-export function renderEffect(ctx: CanvasRenderingContext2D, source: CanvasImageSource, sourceWidth: number, sourceHeight: number, effect: CameraEffect, time: number, mirror = false) {
+export function renderEffect(ctx: CanvasRenderingContext2D, source: CanvasImageSource, sourceWidth: number, sourceHeight: number, effect: CameraEffect, time: number, mirror = false, mask: EffectMask | null = null) {
   const w = ctx.canvas.width, h = ctx.canvas.height;
   if (!sourceWidth || !sourceHeight || !w || !h) return;
   const t = time / 1000;
@@ -158,6 +224,46 @@ export function renderEffect(ctx: CanvasRenderingContext2D, source: CanvasImageS
   ctx.filter = 'none';
   const unit = Math.min(w, h);
 
+  // 2a. person aware layers
+  const sx = (sourceWidth - sw) / 2, sy = (sourceHeight - sh) / 2;
+  const person = mask && (has('bgBlur') || has('skinGlow') || has('skinFair'))
+    ? personLayer(mask, w, h, sourceWidth, sourceHeight, sx, sy, sw, sh, jx, jy, mirror) : null;
+  if (has('skinGlow') || has('skinFair')) {
+    const strong = has('skinFair');
+    const skin = skinLayer(ctx, w, h, person);
+    const layer = getScratch('glow_' + w + 'x' + h, w, h);
+    const lc = layer.getContext('2d')!;
+    lc.save();
+    lc.clearRect(0, 0, w, h);
+    lc.filter = strong ? 'brightness(1.6) contrast(.86) saturate(.6)' : 'brightness(1.38) contrast(.9) saturate(.75)';
+    lc.drawImage(ctx.canvas, 0, 0);
+    lc.globalAlpha = strong ? .45 : .35;
+    lc.drawImage(blurredCopy(ctx, 5), 0, 0, w, h); // smooth skin
+    lc.filter = 'none'; lc.globalAlpha = 1;
+    lc.globalCompositeOperation = 'screen';
+    lc.fillStyle = strong ? 'rgba(255,236,230,.42)' : 'rgba(255,236,228,.26)';
+    lc.fillRect(0, 0, w, h);
+    lc.globalCompositeOperation = 'destination-in';
+    lc.drawImage(skin, 0, 0);
+    lc.restore();
+    ctx.drawImage(layer, 0, 0);
+  }
+  if (has('bgBlur') && person) {
+    const sharp = getScratch('sharp_' + w + 'x' + h, w, h);
+    const pc = sharp.getContext('2d')!;
+    pc.save();
+    pc.clearRect(0, 0, w, h);
+    pc.drawImage(ctx.canvas, 0, 0);
+    pc.globalCompositeOperation = 'destination-in';
+    pc.drawImage(person, 0, 0);
+    pc.restore();
+    const b = blurredCopy(ctx, 12);
+    ctx.filter = `blur(${Math.max(1.5, unit * .01)}px)`;
+    ctx.drawImage(b, -unit * .02, -unit * .02, w + unit * .04, h + unit * .04);
+    ctx.filter = 'none';
+    ctx.drawImage(sharp, 0, 0);
+  }
+
   // 2. frame-based layers (use the frame itself)
   if (has('smooth')) {
     const b = blurredCopy(ctx, 14);
@@ -169,7 +275,7 @@ export function renderEffect(ctx: CanvasRenderingContext2D, source: CanvasImageS
     ctx.drawImage(b, 0, 0, w, h);
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
   }
-  if (has('edgeBlur')) {
+  if (has('edgeBlur') || (has('bgBlur') && !person)) {
     const b = blurredCopy(ctx, 16);
     const layer = getScratch('edge_' + w, w, h);
     const lc = layer.getContext('2d')!;

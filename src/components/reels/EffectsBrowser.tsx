@@ -3,85 +3,86 @@ import { ArrowLeft, Ban, Bookmark, Check, Search, Sparkles, X } from 'lucide-rea
 import { Button } from '@/components/ui/button';
 import { EFFECTS, renderEffect, searchEffects, type CameraEffect, type EffectCategory } from '@/pages/reels/cameraEffects';
 import './camera-effects.css';
+import { loadPersonSegmenter } from '@/pages/reels/personSegmenter';
+import sample1 from '@/assets/effect-samples/s1.webp';
+import sample2 from '@/assets/effect-samples/s2.webp';
+import sample3 from '@/assets/effect-samples/s3.webp';
+import sample4 from '@/assets/effect-samples/s4.webp';
+import mask1 from '@/assets/effect-samples/s1-mask.png';
+import mask2 from '@/assets/effect-samples/s2-mask.png';
+import mask3 from '@/assets/effect-samples/s3-mask.png';
+import mask4 from '@/assets/effect-samples/s4-mask.png';
 import GlassSearch from '@/components/common/GlassSearch';
 
-// ---- Live thumbnails: every circle shows the real effect on your camera ----
+// ---- Thumbnails: every circle shows the effect applied to a sample photo ----
+
 const THUMB = 112;
-const thumbSource = typeof document !== 'undefined' ? document.createElement('canvas') : null;
-let thumbSourceReady = false;
-let thumbMirror = false;
+const SAMPLE_URLS: [string, string][] = [[sample1, mask1], [sample2, mask2], [sample3, mask3], [sample4, mask4]];
+// Pick the photo that shows each effect best (groups for "everyone" effects, etc.)
+const SAMPLE_FOR: Record<string, number> = { 'portrait-blur': 1, 'blur-glow': 0, 'fair-glow': 2, 'fair-blur': 0, 'dslr-blur': 3, 'sunset': 3, 'snow': 0, 'love': 3, 'colourful-love': 0 };
+const ANIMATED = new Set(['snow', 'hearts', 'glitter', 'glitch', 'signal', 'flicker', 'flash', 'loading', 'super8', 'zoomPulse', 'rec', 'prism', 'lightLeak', 'burnWarm', 'burnBlue', 'cloud', 'dust', 'scratches', 'grain', 'lab']);
+
+type Sample = { img: HTMLImageElement; mask: HTMLImageElement; ready: Promise<void> };
+let samples: Sample[] | null = null;
+function getSamples() {
+  if (samples || typeof Image === 'undefined') return samples;
+  samples = SAMPLE_URLS.map(([src, maskSrc]) => {
+    const img = new Image(); const mask = new Image();
+    img.decoding = 'async'; mask.decoding = 'async';
+    const load = (el: HTMLImageElement, url: string) => new Promise<void>((res) => { el.onload = () => res(); el.onerror = () => res(); el.src = url; });
+    return { img, mask, ready: Promise.all([load(img, src), load(mask, maskSrc)]).then(() => undefined) };
+  });
+  return samples;
+}
+function sampleIndex(id: string) {
+  if (id in SAMPLE_FOR) return SAMPLE_FOR[id];
+  let h = 0; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0;
+  return Math.abs(h) % SAMPLE_URLS.length;
+}
+
 const thumbSubs = new Set<(time: number) => void>();
 let thumbTimer: number | null = null;
-
-function drawSample(c: HTMLCanvasElement) {
-  // Fallback picture when the camera frame is not available yet
-  const x = c.getContext('2d');
-  if (!x) return;
-  const w = c.width, h = c.height;
-  const sky = x.createLinearGradient(0, 0, 0, h);
-  sky.addColorStop(0, '#7db7ff'); sky.addColorStop(.6, '#ffd6a5'); sky.addColorStop(1, '#6b8f4e');
-  x.fillStyle = sky; x.fillRect(0, 0, w, h);
-  x.fillStyle = '#ffe08a'; x.beginPath(); x.arc(w * .78, h * .2, w * .12, 0, Math.PI * 2); x.fill();
-  x.fillStyle = '#2d2a32'; x.beginPath(); x.ellipse(w / 2, h * .98, w * .38, h * .3, 0, Math.PI, 0); x.fill();
-  x.fillStyle = '#e0a47a'; x.beginPath(); x.arc(w / 2, h * .5, w * .2, 0, Math.PI * 2); x.fill();
-  x.fillStyle = '#1d1416'; x.beginPath(); x.arc(w / 2, h * .44, w * .21, Math.PI, 0); x.fill();
-}
-
-function captureThumbSource(video: HTMLVideoElement | null, mirror: boolean) {
-  if (!thumbSource) return;
-  thumbSource.width = 160; thumbSource.height = 200;
-  const x = thumbSource.getContext('2d');
-  if (!x) return;
-  if (video && video.readyState >= 2 && video.videoWidth) {
-    const vw = video.videoWidth, vh = video.videoHeight;
-    const r = Math.max(160 / vw, 200 / vh);
-    const sw = 160 / r, sh = 200 / r;
-    x.drawImage(video, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, 160, 200);
-    thumbSourceReady = true;
-    thumbMirror = mirror;
-  } else if (!thumbSourceReady) {
-    drawSample(thumbSource);
-    thumbMirror = false;
-  }
-}
-
-function startThumbLoop(video: RefObject<HTMLVideoElement | null>, mirror: boolean) {
-  stopThumbLoop();
-  thumbSourceReady = false;
-  captureThumbSource(video.current, mirror);
-  let n = 0;
-  const tick = () => {
-    if (n++ % 4 === 0) captureThumbSource(video.current, mirror);
-    const time = performance.now();
-    thumbSubs.forEach((fn) => fn(time));
-  };
-  tick();
-  thumbTimer = window.setInterval(tick, 160);
+let thumbUsers = 0;
+function startThumbLoop() {
+  thumbUsers++;
+  if (thumbTimer !== null) return;
+  thumbTimer = window.setInterval(() => { const t = performance.now(); thumbSubs.forEach((fn) => fn(t)); }, 180);
 }
 function stopThumbLoop() {
-  if (thumbTimer !== null) { window.clearInterval(thumbTimer); thumbTimer = null; }
+  thumbUsers = Math.max(0, thumbUsers - 1);
+  if (thumbUsers === 0 && thumbTimer !== null) { window.clearInterval(thumbTimer); thumbTimer = null; }
 }
 
 export function EffectThumbnail({ effect }: { effect: CameraEffect; video?: RefObject<HTMLVideoElement | null> }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const c = ref.current;
-    if (!c || !thumbSource) return;
+    const all = getSamples();
+    if (!c || !all) return;
     c.width = THUMB; c.height = THUMB;
     const ctx = c.getContext('2d');
     if (!ctx) return;
+    const sample = all[sampleIndex(effect.id)];
+    let alive = true;
     let visible = true;
     const io = typeof IntersectionObserver !== 'undefined'
       ? new IntersectionObserver(([e]) => { visible = e.isIntersecting; }, { rootMargin: '120px' })
       : null;
     io?.observe(c);
     const draw = (time: number) => {
-      if (!visible || !thumbSource.width) return;
-      renderEffect(ctx, thumbSource, thumbSource.width, thumbSource.height, effect, time, thumbMirror);
+      if (!alive || !visible || !sample.img.naturalWidth) return;
+      renderEffect(ctx, sample.img, sample.img.naturalWidth, sample.img.naturalHeight, effect, time, false, sample.mask.naturalWidth ? sample.mask : null);
     };
-    draw(performance.now());
-    thumbSubs.add(draw);
-    return () => { thumbSubs.delete(draw); io?.disconnect(); };
+    const animated = effect.fx.some((f) => ANIMATED.has(f));
+    void sample.ready.then(() => {
+      if (!alive) return;
+      draw(1200);
+      if (animated) { thumbSubs.add(draw); startThumbLoop(); }
+    });
+    return () => {
+      alive = false; io?.disconnect();
+      if (thumbSubs.delete(draw)) stopThumbLoop();
+    };
   }, [effect]);
   return <canvas ref={ref} className="effect-thumb-canvas" aria-hidden="true" />;
 }
@@ -98,7 +99,7 @@ interface Props {
   mirror?: boolean;
 }
 
-export function EffectsBrowser({ open, searchInitially, onClose, onSelect, selected, video, saved, onSave, mirror = false }: Props) {
+export function EffectsBrowser({ open, searchInitially, onClose, onSelect, selected, video, saved, onSave }: Props) {
   const [search, setSearch] = useState(searchInitially);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<EffectCategory>('trending');
@@ -106,9 +107,10 @@ export function EffectsBrowser({ open, searchInitially, onClose, onSelect, selec
   useEffect(() => { if (open) { setSearch(searchInitially); setQuery(''); } }, [open, searchInitially]);
   useEffect(() => {
     if (!open) return;
-    startThumbLoop(video, mirror);
-    return stopThumbLoop;
-  }, [open, video, mirror]);
+    // Warm up people detection so blur / glow effects work right away
+    const t = window.setTimeout(() => { void loadPersonSegmenter(); }, 400);
+    return () => window.clearTimeout(t);
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     const escape = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };

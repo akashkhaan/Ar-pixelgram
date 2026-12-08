@@ -13,6 +13,7 @@
     "lint": "tsgo -p tsconfig.check.json; npx biome lint; node .rules/check-imports.mjs; .rules/check.sh;npx tailwindcss -i ./src/index.css -o /dev/null 2>&1 | grep -E '^(CssSyntaxError|Error):.*' || true;.rules/testBuild.sh"
   },
   "dependencies": {
+    "@mediapipe/tasks-vision": "^0.10.14",
     "@capacitor-community/speech-recognition": "^6.0.1",
     "@capacitor-community/text-to-speech": "^6.1.0",
     "@capacitor/android": "^6.2.1",

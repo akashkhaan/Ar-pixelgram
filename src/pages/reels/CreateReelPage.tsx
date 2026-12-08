@@ -1,6 +1,7 @@
 import { startNativeBackgroundUpload, supportsNativeBackgroundUpload } from '@/services/nativeBackgroundUpload';
 import useGoBack from '@/hooks/use-go-back';
-import { NO_EFFECT, renderEffect, createEffectRecordingStream, recordingFileExtension, type CameraEffect } from './cameraEffects';
+import { NO_EFFECT, renderEffect, createEffectRecordingStream, recordingFileExtension, effectNeedsPerson, type CameraEffect } from './cameraEffects';
+import { updatePersonMask, loadPersonSegmenter } from './personSegmenter';
 import { EffectsBrowser } from '@/components/reels/EffectsBrowser';
 import './createReel.css';
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
@@ -327,6 +328,8 @@ const CreateReelPage: React.FC = () => {
   // The visible canvas is also the recorder source: effects are baked into the video.
   useEffect(() => {
     if (step !== 'camera' || hasCameraPermission !== true || !useCanvas) return;
+    const needsPerson = effectNeedsPerson(selectedEffect);
+    if (needsPerson) void loadPersonSegmenter();
     let frame = 0;
     const draw = (time: number) => {
       const video = videoStreamRef.current;
@@ -339,7 +342,8 @@ const CreateReelPage: React.FC = () => {
         const context = canvas.getContext('2d');
         const digitalZoom = zoomMode === 'digital' ? zoomRef.current : 1;
         const frameEffect = digitalZoom > 1 ? { ...selectedEffect, zoom: selectedEffect.zoom * digitalZoom } : selectedEffect;
-        if (context) renderEffect(context, video, video.videoWidth, video.videoHeight, frameEffect, time, frontCamera);
+        const personMask = needsPerson ? updatePersonMask(video, video.videoWidth, video.videoHeight, time) : null;
+        if (context) renderEffect(context, video, video.videoWidth, video.videoHeight, frameEffect, time, frontCamera, personMask);
       }
       frame = requestAnimationFrame(draw);
     };
