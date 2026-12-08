@@ -63,6 +63,7 @@ const CreateReelPage: React.FC = () => {
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const recordedChunksRef = useRef<Blob[]>([]);
   const streamRef = useRef<MediaStream | null>(null);
+  const streamFacingRef = useRef<boolean | null>(null);
   const [hasCameraPermission, setHasCameraPermission] = useState<boolean | null>(null);
   const [cameraReady, setCameraReady] = useState(false);
   const [frontCamera, setFrontCamera] = useState(true);
@@ -169,17 +170,52 @@ const CreateReelPage: React.FC = () => {
     return () => { alive = false; };
   }, [step]);
 
-  // Audio passed from Song page
+  // Audio passed from Song page (apply once, not on every step change)
+  const appliedPassedTrackRef = useRef<string | null>(null);
   useEffect(() => {
     const passed = (location.state as { track?: MusicTrack } | null)?.track;
-    if (passed?.previewUrl) {
+    if (passed?.previewUrl && appliedPassedTrackRef.current !== passed.id) {
+      appliedPassedTrackRef.current = passed.id;
       setTrack(passed);
       setStartMs(0);
     }
   }, [location.state]);
 
+  // Each step (camera -> edit -> details) is its own history entry, so phone back
+  // goes one step back (like Instagram) instead of leaving the whole screen.
+  const goStep = useCallback((next: Step) => {
+    navigate(location.pathname + location.search, {
+      state: { ...((location.state as Record<string, unknown> | null) || {}), reelStep: next },
+    });
+  }, [navigate, location.pathname, location.search, location.state]);
+
+  useEffect(() => {
+    let wanted = (location.state as { reelStep?: Step } | null)?.reelStep || 'camera';
+    if (wanted !== 'camera' && !mediaFile) wanted = 'camera';
+    setStep((prev) => (prev === wanted ? prev : wanted));
+  }, [location.state, mediaFile]);
+
   // Start Camera Stream with pure device facingMode (fastest negotiation)
   const startCamera = useCallback(async () => {
+    // Coming back from edit: camera is still running, just show it again (instant)
+    const live = streamRef.current;
+    if (live && streamFacingRef.current === frontCamera && live.getVideoTracks().some((t) => t.readyState === 'live')) {
+      const v = videoStreamRef.current;
+      if (v && v.srcObject !== live) {
+        v.srcObject = live;
+        v.play().catch(() => {});
+      }
+      if (live.getAudioTracks().length === 0) {
+        navigator.mediaDevices.getUserMedia({ audio: true }).then((audioStream) => {
+          if (streamRef.current === live && live.getAudioTracks().length === 0) {
+            audioStream.getAudioTracks().forEach((t) => live.addTrack(t));
+          } else {
+            audioStream.getTracks().forEach((t) => t.stop());
+          }
+        }).catch(() => {});
+      }
+      return;
+    }
     setCameraReady(false);
     try {
       if (streamRef.current) {
@@ -201,6 +237,7 @@ const CreateReelPage: React.FC = () => {
         });
       }
       streamRef.current = stream;
+      streamFacingRef.current = frontCamera;
       setHasCameraPermission(true);
 
       // Zoom support: real camera zoom if available, else digital (canvas) zoom
@@ -278,7 +315,9 @@ const CreateReelPage: React.FC = () => {
     if (step === 'camera') {
       startCamera();
     } else {
-      stopCamera();
+      // Keep the camera warm so going back is instant; release only the mic
+      const s = streamRef.current;
+      s?.getAudioTracks().forEach((t) => { t.stop(); s.removeTrack(t); });
     }
   }, [step, frontCamera, startCamera, stopCamera]);
 
@@ -532,9 +571,9 @@ const CreateReelPage: React.FC = () => {
         tempV.addEventListener('durationchange', fix);
         tempV.currentTime = 1e7;
       };
-      setStep('edit');
+      goStep('edit');
     } else {
-      setStep('edit');
+      goStep('edit');
     }
   };
 
@@ -930,12 +969,6 @@ const CreateReelPage: React.FC = () => {
               <img src={flipSnapshot} alt="" className="cam-flip-freeze" />
             )}
 
-            {!cameraReady && !flipping && hasCameraPermission !== false && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none z-10 bg-gradient-to-b from-fuchsia-950/40 via-black to-black">
-                <span className="cam-open-orb" />
-                <span className="text-[11px] text-white/60 mt-4 font-semibold tracking-[0.2em] uppercase">Camera</span>
-              </div>
-            )}
 
             {hasCameraPermission === true && useCanvas && (
               <canvas ref={effectCanvasRef} className="camera-effect-output" aria-label="Live camera with selected effect" />
@@ -1143,7 +1176,7 @@ const CreateReelPage: React.FC = () => {
           <div className="relative z-20 flex items-center justify-between p-4 bg-gradient-to-b from-black/80 to-transparent">
             <button
               type="button"
-              onClick={() => setStep('camera')}
+              onClick={() => navigate(-1)}
               className="w-10 h-10 rounded-full bg-black/40 backdrop-blur-md flex items-center justify-center text-white active:scale-90 transition-transform"
             >
               <ArrowLeft className="w-5 h-5" />
@@ -1168,7 +1201,7 @@ const CreateReelPage: React.FC = () => {
             {/* Next / Continue */}
             <button
               type="button"
-              onClick={() => setStep('details')}
+              onClick={() => goStep('details')}
               className="px-5 py-2 rounded-full bg-primary text-white text-xs font-bold flex items-center gap-1 shadow-lg active:scale-95 transition-transform"
             >
               <span>Next</span>
@@ -1233,7 +1266,7 @@ const CreateReelPage: React.FC = () => {
                   toast.info('Upload background me jari hai 🚀 (Neeche progress bar dekhein)');
                   navigate(activeMode === 'video' ? '/videos' : activeMode === 'reel' ? '/reels' : '/stories');
                 } else {
-                  setStep('edit');
+                  navigate(-1);
                 }
               }}
               className="w-9 h-9 rounded-full bg-zinc-900 flex items-center justify-center text-white active:scale-90 transition-transform"

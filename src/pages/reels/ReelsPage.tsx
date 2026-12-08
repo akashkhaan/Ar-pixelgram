@@ -802,6 +802,12 @@ const ReelsPage: React.FC = () => {
 
   useEffect(() => { loadReels(); }, [loadReels]);
 
+  // Load the reel camera screen in the background so the camera icon opens it instantly
+  useEffect(() => {
+    const t = setTimeout(() => { void import('./CreateReelPage').catch(() => {}); }, 1200);
+    return () => clearTimeout(t);
+  }, []);
+
   // Feed shows every user's reels: keep fetching older pages while scrolling.
   useEffect(() => {
     if (profileUserId || loading || !hasMoreRef.current || loadingMoreRef.current) return;
