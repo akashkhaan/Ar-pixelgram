@@ -252,6 +252,18 @@
 .pg-ai-images{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:8px;}
 .pg-ai-images img{width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:12px;background:rgba(255,255,255,.08);display:block;}
 
+/* "mera account dikhao" ka card — isi bottom sheet me, bina naya panel khole. */
+.pg-ai-account{margin-top:10px;padding:14px;border:1px solid rgba(150,215,255,.25);border-radius:18px;background:rgba(255,255,255,.09);}
+.pg-ai-account-person{display:flex;align-items:center;gap:12px;min-width:0;}
+.pg-ai-account-person img,.pg-ai-account-avatar{width:52px;height:52px;flex:0 0 52px;border-radius:50%;object-fit:cover;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.25);}
+.pg-ai-account-avatar{display:grid;place-items:center;color:#fff;font-size:23px;font-weight:800;}
+.pg-ai-account-name{display:flex;flex-direction:column;min-width:0;color:#fff;}
+.pg-ai-account-name strong{font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.pg-ai-account-name span{margin-top:2px;color:rgba(255,255,255,.68);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.pg-ai-account-stats{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin-top:14px;}
+.pg-ai-account-stats span{display:flex;flex-direction:column;align-items:center;gap:2px;color:rgba(255,255,255,.68);font-size:10px;}
+.pg-ai-account-stats strong{color:#fff;font-size:16px;line-height:1.2;}
+
 /* Listening par kuch sunai na de to hint */
 .pg-ai-retry {
   position: absolute;

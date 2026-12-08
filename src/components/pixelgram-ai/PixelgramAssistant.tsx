@@ -12,6 +12,9 @@ import { waitForQuestion } from "@/lib/pixelgram-ai/questionListener.js";
 import { askOnline, generateImages, warmOnline, type ChatMsg } from "@/lib/pixelgram-ai/online";
 import { OWNER } from "@/lib/pixelgram-ai/knowledge.js";
 import { imageUrls, parseImageRequest } from "@/lib/pixelgram-ai/imageRequest.js";
+import { answerDateTime, festivalOnlinePrompt } from "@/lib/pixelgram-ai/dateTime.js";
+import { accountReply, isOwnAccountRequest } from "@/lib/pixelgram-ai/accountRequest.js";
+import { getOwnAssistantAccount, type AssistantAccount } from "@/lib/pixelgram-ai/account";
 import { extractLinks, googleLink, isWebRequest } from "@/lib/pixelgram-ai/webLinks.js";
 import "./pixelgram-assistant.css";
 
@@ -91,6 +94,7 @@ const PixelgramAssistant: React.FC = () => {
   const [replyVersion, setReplyVersion] = useState(0);
   const [showOwner, setShowOwner] = useState(false);
   const [images, setImages] = useState<string[]>([]);
+  const [account, setAccount] = useState<AssistantAccount | null>(null);
   const [links, setLinks] = useState<string[]>([]);
   const [micStuck, setMicStuck] = useState(false);
   const historyRef = useRef<ChatMsg[]>([]);
@@ -109,9 +113,29 @@ const PixelgramAssistant: React.FC = () => {
   const respond = useCallback(async (q: string) => {
     qRef.current?.stop();
     setHeard(q);
+    setAccount(null);
     setPhase("thinking");
-    const imgReq = parseImageRequest(q);
     let r = answer(q);
+    const accountAsk = isOwnAccountRequest(q);
+    const timeReply = answerDateTime(q, new Date(), r.lang);
+    if (timeReply) r = { ...r, text: timeReply, topics: [], suggestions: [], unknown: false };
+    let ownAccount: AssistantAccount | null = null;
+
+    // Account ka private data online AI ko nahi bhejte; app ka logged-in session hi ginti laata hai.
+    if (accountAsk) {
+      try {
+        if (!user?.id) throw new Error("Login required");
+        ownAccount = await getOwnAssistantAccount(user.id);
+        if (!openRef.current) return;
+        r = { ...r, text: accountReply(ownAccount, r.lang), topics: [], suggestions: [], unknown: false };
+      } catch {
+        if (!openRef.current) return;
+        ownAccount = null;
+        r = { ...r, text: r.lang === "en" ? "I couldn't load your account details. Please check the internet and ask again." : "Account details load nahi ho payi. Internet check karke dobara poochhiye.", topics: [], suggestions: [], unknown: false };
+      }
+    }
+
+    const imgReq = !accountAsk && !timeReply ? parseImageRequest(q) : null;
     let pics: string[] = [];
     if (imgReq && !r.showOwner) {
       pics = await generateImages(imgReq.subject, imgReq.count);
@@ -119,23 +143,25 @@ const PixelgramAssistant: React.FC = () => {
       if (!pics.length) pics = imageUrls(imgReq);
       r = { ...r, text: r.lang === "en" ? `Here are ${pics.length} photos for you.` : `Ye rahe aapke ${pics.length} photos.`, topics: [], suggestions: [], unknown: false };
     }
-    const webAsk = isWebRequest(q) && !r.showOwner && pics.length === 0;
+    const webAsk = isWebRequest(q) && !r.showOwner && !accountAsk && !timeReply && pics.length === 0;
     let offline = false;
-    if (r.unknown || webAsk) {
-      const ask = webAsk ? `${q}\n(Official website ka poora URL https:// ke saath zaroor likho.)` : q;
+    if ((r.unknown || webAsk) && !accountAsk && !timeReply) {
+      const festivalPrompt = festivalOnlinePrompt(q);
+      const ask = festivalPrompt || (webAsk ? `${q}\n(Official website ka poora URL https:// ke saath zaroor likho.)` : q);
       const online = await askOnline([...historyRef.current, { role: "user", content: ask }]);
       if (!openRef.current) return;
       if (online) r = { ...r, text: online, topics: [], suggestions: [], unknown: false };
       else offline = true;
     }
     const found = extractLinks(r.text);
-    const replyLinks = pics.length ? [] : (found.length ? found : (webAsk || offline || r.unknown) ? [googleLink(q)] : []);
+    const replyLinks = pics.length || ownAccount ? [] : (found.length ? found : (webAsk || offline || r.unknown) ? [googleLink(q)] : []);
     historyRef.current = [...historyRef.current, { role: "user" as const, content: q }, { role: "assistant" as const, content: r.text }].slice(-12);
     const fullReply = speakableText(r);
     setHeard("");
     setReplyText(fullReply);
     setShowOwner(!!r.showOwner);
     setImages(pics);
+    setAccount(ownAccount);
     setLinks(replyLinks);
     setReplyVersion((version) => version + 1);
     setExpanded(true);
@@ -149,7 +175,7 @@ const PixelgramAssistant: React.FC = () => {
       if (!openRef.current) return;
       void respond(q2);
     }, (text) => STOP.test(text));
-  }, []);
+  }, [user?.id]);
 
   const askFresh = useCallback(async () => {
     qRef.current?.stop();
@@ -246,6 +272,7 @@ const PixelgramAssistant: React.FC = () => {
       setRendered(false);
       setExpanded(false);
       setReplyText("");
+      setAccount(null);
       historyRef.current = [];
       closeTimerRef.current = null;
     }, 1000);
@@ -317,7 +344,7 @@ const PixelgramAssistant: React.FC = () => {
       observer?.disconnect();
       window.removeEventListener("resize", fitSheet);
     };
-  }, [rendered, replyText, images, links, showOwner, fitSheet]);
+  }, [rendered, replyText, images, account, links, showOwner, fitSheet]);
 
   const onDragStart = (event: React.PointerEvent<HTMLElement>) => {
     if (event.pointerType === "mouse" && event.button !== 0) return;
@@ -370,8 +397,30 @@ const PixelgramAssistant: React.FC = () => {
           <div ref={chatRef} className="pg-ai-chat" aria-live="polite">
             <div ref={innerRef} className="pg-ai-inner">
               {replyText && <AnimatedReply key={replyVersion} text={replyText} />}
-              {(showOwner || images.length > 0 || links.length > 0) && (
+              {(showOwner || account || images.length > 0 || links.length > 0) && (
                 <div className="pg-ai-extras" onPointerDown={(e) => e.stopPropagation()}>
+                  {account && (
+                    <div className="pg-ai-account" aria-label="Aapka account">
+                      <div className="pg-ai-account-person">
+                        {account.avatarUrl ? (
+                          <img src={account.avatarUrl} alt={account.fullName} onLoad={fitSheet} />
+                        ) : (
+                          <span className="pg-ai-account-avatar" aria-hidden="true">{(account.fullName || account.username).charAt(0).toUpperCase()}</span>
+                        )}
+                        <div className="pg-ai-account-name">
+                          <strong>{account.fullName}</strong>
+                          <span>@{account.username}</span>
+                        </div>
+                      </div>
+                      <div className="pg-ai-account-stats">
+                        <span><strong>{account.followers}</strong>Followers</span>
+                        <span><strong>{account.following}</strong>Following</span>
+                        <span><strong>{account.posts}</strong>Posts</span>
+                        <span><strong>{account.reels}</strong>Reels</span>
+                        <span><strong>{account.videos}</strong>Videos</span>
+                      </div>
+                    </div>
+                  )}
                   {showOwner && (
                     <div className="pg-ai-owner-links">
                       <a href={OWNER.links.facebook} target="_blank" rel="noopener noreferrer">Facebook</a>

@@ -1,4 +1,7 @@
 # Requested changes
+- [x] APK AI: show the signed-in user's profile card with real follower/following/post/reel/video counts.
+- [x] APK AI: answer real local date/time (including seconds), day/month/year, and Indian festival dates; leave website and bottom-sheet behavior unchanged.
+- [ ] Run focused AI tests/build (33 tests and production build passed) and push the requested changes to GitHub main.
 - [x] Keep assistant question listening active through silence; release mic during AI speech and verify focused tests (19 passed; real-phone voice check remains unverified).
 - [x] Show resolved phone names in Admin Visitors, including summaries and search.
 - [x] Show resolved phone names in Access Token without changing token/logout behavior.
