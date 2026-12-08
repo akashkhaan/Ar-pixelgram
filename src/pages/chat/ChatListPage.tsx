@@ -6,6 +6,8 @@ import { useCall } from "@/contexts/CallContext";
 import {
   ArrowLeft,
   BadgeCheck,
+  Ban,
+  Trash2,
   Info,
   Check,
   CheckCheck,
@@ -22,6 +24,7 @@ import {
   X,
 } from "lucide-react";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import PullToRefresh from "@/components/common/PullToRefresh";
@@ -31,6 +34,8 @@ import { supabase } from "@/db/supabase";
 import useGoBack from "@/hooks/use-go-back";
 import { withTimeout } from "@/lib/withTimeout";
 import {
+  blockUser,
+  unblockUser,
   getBlockedUserIds,
   getMessagedProfiles,
   getMessages,
@@ -76,6 +81,21 @@ const ChatListPage: React.FC = () => {
   const [conversations, setConversations] = useState<ConversationItem[]>(cachedInbox?.conversations ?? []);
   // Maine kin ko block kiya hai — unka naam "Pixelgram User" dikhta hai
   const [blockedIds, setBlockedIds] = useState<Set<string>>(new Set());
+  // Long-press menu: "Delete" sirf meri list se chat hatata hai (is phone par),
+  // naya message aane par chat wapas aa jaati hai — Instagram jaisa.
+  const deletedKey = user ? `pg_deleted_chats:${user.id}` : null;
+  const [deletedChats, setDeletedChats] = useState<Record<string, string>>(() => {
+    if (!deletedKey) return {};
+    try { return JSON.parse(localStorage.getItem(deletedKey) || "{}") || {}; } catch { return {}; }
+  });
+  useEffect(() => {
+    if (!deletedKey) return;
+    try { setDeletedChats(JSON.parse(localStorage.getItem(deletedKey) || "{}") || {}); } catch { /* ignore */ }
+  }, [deletedKey]);
+  const [chatAction, setChatAction] = useState<{ profile: Profile; name: string } | null>(null);
+  const pressTimer = useRef<number | null>(null);
+  const pressStart = useRef<{ x: number; y: number } | null>(null);
+  const longPressFired = useRef(false);
   const [loading, setLoading] = useState(!cachedInbox);
   const [groups, setGroups] = useState<Awaited<ReturnType<typeof getMyGroups>>>(cachedInbox?.groups ?? []);
   const [activeGroupCalls, setActiveGroupCalls] = useState<Record<string, GroupCall>>({});
@@ -382,15 +402,84 @@ const ChatListPage: React.FC = () => {
     toast.success("Group moved back to active chats");
   };
 
+  const visibleConversations = useMemo(() => {
+    return conversations.filter((c) => {
+      const deletedAt = deletedChats[c.profile.user_id];
+      if (!deletedAt) return true;
+      return !!c.lastMessage && new Date(c.lastMessage.created_at).getTime() > new Date(deletedAt).getTime();
+    });
+  }, [conversations, deletedChats]);
+
+  const cancelPress = () => {
+    if (pressTimer.current) { window.clearTimeout(pressTimer.current); pressTimer.current = null; }
+    pressStart.current = null;
+  };
+  const openChatActions = (profile: Profile, name: string) => {
+    cancelPress();
+    longPressFired.current = true;
+    try { navigator.vibrate?.(15); } catch { /* ignore */ }
+    setChatAction({ profile, name });
+  };
+  const rowPressHandlers = (profile: Profile, name: string) => ({
+    onPointerDown: (e: React.PointerEvent) => {
+      longPressFired.current = false;
+      pressStart.current = { x: e.clientX, y: e.clientY };
+      if (pressTimer.current) window.clearTimeout(pressTimer.current);
+      pressTimer.current = window.setTimeout(() => openChatActions(profile, name), 420);
+    },
+    onPointerMove: (e: React.PointerEvent) => {
+      const st = pressStart.current;
+      if (st && (Math.abs(e.clientX - st.x) > 10 || Math.abs(e.clientY - st.y) > 10)) cancelPress();
+    },
+    onPointerUp: cancelPress,
+    onPointerLeave: cancelPress,
+    onPointerCancel: cancelPress,
+    onContextMenu: (e: React.MouseEvent) => {
+      e.preventDefault();
+      if (!longPressFired.current) openChatActions(profile, name);
+    },
+  });
+
+  const handleDeleteChat = () => {
+    if (!chatAction) return;
+    const uid = chatAction.profile.user_id;
+    const next = { ...deletedChats, [uid]: new Date().toISOString() };
+    setDeletedChats(next);
+    if (deletedKey) { try { localStorage.setItem(deletedKey, JSON.stringify(next)); } catch { /* ignore */ } }
+    setChatAction(null);
+    toast.success("Chat deleted");
+  };
+
+  const handleToggleBlock = () => {
+    if (!chatAction || !user) return;
+    const uid = chatAction.profile.user_id;
+    const wasBlocked = blockedIds.has(uid);
+    setBlockedIds((prev) => {
+      const n = new Set(prev);
+      if (wasBlocked) n.delete(uid); else n.add(uid);
+      return n;
+    });
+    setChatAction(null);
+    toast.success(wasBlocked ? "User unblocked" : "User blocked");
+    (wasBlocked ? unblockUser(user.id, uid) : blockUser(user.id, uid)).catch(() => {
+      setBlockedIds((prev) => {
+        const n = new Set(prev);
+        if (wasBlocked) n.add(uid); else n.delete(uid);
+        return n;
+      });
+      toast.error("Couldn't update block. Try again.");
+    });
+  };
+
   const filteredConversations = useMemo(() => {
-    if (!searchQuery.trim()) return conversations;
+    if (!searchQuery.trim()) return visibleConversations;
     const q = searchQuery.toLowerCase();
-    return conversations.filter(
+    return visibleConversations.filter(
       (c) =>
         c.profile.username.toLowerCase().includes(q) ||
         (c.profile.full_name && c.profile.full_name.toLowerCase().includes(q))
     );
-  }, [conversations, searchQuery]);
+  }, [visibleConversations, searchQuery]);
 
   const filteredGroups = useMemo(() => {
     if (!searchQuery.trim()) return activeGroups;
@@ -1563,7 +1652,15 @@ const ChatListPage: React.FC = () => {
                           <div
                             key={profile.id}
                             className={`row ${isUnread ? "unread" : ""}`}
-                            style={{ ["--d" as any]: idx }}
+                            style={{ ["--d" as any]: idx, WebkitTouchCallout: "none", userSelect: "none" } as React.CSSProperties}
+                            {...rowPressHandlers(profile, rowName)}
+                            onClickCapture={(e) => {
+                              if (longPressFired.current) {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                longPressFired.current = false;
+                              }
+                            }}
                             onClick={() => navigate(`/chat/${profile.user_id}`)}
                           >
                             {/* Avatar with gradient ring when unread */}
@@ -1695,6 +1792,40 @@ const ChatListPage: React.FC = () => {
             </div>
 
   
+            {chatAction && createPortal(
+              <div className="pg-chat-actions" onClick={() => setChatAction(null)}>
+                <div className="pg-ca-sheet" onClick={(e) => e.stopPropagation()}>
+                  <div className="pg-ca-grab" />
+                  <div className="pg-ca-title">{chatAction.name}</div>
+                  <button type="button" className="pg-ca-btn danger" onClick={handleToggleBlock}>
+                    <Ban className="w-5 h-5" />
+                    <span>{blockedIds.has(chatAction.profile.user_id) ? "Unblock user" : "Block user"}</span>
+                  </button>
+                  <button type="button" className="pg-ca-btn danger" onClick={handleDeleteChat}>
+                    <Trash2 className="w-5 h-5" />
+                    <span>Delete</span>
+                  </button>
+                  <button type="button" className="pg-ca-btn cancel" onClick={() => setChatAction(null)}>
+                    Cancel
+                  </button>
+                </div>
+                <style>{`
+                  .pg-chat-actions { position:fixed; inset:0; z-index:9999; background:rgba(0,0,0,.45); display:flex; align-items:flex-end; justify-content:center; animation:pgCaFade .14s ease-out both; }
+                  .pg-ca-sheet { width:100%; max-width:520px; background:#fff; color:#111; border-radius:22px 22px 0 0; padding:8px 14px calc(14px + env(safe-area-inset-bottom)); animation:pgCaUp .18s cubic-bezier(.2,.9,.3,1) both; }
+                  .dark .pg-ca-sheet { background:#1c1830; color:#fff; }
+                  .pg-ca-grab { width:38px; height:4px; border-radius:4px; background:rgba(127,127,127,.4); margin:4px auto 10px; }
+                  .pg-ca-title { text-align:center; font-weight:700; font-size:15px; opacity:.7; padding-bottom:8px; }
+                  .pg-ca-btn { width:100%; display:flex; align-items:center; justify-content:center; gap:10px; padding:14px; border-radius:14px; font-weight:700; font-size:16px; background:rgba(127,127,127,.1); margin-top:8px; transition:transform .08s; }
+                  .pg-ca-btn:active { transform:scale(.97); }
+                  .pg-ca-btn.danger { color:#ed4956; }
+                  .pg-ca-btn.cancel { background:transparent; opacity:.8; }
+                  @keyframes pgCaFade { from { opacity:0; } }
+                  @keyframes pgCaUp { from { transform:translateY(100%); } }
+                `}</style>
+              </div>,
+              document.body
+            )}
+
             {/* NEW MESSAGE / CREATE GROUP DRAWER (#newc) */}
             <section id="newc" className={showNewChatDrawer ? "open" : ""} aria-hidden={!showNewChatDrawer}>
               <div className="ch">
