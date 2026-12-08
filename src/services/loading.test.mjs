@@ -68,11 +68,13 @@ test('inbox rows become available before hanging presence and group-call request
   }).outputText;
   const AsyncFunction = Object.getPrototypeOf(async function() {}).constructor;
   const states = [];
+  const saved = [];
   const pending = new Promise(() => {});
   const contact = { id: 'profile-friend', user_id: 'friend' };
   const values = {
     user: { id: 'self' }, getMutualFollows: async () => [], getMessagedProfiles: async () => [contact],
     getMyGroups: async () => [], withTimeout: p => p, setGroups: () => {},
+    getBlockedUserIds: async () => [], setBlockedIds: () => {}, writeScreenCache: (...args) => saved.push(args),
     getActiveGroupCallsForUser: () => pending, setActiveGroupCalls: () => {}, loadNotes: () => {},
     setAllContacts: () => {}, getMessages: async (a,b,limit) => { assert.equal(limit,1); return [{ id: 'latest', created_at: '2026-11-01T06:00:00Z' }]; },
     getUnreadCount: async () => 2, setConversations: rows => states.push(rows), setLoading: v => states.push(v),
@@ -83,4 +85,8 @@ test('inbox rows become available before hanging presence and group-call request
   assert.equal(states[0][0].lastMessage.id, 'latest');
   assert.equal(states[0][0].unreadCount, 2);
   assert.equal(states[1], false);
+  // Inbox agli baar turant dikhe: poora data memory me, storage me message text ke bina.
+  assert.equal(saved[0][0], 'chats:self');
+  assert.equal(saved[0][1].conversations[0].lastMessage.id, 'latest');
+  assert.equal(saved[0][2].conversations[0].lastMessage, null);
 });

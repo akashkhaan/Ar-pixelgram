@@ -20,6 +20,8 @@ const { createRoot } = require('react-dom/client');
 const { act } = React.act ? React : require('react-dom/test-utils');
 const searches = [];
 let feeds = 0;
+let feedGate = null;
+const screenCache = new Map();
 let voiceStarts = 0;
 let recognition;
 const row = { id: 'video-one', title: 'Na mohabbat na dosti ke liye', video_url: '', duration_sec: 23, visibility: 'public', views_count: 27, created_at: '2026-11-01', profile: { username: 'akash_57' } };
@@ -30,11 +32,12 @@ const mocks = {
   '@/components/common/InstagramShareSheet': { __esModule: true, default: () => null },
   '@/components/ui/avatar': { Avatar: passthrough, AvatarFallback: passthrough, AvatarImage: () => null },
   '@/services/videos': {
-    getVideosFeed: async () => { feeds++; return [row]; },
+    getVideosFeed: async () => { feeds++; if (feedGate) await feedGate; return [row]; },
     searchVideos: async q => { searches.push(q); return [row]; },
     formatVideoViews: n => String(n), formatDuration: () => '0:23', timeAgoHi: () => '',
   },
   'sonner': { toast: { error: () => {} } },
+  '@/lib/screenCache': { readScreenCache: key => screenCache.get(key) ?? null, writeScreenCache: (key, value) => { screenCache.set(key, value); } },
   './GlassSearch.css': {},
 };
 
@@ -134,4 +137,17 @@ test('the existing Hindi voice transcript still updates the input and video sear
     assert.equal(document.querySelector('input').value, 'मोहब्बत');
     assert.equal(searches.at(-1), 'मोहब्बत');
   });
+});
+test('reopening Videos shows the last videos at once, with no loading state, while fresh ones are still on the way', async () => {
+  screenCache.clear();
+  await mounted(async () => { await act(async () => wait(20)); });
+  assert.equal(screenCache.get('videos')[0].id, 'video-one');
+  feedGate = new Promise(() => {});
+  try {
+    await mounted(async () => {
+      assert.ok(document.body.textContent.includes(row.title));
+      assert.ok(!document.body.textContent.includes('लोड हो रहा है'));
+    });
+  } finally { feedGate = null; }
+  screenCache.clear();
 });

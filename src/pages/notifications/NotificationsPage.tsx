@@ -1,3 +1,4 @@
+import { readScreenCache, writeScreenCache } from '@/lib/screenCache';
 import React, { useCallback, useEffect, useState, useMemo } from 'react';
 import { useStoryUsers } from '@/hooks/useStoryUsers';
 import { ArrowLeft, Bell, CheckCheck, Loader2 } from 'lucide-react';
@@ -335,8 +336,10 @@ const NotificationsPage: React.FC = () => {
   const storyUsers = useStoryUsers();
   const goBack = useGoBack('/home');
 
-  const [notifications, setNotifications] = useState<Notification[]>([]);
-  const [loading, setLoading] = useState(true);
+  // Pichhli baar ki notifications turant dikhao; nayi peeche se aakar badal deti hain.
+  const [cachedNotifs] = useState(() => readScreenCache<Notification[]>(user ? `notifs:${user.id}` : null));
+  const [notifications, setNotifications] = useState<Notification[]>(cachedNotifs ?? []);
+  const [loading, setLoading] = useState(!cachedNotifs);
   const [followMap, setFollowMap] = useState<Record<string, 'accepted' | 'pending' | null>>({});
   const [followLoading, setFollowLoading] = useState<Record<string, boolean>>({});
 
@@ -349,6 +352,7 @@ const NotificationsPage: React.FC = () => {
     try {
       const notifs = await withTimeout(getNotifications(user.id), 20000);
       setNotifications(notifs);
+      writeScreenCache(`notifs:${user.id}`, notifs);
       setLoading(false);
 
       // Fetch follow status for all actors in the notifications list

@@ -1,3 +1,4 @@
+import { readScreenCache, writeScreenCache } from '@/lib/screenCache';
 import { SITE_ORIGIN } from '@/lib/shareLinks';
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
@@ -60,8 +61,11 @@ const StoriesPage: React.FC = () => {
   const { user } = useAuth();
   const { t } = useLanguage();
   const navigate = useNavigate();
-  const [stories, setStories] = useState<Story[]>([]);
-  const [loading, setLoading] = useState(true);
+  // Pichhli baar ki stories aur post turant dikhao; naye peeche se aakar badal dete hain.
+  const [cachedStories] = useState(() => readScreenCache<Story[]>(user ? `stories:${user.id}` : null));
+  const [cachedPosts] = useState(() => readScreenCache<Post[]>(user ? `posts:${user.id}` : null));
+  const [stories, setStories] = useState<Story[]>(cachedStories ?? []);
+  const [loading, setLoading] = useState(!cachedStories);
   const [uploading, setUploading] = useState(false);
   const [viewerUserId, setViewerUserId] = useState<string | null>(null);
   // Story khuli ho to Android me time wali patti ke peeche tak full screen
@@ -96,8 +100,8 @@ const StoriesPage: React.FC = () => {
   const [resolvedSharedMap, setResolvedSharedMap] = useState<Record<string, SharedStoryRef>>({});
   const videoViewerRef = useRef<HTMLVideoElement>(null);
   const storyAudioRef = useRef<HTMLAudioElement>(null);
-  const [posts, setPosts] = useState<Post[]>([]);
-  const [postsLoading, setPostsLoading] = useState(true);
+  const [posts, setPosts] = useState<Post[]>(cachedPosts ?? []);
+  const [postsLoading, setPostsLoading] = useState(!cachedPosts);
   const [postsPage, setPostsPage] = useState(0);
   const [hasMorePosts, setHasMorePosts] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -106,7 +110,7 @@ const StoriesPage: React.FC = () => {
   useEffect(() => {
     if (!user) return;
     withTimeout(getFeedStories(user.id), 20000)
-      .then(s => { setStories(s); })
+      .then(s => { setStories(s); writeScreenCache(`stories:${user.id}`, s); })
       .catch((e) => { console.error('stories load failed', e); })
       .finally(() => { setLoading(false); });
   }, [user]);
@@ -114,9 +118,9 @@ const StoriesPage: React.FC = () => {
   // Load posts feed (shown below the stories row)
   useEffect(() => {
     if (!user) return;
-    setPostsLoading(true);
+    setPostsLoading(!readScreenCache<Post[]>(`posts:${user.id}`));
     withTimeout(getAllPosts(0, POSTS_PAGE_SIZE, user.id), 20000)
-      .then(p => { setPosts(p); setPostsPage(0); setHasMorePosts(p.length === POSTS_PAGE_SIZE); })
+      .then(p => { setPosts(p); setPostsPage(0); setHasMorePosts(p.length === POSTS_PAGE_SIZE); writeScreenCache(`posts:${user.id}`, p); })
       .catch(e => { console.error('posts load failed', e); })
       .finally(() => setPostsLoading(false));
   }, [user]);

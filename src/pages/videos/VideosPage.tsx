@@ -1,3 +1,4 @@
+import { readScreenCache, writeScreenCache } from '@/lib/screenCache';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import MobileLayout from '@/components/layouts/MobileLayout';
@@ -32,20 +33,25 @@ const VideosPage: React.FC = () => {
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const debounced = useDebounce(query, 300);
-  const [videos, setVideos] = useState<AppVideo[]>([]);
-  const [loading, setLoading] = useState(true);
+  // Pichhli baar ke video turant dikhao; naye peeche se aakar badal dete hain.
+  const [videos, setVideos] = useState<AppVideo[]>(() => readScreenCache<AppVideo[]>('videos') ?? []);
+  const [loading, setLoading] = useState(() => !readScreenCache<AppVideo[]>('videos'));
   const [listening, setListening] = useState(false);
   const [sharingVideo, setSharingVideo] = useState<AppVideo | null>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
 
   const load = useCallback(async (q: string) => {
-    setLoading(true);
+    const searching = !!q.trim();
+    const saved = searching ? null : readScreenCache<AppVideo[]>('videos');
+    if (saved) setVideos(saved);
+    setLoading(!saved);
     try {
-      const rows = q.trim() ? await searchVideos(q) : await getVideosFeed(40, 0);
+      const rows = searching ? await searchVideos(q) : await getVideosFeed(40, 0);
       setVideos(rows);
+      if (!searching) writeScreenCache('videos', rows);
     } catch (e) {
       console.error('videos load failed', e);
-      setVideos([]);
+      if (!saved) setVideos([]);
     } finally {
       setLoading(false);
     }

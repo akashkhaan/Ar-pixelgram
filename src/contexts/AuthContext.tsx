@@ -1,3 +1,4 @@
+import { clearScreenCache } from '@/lib/screenCache';
 import { clearSessionMarks, heartbeat } from '@/services/loginSessions';
 import { saveCurrentAccount } from '@/lib/savedAccounts';
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
@@ -260,6 +261,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const signOut = async () => {
     if (user?.id) { await setOnlineStatus(user.id, false).catch(() => {}); }
     await supabase.auth.signOut();
+    clearScreenCache();
     setUser(null);
     setProfile(null);
   };

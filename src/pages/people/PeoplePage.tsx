@@ -8,6 +8,7 @@ import type { Profile } from '@/types/types';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import GlassSearch from '@/components/common/GlassSearch';
+import { readScreenCache, writeScreenCache } from '@/lib/screenCache';
 
 const VerifiedIcon: React.FC = () => (
   <svg
@@ -148,14 +149,19 @@ const playProfileOpen = (item: HTMLElement, hue: number, go: () => void) => {
   });
 };
 
+type PeopleCache = { profiles: Profile[]; followMap: Record<string, 'accepted' | 'pending' | null> };
+
 const PeoplePage: React.FC = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const [profiles, setProfiles] = useState<Profile[]>([]);
-  const [filtered, setFiltered] = useState<Profile[]>([]);
+  // Pichhli baar ki list turant dikhao; naya data peeche se aakar badal deta hai.
+  const cacheKey = user ? `people:${user.id}` : null;
+  const [cached] = useState(() => readScreenCache<PeopleCache>(cacheKey));
+  const [profiles, setProfiles] = useState<Profile[]>(cached?.profiles ?? []);
+  const [filtered, setFiltered] = useState<Profile[]>(cached?.profiles ?? []);
   const [search, setSearch] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [followMap, setFollowMap] = useState<Record<string, 'accepted' | 'pending' | null>>({});
+  const [loading, setLoading] = useState(!cached);
+  const [followMap, setFollowMap] = useState<Record<string, 'accepted' | 'pending' | null>>(cached?.followMap ?? {});
   const followMapRef = React.useRef(followMap);
   followMapRef.current = followMap;
   const [followLoading, setFollowLoading] = useState<Record<string, boolean>>({});
@@ -166,12 +172,15 @@ const PeoplePage: React.FC = () => {
       const others = all.filter(p => p.user_id !== user?.id);
       setProfiles(others);
       setFiltered(others);
+      setLoading(false);
 
       if (user) {
         const statusEntries = await Promise.all(
           others.map(async p => [p.user_id, await getFollowStatus(user.id, p.user_id)] as [string, 'accepted' | 'pending' | null])
         );
-        setFollowMap(Object.fromEntries(statusEntries));
+        const map = Object.fromEntries(statusEntries);
+        setFollowMap(map);
+        writeScreenCache<PeopleCache>(`people:${user.id}`, { profiles: others, followMap: map });
       }
     } catch (err) {
       console.error('Failed to load profiles:', err);

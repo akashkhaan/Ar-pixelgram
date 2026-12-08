@@ -51,6 +51,7 @@ import ViewNoteModal from "@/components/chat/ViewNoteModal";
 import type { GroupCall } from "@/types/groups";
 import type { Message, Profile } from "@/types/types";
 import GlassSearch from '@/components/common/GlassSearch';
+import { readScreenCache, writeScreenCache } from '@/lib/screenCache';
 import { RESTRICTED_DISPLAY_NAME, isAccountRestricted } from '@/lib/accountStatus';
 
 interface ConversationItem {
@@ -58,6 +59,8 @@ interface ConversationItem {
   lastMessage: Message | null;
   unreadCount: number;
 }
+
+type InboxCache = { conversations: ConversationItem[]; groups: Awaited<ReturnType<typeof getMyGroups>> };
 
 const ChatListPage: React.FC = () => {
   const { user, profile: myProfile } = useAuth();
@@ -68,11 +71,13 @@ const ChatListPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const goBack = useGoBack("/home");
 
-  const [conversations, setConversations] = useState<ConversationItem[]>([]);
+  // Pichhli baar ka inbox turant dikhao; naya data peeche se aakar badal deta hai.
+  const [cachedInbox] = useState(() => readScreenCache<InboxCache>(user ? `chats:${user.id}` : null));
+  const [conversations, setConversations] = useState<ConversationItem[]>(cachedInbox?.conversations ?? []);
   // Maine kin ko block kiya hai — unka naam "Pixelgram User" dikhta hai
   const [blockedIds, setBlockedIds] = useState<Set<string>>(new Set());
-  const [loading, setLoading] = useState(true);
-  const [groups, setGroups] = useState<Awaited<ReturnType<typeof getMyGroups>>>([]);
+  const [loading, setLoading] = useState(!cachedInbox);
+  const [groups, setGroups] = useState<Awaited<ReturnType<typeof getMyGroups>>>(cachedInbox?.groups ?? []);
   const [activeGroupCalls, setActiveGroupCalls] = useState<Record<string, GroupCall>>({});
   const [chatFilter, setChatFilter] = useState<"all" | "unread" | "groups" | "requests">("all");
   const [onlineStatuses, setOnlineStatuses] = useState<Record<string, { is_online: boolean; last_seen_at?: string }>>({});
@@ -83,7 +88,7 @@ const ChatListPage: React.FC = () => {
   const [showNewChatDrawer, setShowNewChatDrawer] = useState(false);
   const [selectedPeople, setSelectedPeople] = useState<Profile[]>([]);
   const [peopleSearchQuery, setPeopleSearchQuery] = useState("");
-  const [allContacts, setAllContacts] = useState<Profile[]>([]);
+  const [allContacts, setAllContacts] = useState<Profile[]>(() => (cachedInbox?.conversations ?? []).map(c => c.profile));
   const [searchedProfiles, setSearchedProfiles] = useState<Profile[]>([]);
   const [isSearchingPeople, setIsSearchingPeople] = useState(false);
   const [isCreatingChatOrGroup, setIsCreatingChatOrGroup] = useState(false);
@@ -218,16 +223,22 @@ const ChatListPage: React.FC = () => {
         })
       );
 
-      setConversations(
-        convs.sort((a, b) => {
-          if (!a.lastMessage && !b.lastMessage) return 0;
-          if (!a.lastMessage) return 1;
-          if (!b.lastMessage) return -1;
-          return (
-            new Date(b.lastMessage.created_at).getTime() -
-            new Date(a.lastMessage.created_at).getTime()
-          );
-        })
+      convs.sort((a, b) => {
+        if (!a.lastMessage && !b.lastMessage) return 0;
+        if (!a.lastMessage) return 1;
+        if (!b.lastMessage) return -1;
+        return (
+          new Date(b.lastMessage.created_at).getTime() -
+          new Date(a.lastMessage.created_at).getTime()
+        );
+      });
+      setConversations(convs);
+      // Padha hua message text sirf memory me rehta hai; phone ki storage me
+      // sirf naam aur kram jata hai taaki chat ka text kahin save na ho.
+      writeScreenCache<InboxCache>(
+        `chats:${user.id}`,
+        { conversations: convs, groups: groupList },
+        { conversations: convs.map(c => ({ ...c, lastMessage: null })), groups: groupList },
       );
 
       setLoading(false);
