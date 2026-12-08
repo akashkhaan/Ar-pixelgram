@@ -100,8 +100,8 @@ const StoryEditor: React.FC<StoryEditorProps> = ({
   // The APK already places this non-overlay editor below the status bar.
   // Adding the CSS safe-area again pushes both toolbars too far down.
   const topControlPadding = typeof window !== 'undefined' && 'AndroidStatusBar' in window
-    ? '14px'
-    : 'calc(env(safe-area-inset-top, 0px) + 14px)';
+    ? '44px'
+    : 'calc(env(safe-area-inset-top, 0px) + 24px)';
 
   return createPortal(
     <div className="fixed inset-0 z-[70] bg-black select-none" style={{ height: '100dvh' }}>
