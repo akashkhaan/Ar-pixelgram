@@ -30,6 +30,8 @@ import { createVideo, uploadVideoFile, uploadVideoThumbnail } from '@/services/v
 import type { MusicTrack } from '@/services/music';
 import MusicPickerSheet from '@/components/reels/MusicPickerSheet';
 import MusicTrimmer from '@/components/reels/MusicTrimmer';
+import GallerySheet from '@/components/reels/GallerySheet';
+import { canUseInAppGallery, hasGalleryAccess, loadGallery, loadThumb } from '@/services/deviceGallery';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -99,6 +101,8 @@ const CreateReelPage: React.FC = () => {
 
   // Gallery inputs
   const galleryInputRef = useRef<HTMLInputElement>(null);
+  const [galleryOpen, setGalleryOpen] = useState(false);
+  const [galleryThumb, setGalleryThumb] = useState<string | null>(null);
   const coverInputRef = useRef<HTMLInputElement>(null);
 
   // Selected media
@@ -148,6 +152,22 @@ const CreateReelPage: React.FC = () => {
   useEffect(() => {
     void requestNotificationPermission();
   }, []);
+
+  // Pre-load the in-app gallery so it opens instantly (only when access was already given)
+  useEffect(() => {
+    if (step !== 'camera' || !canUseInAppGallery()) return;
+    let alive = true;
+    void hasGalleryAccess().then(async (granted) => {
+      if (!granted || !alive) return;
+      const items = await loadGallery().catch(() => []);
+      if (items[0] && alive) {
+        items.slice(0, 18).forEach((it) => void loadThumb(it).catch(() => {}));
+        const thumb = await loadThumb(items[0]).catch(() => null);
+        if (alive && thumb) setGalleryThumb(thumb);
+      }
+    });
+    return () => { alive = false; };
+  }, [step]);
 
   // Audio passed from Song page
   useEffect(() => {
@@ -349,6 +369,12 @@ const CreateReelPage: React.FC = () => {
 
       mediaRecorderRef.current = recorder;
       recorder.start(100);
+      // Play the selected song while recording, from the chosen start point
+      const song = audioPreviewRef.current;
+      if (song && track?.previewUrl) {
+        song.currentTime = startMs / 1000;
+        void song.play().catch(() => {});
+      }
       recordStartedAtRef.current = Date.now();
       setIsRecording(true);
       setRecordDuration(0);
@@ -377,6 +403,7 @@ const CreateReelPage: React.FC = () => {
     if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
       mediaRecorderRef.current.stop();
     }
+    audioPreviewRef.current?.pause();
     setIsRecording(false);
   };
 
@@ -590,7 +617,32 @@ const CreateReelPage: React.FC = () => {
   // Music handlers
   const handleTrackSelect = (selected: MusicTrack) => {
     setPickerOpen(false);
+    if (!mediaPreview) {
+      // On the camera: use the song right away so it plays while recording
+      setTrack(selected);
+      setStartMs(0);
+      setMuteOriginal(true);
+      toast.success(`Music added: ${selected.title}`);
+      return;
+    }
     setTrimTrack(selected);
+  };
+
+  const openGallery = () => {
+    if (canUseInAppGallery()) {
+      setGalleryOpen(true);
+      return;
+    }
+    galleryInputRef.current?.click();
+  };
+
+  const handleGalleryPick = (file: File, type: 'image' | 'video') => {
+    if ((activeMode === 'reel' || activeMode === 'video') && type !== 'video') {
+      toast.error('Kripya video select karein');
+      return;
+    }
+    setGalleryOpen(false);
+    handleMediaLoaded(file, type);
   };
 
   const handleDoneTrim = ({
@@ -808,7 +860,7 @@ const CreateReelPage: React.FC = () => {
                   </button>
                   <button
                     type="button"
-                    onClick={handleGalleryClick}
+                    onClick={openGallery}
                     className="px-5 py-2.5 rounded-full bg-white/10 text-white text-xs font-bold shadow-lg active:scale-95 transition-all flex items-center justify-center gap-2"
                   >
                     <ImageIcon className="w-4 h-4" />
@@ -906,7 +958,7 @@ const CreateReelPage: React.FC = () => {
             {/* Effects button (opens effects search) */}
             <button
               type="button"
-              onClick={() => openEffects(true)}
+              onClick={() => openEffects(false)}
               className={`cam-glass-btn ${selectedEffect.id !== 'none' ? 'cam-glass-btn-active' : ''}`}
               aria-label="Effects"
               title="Effects"
@@ -940,13 +992,15 @@ const CreateReelPage: React.FC = () => {
             {/* SHUTTER ROW: Gallery left, Shutter center, Flip right */}
             <div className="w-full max-w-sm px-8 flex items-center justify-between">
               {/* Gallery Button */}
-              <label
-                htmlFor="creator-gallery-input"
-                className={`cam-side-btn rounded-2xl cursor-pointer transition-opacity duration-200 ${isRecording ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}
+              <button
+                type="button"
+                onClick={openGallery}
+                className={`cam-side-btn cam-gallery-btn rounded-2xl transition-opacity duration-200 ${isRecording ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}
                 title="Open Gallery"
+                aria-label="Open Gallery"
               >
-                <ImageIcon className="w-5 h-5 text-white" />
-              </label>
+                {galleryThumb ? <img src={galleryThumb} alt="" className="cam-gallery-thumb" /> : <ImageIcon className="w-5 h-5 text-white" />}
+              </button>
 
               {/* Shutter Button: hold to record, slide up to zoom */}
               <div className="relative flex items-center justify-center w-[96px] h-[96px]">
@@ -1016,24 +1070,21 @@ const CreateReelPage: React.FC = () => {
 
             {/* MODES SWITCHER: POST | STORY | REELS | VIDEO */}
             <div className={`w-full flex items-center justify-center pt-1 transition-opacity duration-200 ${isRecording ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
-              <div className="flex items-center gap-1 p-1 rounded-full bg-white/[0.08] backdrop-blur-2xl border border-white/10 text-[11px] font-bold tracking-widest uppercase">
-                {(['post', 'story', 'reel', 'video'] as Mode[]).map((m) => {
-                  const isActive = activeMode === m;
-                  return (
-                    <button
-                      key={m}
-                      type="button"
-                      onClick={() => setActiveMode(m)}
-                      className={`relative px-4 py-2 rounded-full transition-all duration-300 ${
-                        isActive
-                          ? 'bg-white text-black shadow-[0_4px_20px_rgba(255,255,255,0.35)]'
-                          : 'text-white/55 hover:text-white'
-                      }`}
-                    >
-                      <span>{m === 'reel' ? 'REELS' : m}</span>
-                    </button>
-                  );
-                })}
+              <div className="cam-modes">
+                <span
+                  className="cam-modes-pill"
+                  style={{ transform: `translateX(${(['post', 'story', 'reel', 'video'] as Mode[]).indexOf(activeMode) * 100}%)` }}
+                />
+                {(['post', 'story', 'reel', 'video'] as Mode[]).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setActiveMode(m)}
+                    className={`cam-mode ${activeMode === m ? 'cam-mode-on' : ''}`}
+                  >
+                    {m === 'reel' ? 'REELS' : m.toUpperCase()}
+                  </button>
+                ))}
               </div>
             </div>
           </div>
@@ -1384,8 +1435,17 @@ const CreateReelPage: React.FC = () => {
       )}
 
       {/* Music Picker Sheet */}
+      <GallerySheet
+        open={galleryOpen}
+        onClose={() => setGalleryOpen(false)}
+        only={activeMode === 'reel' || activeMode === 'video' ? 'video' : undefined}
+        onPick={handleGalleryPick}
+        onBrowseFiles={() => { setGalleryOpen(false); galleryInputRef.current?.click(); }}
+      />
+
       <MusicPickerSheet
         open={pickerOpen}
+        preload={step === 'camera'}
         onClose={() => setPickerOpen(false)}
         onSelect={handleTrackSelect}
       />

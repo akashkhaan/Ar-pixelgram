@@ -172,6 +172,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(BackgroundUploadPlugin.class);
         registerPlugin(AppUpdatePlugin.class);
         registerPlugin(DeviceMusicPlugin.class);
+        registerPlugin(DeviceGalleryPlugin.class);
         registerPlugin(QuietMicPlugin.class);
         registerPlugin(WakeWordPlugin.class);
         registerPlugin(ScreenAwakePlugin.class);

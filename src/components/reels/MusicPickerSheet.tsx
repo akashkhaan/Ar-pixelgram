@@ -44,6 +44,8 @@ interface Props {
   onClose: () => void;
   /** When user confirms track to trim */
   onSelect: (track: MusicTrack) => void;
+  /** Load songs in the background (sheet stays hidden) so it opens instantly */
+  preload?: boolean;
 }
 
 type Tab = 'foryou' | 'trending' | 'saved' | 'original';
@@ -78,7 +80,9 @@ const POPULAR_COUNTRIES = [
   { code: 'CN', name: 'China' },
 ];
 
-const MusicPickerSheet: React.FC<Props> = ({ open, onClose, onSelect }) => {
+const MusicPickerSheet: React.FC<Props> = ({ open, onClose, onSelect, preload = false }) => {
+  // "warm" = data loaded (open or pre-loading); the sheet only shows when open
+  const warm = open || preload;
   const [tab, setTab] = useState<Tab>('foryou');
   const [query, setQuery] = useState('');
   const [tracks, setTracks] = useState<MusicTrack[]>([]);
@@ -128,7 +132,7 @@ const MusicPickerSheet: React.FC<Props> = ({ open, onClose, onSelect }) => {
 
   // Detect location
   useEffect(() => {
-    if (!open) return;
+    if (!warm) return;
     let active = true;
     setLocationLoading(true);
     detectMusicLocale()
@@ -143,11 +147,11 @@ const MusicPickerSheet: React.FC<Props> = ({ open, onClose, onSelect }) => {
     return () => {
       active = false;
     };
-  }, [open]);
+  }, [warm]);
 
   // Load trending and personalized tracks
   useEffect(() => {
-    if (!open) return;
+    if (!warm) return;
     const ac = new AbortController();
     getTrendingMusic(ac.signal, locale).then((list) => {
       if (!ac.signal.aborted) {
@@ -158,7 +162,7 @@ const MusicPickerSheet: React.FC<Props> = ({ open, onClose, onSelect }) => {
       }
     });
     return () => ac.abort();
-  }, [open, locale]);
+  }, [warm, locale]);
 
   // Debounced search (unlimited results from A to Z)
   useEffect(() => {
@@ -307,7 +311,7 @@ const MusicPickerSheet: React.FC<Props> = ({ open, onClose, onSelect }) => {
     toast.success(`Music location set to ${name}!`);
   };
 
-  if (!open) return null;
+  if (!warm) return null;
 
   // Decide current display list
   let displayList: MusicTrack[] = [];
@@ -326,7 +330,10 @@ const MusicPickerSheet: React.FC<Props> = ({ open, onClose, onSelect }) => {
   const featured = trendingTracks.slice(0, 5);
 
   return (
-    <div className="fixed inset-0 z-[75] bg-black text-white flex flex-col font-sans select-none animate-in slide-in-from-bottom-8 fade-in duration-300 ease-out">
+    <div
+      className={`fixed inset-0 z-[75] bg-black text-white flex flex-col font-sans select-none will-change-transform transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${open ? 'translate-y-0 opacity-100' : 'translate-y-full opacity-0 pointer-events-none'} ${open && !preload ? 'animate-in slide-in-from-bottom-8 fade-in' : ''}`}
+      aria-hidden={!open}
+    >
       {/* Top Search & Action Bar */}
       <div
         className="px-4 pb-2 border-b border-white/10 space-y-2.5"
