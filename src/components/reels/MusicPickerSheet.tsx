@@ -326,7 +326,7 @@ const MusicPickerSheet: React.FC<Props> = ({ open, onClose, onSelect }) => {
   const featured = trendingTracks.slice(0, 5);
 
   return (
-    <div className="fixed inset-0 z-[75] bg-black text-white flex flex-col font-sans select-none">
+    <div className="fixed inset-0 z-[75] bg-black text-white flex flex-col font-sans select-none animate-in slide-in-from-bottom-8 fade-in duration-300 ease-out">
       {/* Top Search & Action Bar */}
       <div
         className="px-4 pb-2 border-b border-white/10 space-y-2.5"

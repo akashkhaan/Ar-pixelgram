@@ -1,7 +1,8 @@
 import { startNativeBackgroundUpload, supportsNativeBackgroundUpload } from '@/services/nativeBackgroundUpload';
 import useGoBack from '@/hooks/use-go-back';
 import { NO_EFFECT, renderEffect, createEffectRecordingStream, recordingFileExtension, type CameraEffect } from './cameraEffects';
-import { EffectsBrowser, EffectsCarousel } from '@/components/reels/EffectsBrowser';
+import { EffectsBrowser } from '@/components/reels/EffectsBrowser';
+import './createReel.css';
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -14,14 +15,12 @@ import {
   Pause,
   ChevronRight,
   Sparkles,
-  Search,
   Wand2,
   Check,
   Camera,
   RotateCw,
   Scissors,
   ImagePlus,
-  Clock,
   Send,
   SlidersHorizontal,
 } from 'lucide-react';
@@ -67,29 +66,36 @@ const CreateReelPage: React.FC = () => {
   const [cameraReady, setCameraReady] = useState(false);
   const [frontCamera, setFrontCamera] = useState(true);
 
-  // Camera effects only; duration and other controls keep their existing state.
-  const [showEffectsShelf, setShowEffectsShelf] = useState(false);
+  // Camera effects (opened from the top-right effects button)
   const [selectedEffect, setSelectedEffect] = useState<CameraEffect>(NO_EFFECT);
   const [showEffectsSearchModal, setShowEffectsSearchModal] = useState(false);
   const [searchEffectsInitially, setSearchEffectsInitially] = useState(false);
   const [savedEffects, setSavedEffects] = useState<string[]>([]);
   const effectCanvasRef = useRef<HTMLCanvasElement>(null);
   const recordingCaptureRef = useRef<MediaStream | null>(null);
-  const [showDurationModal, setShowDurationModal] = useState(false);
-  const [customDurationInput, setCustomDurationInput] = useState(30);
   const toggleSavedEffect = (id: string) => setSavedEffects((ids) => ids.includes(id) ? ids.filter((saved) => saved !== id) : [...ids, id]);
   const openEffects = (search = false) => { setSearchEffectsInitially(search); setShowEffectsSearchModal(true); };
 
   // Recording
   const [isRecording, setIsRecording] = useState(false);
   const [recordDuration, setRecordDuration] = useState(0);
-  const [maxRecordDuration, setMaxRecordDuration] = useState(30); // 15, 30, 60s
+  const maxRecordDuration = 60; // seconds per hold-to-record clip
   const recordTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const isHoldingShutterRef = useRef(false);
+  const recordStartedAtRef = useRef(0);
 
-  // Countdown timer (0, 3, 10s)
-  const [countdownTimer, setCountdownTimer] = useState(0);
-  const [countdownActive, setCountdownActive] = useState<number | null>(null);
+  // Hold-and-slide-up zoom (hardware zoom when the camera supports it, otherwise digital)
+  const [zoomMode, setZoomMode] = useState<'unknown' | 'hardware' | 'digital'>('unknown');
+  const [zoomLevel, setZoomLevel] = useState(1);
+  const zoomRef = useRef(1);
+  const hwZoomRangeRef = useRef<{ min: number; max: number } | null>(null);
+  const zoomFrameRef = useRef(0);
+  const holdStartYRef = useRef(0);
+  const MAX_ZOOM = 5;
+
+  // Smooth camera flip: freeze the last frame while the other camera opens
+  const [flipping, setFlipping] = useState(false);
+  const [flipSnapshot, setFlipSnapshot] = useState<string | null>(null);
 
   // Gallery inputs
   const galleryInputRef = useRef<HTMLInputElement>(null);
@@ -177,6 +183,35 @@ const CreateReelPage: React.FC = () => {
       streamRef.current = stream;
       setHasCameraPermission(true);
 
+      // Zoom support: real camera zoom if available, else digital (canvas) zoom
+      zoomRef.current = 1;
+      setZoomLevel(1);
+      try {
+        const videoTrack = stream.getVideoTracks()[0];
+        const caps = (videoTrack?.getCapabilities?.() || {}) as { zoom?: { min: number; max: number } };
+        if (caps.zoom && caps.zoom.max > caps.zoom.min) {
+          hwZoomRangeRef.current = { min: caps.zoom.min, max: caps.zoom.max };
+          setZoomMode('hardware');
+        } else {
+          hwZoomRangeRef.current = null;
+          setZoomMode('digital');
+        }
+      } catch {
+        hwZoomRangeRef.current = null;
+        setZoomMode('digital');
+      }
+
+      // Pre-warm the mic so hold-to-record starts instantly
+      navigator.mediaDevices.getUserMedia({ audio: true }).then((audioStream) => {
+        if (streamRef.current === stream && stream.getAudioTracks().length === 0) {
+          audioStream.getAudioTracks().forEach((t) => stream.addTrack(t));
+        } else {
+          audioStream.getTracks().forEach((t) => t.stop());
+        }
+      }).catch(() => {
+        // Audio optional
+      });
+
       const v = videoStreamRef.current;
       if (v) {
         v.muted = true;
@@ -227,9 +262,12 @@ const CreateReelPage: React.FC = () => {
     }
   }, [step, frontCamera, startCamera, stopCamera]);
 
+  // Canvas is used for effects, and for digital zoom when the camera has no real zoom.
+  const useCanvas = (selectedEffect && selectedEffect.id !== 'none') || zoomMode === 'digital';
+
   // The visible canvas is also the recorder source: effects are baked into the video.
   useEffect(() => {
-    if (step !== 'camera' || hasCameraPermission !== true || !selectedEffect || selectedEffect.id === 'none') return;
+    if (step !== 'camera' || hasCameraPermission !== true || !useCanvas) return;
     let frame = 0;
     const draw = (time: number) => {
       const video = videoStreamRef.current;
@@ -240,13 +278,15 @@ const CreateReelPage: React.FC = () => {
         const height = Math.max(2, Math.round(width * rect.height / Math.max(1, rect.width)));
         if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
         const context = canvas.getContext('2d');
-        if (context) renderEffect(context, video, video.videoWidth, video.videoHeight, selectedEffect, time, frontCamera);
+        const digitalZoom = zoomMode === 'digital' ? zoomRef.current : 1;
+        const frameEffect = digitalZoom > 1 ? { ...selectedEffect, zoom: selectedEffect.zoom * digitalZoom } : selectedEffect;
+        if (context) renderEffect(context, video, video.videoWidth, video.videoHeight, frameEffect, time, frontCamera);
       }
       frame = requestAnimationFrame(draw);
     };
     frame = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(frame);
-  }, [step, hasCameraPermission, selectedEffect, frontCamera]);
+  }, [step, hasCameraPermission, selectedEffect, frontCamera, useCanvas, zoomMode]);
 
   useEffect(() => () => {
     recordingCaptureRef.current?.getVideoTracks().forEach((track) => track.stop());
@@ -264,6 +304,8 @@ const CreateReelPage: React.FC = () => {
     } catch {
       // Audio optional
     }
+    // Finger already lifted while the mic was opening
+    if (!isHoldingShutterRef.current) return;
 
     let mimeType = 'video/webm;codecs=vp8,opus';
     if (!MediaRecorder.isTypeSupported(mimeType)) {
@@ -278,7 +320,7 @@ const CreateReelPage: React.FC = () => {
       const camera = streamRef.current;
       if (!camera) throw new Error('Camera is not ready.');
       let capture: MediaStream;
-      if (selectedEffect && selectedEffect.id !== 'none' && effectCanvasRef.current) {
+      if (useCanvas && effectCanvasRef.current) {
         capture = createEffectRecordingStream(effectCanvasRef.current, camera);
       } else {
         capture = camera;
@@ -297,12 +339,17 @@ const CreateReelPage: React.FC = () => {
         recordingCaptureRef.current = null;
         const recordedMimeType = recorder.mimeType || mimeType || 'video/webm';
         const blob = new Blob(recordedChunksRef.current, { type: recordedMimeType });
+        if (blob.size === 0 || Date.now() - recordStartedAtRef.current < 400) {
+          toast.info('Record karne ke liye button daba ke rakhein');
+          return;
+        }
         const file = new File([blob], `recording_${Date.now()}.${recordingFileExtension(recordedMimeType)}`, { type: recordedMimeType });
         handleMediaLoaded(file, 'video');
       };
 
       mediaRecorderRef.current = recorder;
       recorder.start(100);
+      recordStartedAtRef.current = Date.now();
       setIsRecording(true);
       setRecordDuration(0);
 
@@ -333,67 +380,93 @@ const CreateReelPage: React.FC = () => {
     setIsRecording(false);
   };
 
-  // Flip camera
+  // Flip camera — freeze the current frame with a quick flip animation while the other camera opens
   const toggleCameraFlip = () => {
-    setCameraReady(false);
+    if (isRecording || flipping) return;
+    const v = videoStreamRef.current;
+    const fxCanvas = effectCanvasRef.current;
+    try {
+      const snap = document.createElement('canvas');
+      snap.width = 180;
+      snap.height = 320;
+      const ctx = snap.getContext('2d');
+      const src: CanvasImageSource | null = fxCanvas && useCanvas ? fxCanvas : v && v.readyState >= 2 ? v : null;
+      if (ctx && src) {
+        const sw = src instanceof HTMLVideoElement ? src.videoWidth : (src as HTMLCanvasElement).width;
+        const sh = src instanceof HTMLVideoElement ? src.videoHeight : (src as HTMLCanvasElement).height;
+        const ratio = Math.max(snap.width / sw, snap.height / sh);
+        const cw = snap.width / ratio, ch = snap.height / ratio;
+        if (frontCamera && src instanceof HTMLVideoElement) { ctx.translate(snap.width, 0); ctx.scale(-1, 1); }
+        ctx.drawImage(src, (sw - cw) / 2, (sh - ch) / 2, cw, ch, 0, 0, snap.width, snap.height);
+        setFlipSnapshot(snap.toDataURL('image/jpeg', 0.6));
+      }
+    } catch {
+      setFlipSnapshot(null);
+    }
+    setFlipping(true);
     setFrontCamera((prev) => !prev);
   };
 
-  // Shutter press / hold logic
-  const handlePointerDown = () => {
+  // Hide the frozen frame as soon as the new camera is showing frames
+  useEffect(() => {
+    if (!flipping || !cameraReady) return;
+    const t = setTimeout(() => { setFlipping(false); setFlipSnapshot(null); }, 120);
+    return () => clearTimeout(t);
+  }, [flipping, cameraReady]);
+
+  // Safety: never keep the frozen frame forever
+  useEffect(() => {
+    if (!flipping) return;
+    const t = setTimeout(() => { setFlipping(false); setFlipSnapshot(null); }, 2500);
+    return () => clearTimeout(t);
+  }, [flipping]);
+
+  // Apply a zoom factor (1 = normal). Throttled to one update per frame.
+  const applyZoom = (factor: number) => {
+    const z = Math.min(MAX_ZOOM, Math.max(1, factor));
+    zoomRef.current = z;
+    if (zoomFrameRef.current) return;
+    zoomFrameRef.current = requestAnimationFrame(() => {
+      zoomFrameRef.current = 0;
+      const current = zoomRef.current;
+      setZoomLevel(current);
+      const range = hwZoomRangeRef.current;
+      const track = streamRef.current?.getVideoTracks()[0];
+      if (zoomMode === 'hardware' && range && track) {
+        const target = Math.min(range.max, Math.max(range.min, range.min * current));
+        track.applyConstraints({ advanced: [{ zoom: target } as MediaTrackConstraintSet] }).catch(() => {});
+      }
+    });
+  };
+
+  // Shutter: press and hold to record, slide finger up to zoom, release to stop
+  const handlePointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (activeMode === 'video') return;
+    e.preventDefault();
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    holdStartYRef.current = e.clientY;
     isHoldingShutterRef.current = true;
-    if (countdownTimer > 0) {
-      let count = countdownTimer;
-      setCountdownActive(count);
-      const timer = setInterval(() => {
-        count -= 1;
-        if (count > 0) {
-          setCountdownActive(count);
-        } else {
-          clearInterval(timer);
-          setCountdownActive(null);
-          startRecording();
-        }
-      }, 1000);
-    } else {
-      startRecording();
-    }
+    if (navigator.vibrate) navigator.vibrate(15);
+    void startRecording();
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (!isHoldingShutterRef.current) return;
+    const travel = holdStartYRef.current - e.clientY; // up = positive
+    const range = Math.max(220, window.innerHeight * 0.55);
+    applyZoom(1 + (Math.max(0, travel) / range) * (MAX_ZOOM - 1));
   };
 
   const handlePointerUp = () => {
-    if (isHoldingShutterRef.current) {
-      isHoldingShutterRef.current = false;
-      if (isRecording) {
-        stopRecording();
-      }
-    }
+    if (!isHoldingShutterRef.current) return;
+    isHoldingShutterRef.current = false;
+    stopRecording();
+    applyZoom(1);
   };
 
   const handleShutterClick = () => {
     if (activeMode === 'video') {
-      stopCamera();
       galleryInputRef.current?.click();
-      return;
-    }
-    if (isRecording) {
-      stopRecording();
-    } else if (!isHoldingShutterRef.current) {
-      if (countdownTimer > 0) {
-        let count = countdownTimer;
-        setCountdownActive(count);
-        const timer = setInterval(() => {
-          count -= 1;
-          if (count > 0) {
-            setCountdownActive(count);
-          } else {
-            clearInterval(timer);
-            setCountdownActive(null);
-            startRecording();
-          }
-        }, 1000);
-      } else {
-        startRecording();
-      }
     }
   };
 
@@ -765,46 +838,50 @@ const CreateReelPage: React.FC = () => {
                   setCameraReady(true);
                   setHasCameraPermission(true);
                 }}
-                className="w-full h-full object-cover"
+                className={`w-full h-full object-cover transition-opacity duration-200 ${cameraReady ? 'opacity-100' : 'opacity-0'}`}
                 style={{
                   transform: frontCamera ? 'scaleX(-1)' : 'none',
                 }}
               />
             )}
 
-            {!cameraReady && hasCameraPermission !== false && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none z-10">
-                <Loader2 className="w-8 h-8 text-white animate-spin opacity-80" />
-                <span className="text-xs text-white/70 mt-2 font-medium">Opening camera...</span>
+            {/* Frozen frame during camera flip (smooth, no black flash) */}
+            {flipping && flipSnapshot && (
+              <img src={flipSnapshot} alt="" className="cam-flip-freeze" />
+            )}
+
+            {!cameraReady && !flipping && hasCameraPermission !== false && (
+              <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none z-10 bg-gradient-to-b from-fuchsia-950/40 via-black to-black">
+                <span className="cam-open-orb" />
+                <span className="text-[11px] text-white/60 mt-4 font-semibold tracking-[0.2em] uppercase">Camera</span>
               </div>
             )}
 
-            {hasCameraPermission === true && selectedEffect && selectedEffect.id !== 'none' && (
+            {hasCameraPermission === true && useCanvas && (
               <canvas ref={effectCanvasRef} className="camera-effect-output" aria-label="Live camera with selected effect" />
             )}
 
-            {/* Red recording pulse border */}
-            {isRecording && (
-              <div className="absolute inset-0 border-4 border-red-500 pointer-events-none animate-pulse z-10" />
-            )}
+            {/* Recording glow frame */}
+            {isRecording && <div className="cam-rec-frame" />}
 
-            {/* Countdown overlay */}
-            {countdownActive !== null && (
-              <div className="absolute inset-0 bg-black/40 flex items-center justify-center z-40">
-                <span className="text-8xl font-black text-white animate-ping">
-                  {countdownActive}
-                </span>
+            {/* Zoom indicator */}
+            {zoomLevel > 1.05 && (
+              <div className="absolute left-1/2 -translate-x-1/2 bottom-[230px] z-40 px-3 py-1 rounded-full bg-black/55 backdrop-blur-xl border border-white/15 text-[12px] font-bold text-white tabular-nums pointer-events-none">
+                {zoomLevel.toFixed(1)}x
               </div>
             )}
           </div>
 
-          {/* TOP BAR: Close, Audio pill, Duration toggle */}
-          <div className="relative z-30 flex items-center justify-between px-4 pt-5 pb-10 bg-gradient-to-b from-black/80 via-black/30 to-transparent">
+          {/* TOP BAR: Close, Audio pill, Effects */}
+          <div
+            className="relative z-30 flex items-center justify-between px-4 pb-10 bg-gradient-to-b from-black/70 via-black/25 to-transparent"
+            style={{ paddingTop: 'calc(var(--pg-status-bar, 0px) + 14px)' }}
+          >
             {/* Close / Back button */}
             <button
               type="button"
               onClick={goBack}
-              className="w-11 h-11 rounded-2xl bg-white/10 backdrop-blur-xl border border-white/15 flex items-center justify-center text-white shadow-[0_8px_24px_rgba(0,0,0,0.35)] hover:bg-white/20 active:scale-90 transition-all"
+              className="cam-glass-btn"
               aria-label="Close"
             >
               <X className="w-5 h-5" />
@@ -814,11 +891,11 @@ const CreateReelPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setPickerOpen(true)}
-              className="group relative px-[2px] py-[2px] rounded-full bg-gradient-to-r from-fuchsia-500 via-pink-500 to-amber-400 shadow-[0_8px_30px_rgba(236,72,153,0.35)] active:scale-95 transition-transform"
+              className="cam-audio-pill"
             >
-              <span className="flex items-center gap-2 px-4 h-9 rounded-full bg-black/75 backdrop-blur-xl text-xs font-semibold text-white">
-                <span className="w-5 h-5 rounded-full bg-gradient-to-tr from-fuchsia-500 to-amber-400 flex items-center justify-center">
-                  <Music2 className={`w-3 h-3 text-white ${track ? 'animate-spin [animation-duration:3s]' : ''}`} />
+              <span className="cam-audio-pill-inner">
+                <span className="w-6 h-6 rounded-full bg-gradient-to-tr from-fuchsia-500 via-pink-500 to-amber-400 flex items-center justify-center shadow-[0_0_14px_rgba(236,72,153,0.6)]">
+                  <Music2 className={`w-3.5 h-3.5 text-white ${track ? 'animate-spin [animation-duration:3s]' : ''}`} />
                 </span>
                 <span className="truncate max-w-[130px] font-semibold tracking-tight">
                   {track ? track.title : 'Add audio'}
@@ -826,146 +903,91 @@ const CreateReelPage: React.FC = () => {
               </span>
             </button>
 
-            {/* Reel Duration button (Tap to customize seconds) */}
+            {/* Effects button (opens effects search) */}
             <button
               type="button"
-              onClick={() => {
-                setCustomDurationInput(maxRecordDuration);
-                setShowDurationModal(true);
-              }}
-              className="px-3.5 h-11 rounded-2xl bg-white/10 backdrop-blur-xl border border-white/15 flex items-center justify-center gap-1.5 text-xs font-bold text-white shadow-[0_8px_24px_rgba(0,0,0,0.35)] hover:bg-white/20 active:scale-95 transition-all"
-              title="Reel Duration Limit (Tap to customize)"
+              onClick={() => openEffects(true)}
+              className={`cam-glass-btn ${selectedEffect.id !== 'none' ? 'cam-glass-btn-active' : ''}`}
+              aria-label="Effects"
+              title="Effects"
             >
-              <Clock className="w-4 h-4 text-amber-300" />
-              <span className="tabular-nums">{maxRecordDuration >= 180 ? '3m' : `${maxRecordDuration}s`}</span>
+              <Sparkles className="w-5 h-5" />
             </button>
           </div>
 
-          {/* LEFT SIDE TOOLBAR (glass rail) */}
-          <div className="relative z-30 ml-3 w-14 pointer-events-auto">
-            <div className="flex flex-col items-center gap-3 p-2 rounded-[28px] bg-white/[0.07] backdrop-blur-2xl border border-white/10 shadow-[0_12px_40px_rgba(0,0,0,0.45)]">
-              {/* Effects Toggle button */}
+          {/* Selected effect chip */}
+          {selectedEffect.id !== 'none' && (
+            <div className="relative z-30 flex justify-center -mt-6">
               <button
                 type="button"
-                onClick={() => setShowEffectsShelf((prev) => !prev)}
-                className={`w-10 h-10 rounded-full flex items-center justify-center transition-all duration-300 ${
-                  showEffectsShelf || selectedEffect.id !== 'none'
-                    ? 'bg-gradient-to-tr from-fuchsia-600 via-pink-500 to-amber-400 text-white shadow-[0_0_24px_rgba(236,72,153,0.7)] scale-110'
-                    : 'bg-white/10 text-white hover:bg-white/20 active:scale-90'
-                }`}
-                title="Effects / Filters"
+                onClick={() => setSelectedEffect(NO_EFFECT)}
+                className="flex items-center gap-1.5 px-3 h-8 rounded-full bg-black/45 backdrop-blur-xl border border-white/15 text-[11px] font-semibold text-white active:scale-95 transition-transform"
               >
-                <Sparkles className="w-5 h-5" />
-              </button>
-
-              {/* Search Effects button */}
-              <button
-                type="button"
-                onClick={() => openEffects(true)}
-                className="w-10 h-10 rounded-full flex items-center justify-center bg-white/10 text-white hover:bg-white/20 active:scale-90 transition-all"
-                title="Search & Explore Filters"
-              >
-                <Search className="w-[18px] h-[18px]" />
-              </button>
-
-              <div className="w-6 h-px bg-white/15" />
-
-              {/* Countdown timer toggle (0s, 3s, 10s) */}
-              <button
-                type="button"
-                onClick={() => setCountdownTimer((prev) => (prev === 0 ? 3 : prev === 3 ? 10 : 0))}
-                className={`w-10 h-10 rounded-full flex items-center justify-center text-xs font-black transition-all duration-300 ${
-                  countdownTimer > 0
-                    ? 'bg-amber-400 text-black shadow-[0_0_20px_rgba(251,191,36,0.6)] scale-110'
-                    : 'bg-white/10 text-white hover:bg-white/20 active:scale-90'
-                }`}
-                title="Countdown Timer"
-              >
-                {countdownTimer > 0 ? `${countdownTimer}s` : <Clock className="w-5 h-5" />}
+                <Sparkles className="w-3.5 h-3.5 text-pink-300" />
+                <span className="truncate max-w-[140px]">{selectedEffect.name}</span>
+                <X className="w-3.5 h-3.5 text-white/70" />
               </button>
             </div>
-          </div>
+          )}
+
+          <div className="flex-1" />
 
           {/* BOTTOM CONTROLS & SHUTTER DOCK */}
-          <div className="relative z-30 flex flex-col items-center pb-6 pt-16 bg-gradient-to-t from-black via-black/75 to-transparent space-y-4">
-
-            {showEffectsShelf && <EffectsCarousel
-              selected={selectedEffect} onSelect={setSelectedEffect} video={videoStreamRef}
-              saved={savedEffects} onSave={toggleSavedEffect} onBrowse={() => openEffects(false)}
-            />}
-
+          <div
+            className="relative z-30 flex flex-col items-center pt-16 bg-gradient-to-t from-black via-black/70 to-transparent space-y-4"
+            style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 20px)' }}
+          >
             {/* SHUTTER ROW: Gallery left, Shutter center, Flip right */}
             <div className="w-full max-w-sm px-8 flex items-center justify-between">
               {/* Gallery Button */}
               <label
                 htmlFor="creator-gallery-input"
-                onClick={stopCamera}
-                className="w-12 h-12 rounded-2xl p-[2px] bg-gradient-to-br from-white/80 to-white/30 active:scale-90 transition-transform shadow-lg cursor-pointer group"
+                className={`cam-side-btn rounded-2xl cursor-pointer transition-opacity duration-200 ${isRecording ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}
                 title="Open Gallery"
               >
-                <span className="w-full h-full rounded-[14px] bg-zinc-900/90 backdrop-blur-xl flex items-center justify-center">
-                  <ImageIcon className="w-5 h-5 group-hover:scale-110 transition-transform text-white" />
-                </span>
+                <ImageIcon className="w-5 h-5 text-white" />
               </label>
 
-              {/* Shutter Button */}
-              <div className="relative flex items-center justify-center">
-                {/* Ambient glow */}
-                <div
-                  className={`absolute w-24 h-24 rounded-full blur-2xl transition-opacity duration-500 pointer-events-none bg-gradient-to-tr from-fuchsia-600 via-pink-500 to-amber-400 ${
-                    isRecording ? 'opacity-70 animate-pulse' : 'opacity-35'
-                  }`}
-                />
-                {/* Circular Progress while recording */}
-                {isRecording && (
-                  <svg className="absolute -inset-2 w-[88px] h-[88px] -rotate-90 pointer-events-none">
-                    <defs>
-                      <linearGradient id="reelProgressGrad" x1="0" y1="0" x2="1" y2="1">
-                        <stop offset="0%" stopColor="#d946ef" />
-                        <stop offset="50%" stopColor="#ec4899" />
-                        <stop offset="100%" stopColor="#fbbf24" />
-                      </linearGradient>
-                    </defs>
-                    <circle
-                      cx="44"
-                      cy="44"
-                      r="39"
-                      stroke="url(#reelProgressGrad)"
-                      strokeWidth="4"
-                      strokeLinecap="round"
-                      fill="none"
-                      strokeDasharray={2 * Math.PI * 39}
-                      strokeDashoffset={2 * Math.PI * 39 * (1 - recordDuration / maxRecordDuration)}
-                      className="transition-all duration-100 ease-linear"
-                    />
-                  </svg>
-                )}
+              {/* Shutter Button: hold to record, slide up to zoom */}
+              <div className="relative flex items-center justify-center w-[96px] h-[96px]">
+                {/* Progress ring while recording */}
+                <svg
+                  className={`absolute inset-0 w-[96px] h-[96px] -rotate-90 pointer-events-none transition-opacity duration-200 ${isRecording ? 'opacity-100' : 'opacity-0'}`}
+                >
+                  <defs>
+                    <linearGradient id="reelProgressGrad" x1="0" y1="0" x2="1" y2="1">
+                      <stop offset="0%" stopColor="#ff2d55" />
+                      <stop offset="60%" stopColor="#ff375f" />
+                      <stop offset="100%" stopColor="#ff9f0a" />
+                    </linearGradient>
+                  </defs>
+                  <circle cx="48" cy="48" r="45" stroke="rgba(255,255,255,0.18)" strokeWidth="4" fill="none" />
+                  <circle
+                    cx="48"
+                    cy="48"
+                    r="45"
+                    stroke="url(#reelProgressGrad)"
+                    strokeWidth="4"
+                    strokeLinecap="round"
+                    fill="none"
+                    strokeDasharray={2 * Math.PI * 45}
+                    strokeDashoffset={2 * Math.PI * 45 * (1 - Math.min(1, recordDuration / maxRecordDuration))}
+                  />
+                </svg>
 
                 <button
                   type="button"
                   onPointerDown={handlePointerDown}
+                  onPointerMove={handlePointerMove}
                   onPointerUp={handlePointerUp}
+                  onPointerCancel={handlePointerUp}
                   onClick={handleShutterClick}
-                  className={`relative rounded-full flex items-center justify-center transition-all duration-300 active:scale-90 ${
-                    isRecording ? 'scale-110' : ''
-                  }`}
-                  style={{
-                    width: '76px',
-                    height: '76px',
-                    padding: '4px',
-                    background: isRecording
-                      ? 'rgba(255,255,255,0.15)'
-                      : 'linear-gradient(135deg, #d946ef, #ec4899 50%, #fbbf24)',
-                  }}
+                  onContextMenu={(e) => e.preventDefault()}
+                  className={`cam-shutter ${isRecording ? 'cam-shutter-rec' : ''}`}
+                  style={{ touchAction: 'none' }}
+                  aria-label={isRecording ? 'Recording' : 'Hold to record'}
                 >
-                  <span className="w-full h-full rounded-full bg-black/80 flex items-center justify-center">
-                    {/* Center Dot */}
-                    <span
-                      className={`transition-all duration-300 bg-gradient-to-br from-rose-500 to-red-600 shadow-[0_0_18px_rgba(239,68,68,0.7)] ${
-                        isRecording ? 'w-7 h-7 rounded-lg' : 'w-[58px] h-[58px] rounded-full'
-                      }`}
-                    />
-                  </span>
+                  <span className="cam-shutter-core" />
                 </button>
               </div>
 
@@ -973,28 +995,28 @@ const CreateReelPage: React.FC = () => {
               <button
                 type="button"
                 onClick={toggleCameraFlip}
-                className="w-12 h-12 rounded-full bg-white/10 backdrop-blur-xl border border-white/15 flex items-center justify-center text-white active:scale-90 active:rotate-180 transition-all duration-500 shadow-lg hover:bg-white/20"
+                className={`cam-side-btn rounded-full transition-opacity duration-200 ${isRecording ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}
                 title="Flip Camera"
               >
-                <RotateCw className="w-5 h-5 text-white" />
+                <RotateCw className={`w-5 h-5 text-white transition-transform duration-500 ${frontCamera ? 'rotate-0' : 'rotate-180'}`} />
               </button>
             </div>
 
             {/* Recording duration indicator */}
             {isRecording ? (
               <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-red-600/90 backdrop-blur-xl text-white text-xs font-bold shadow-[0_0_20px_rgba(220,38,38,0.6)]">
-                <span className="w-2 h-2 rounded-full bg-white animate-ping" />
-                <span className="tabular-nums">REC {recordDuration.toFixed(1)}s / {maxRecordDuration}s</span>
+                <span className="w-2 h-2 rounded-full bg-white animate-pulse" />
+                <span className="tabular-nums">{recordDuration.toFixed(1)}s</span>
               </div>
             ) : (
-              <p className="text-[11px] text-white/55 tracking-tight">
-                Hold karke ya tap karke video banayein
+              <p className="text-[11px] text-white/60 tracking-tight">
+                {activeMode === 'video' ? 'Tap karke gallery se video chunein' : 'Daba ke rakhein record ke liye · upar slide = zoom'}
               </p>
             )}
 
             {/* MODES SWITCHER: POST | STORY | REELS | VIDEO */}
-            <div className="w-full flex items-center justify-center pt-1">
-              <div className="flex items-center gap-1 p-1 rounded-full bg-white/[0.07] backdrop-blur-2xl border border-white/10 text-[11px] font-bold tracking-widest uppercase">
+            <div className={`w-full flex items-center justify-center pt-1 transition-opacity duration-200 ${isRecording ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
+              <div className="flex items-center gap-1 p-1 rounded-full bg-white/[0.08] backdrop-blur-2xl border border-white/10 text-[11px] font-bold tracking-widest uppercase">
                 {(['post', 'story', 'reel', 'video'] as Mode[]).map((m) => {
                   const isActive = activeMode === m;
                   return (
@@ -1005,7 +1027,7 @@ const CreateReelPage: React.FC = () => {
                       className={`relative px-4 py-2 rounded-full transition-all duration-300 ${
                         isActive
                           ? 'bg-white text-black shadow-[0_4px_20px_rgba(255,255,255,0.35)]'
-                          : 'text-white/50 hover:text-white'
+                          : 'text-white/55 hover:text-white'
                       }`}
                     >
                       <span>{m === 'reel' ? 'REELS' : m}</span>
@@ -1015,111 +1037,6 @@ const CreateReelPage: React.FC = () => {
               </div>
             </div>
           </div>
-
-          {/* ========================================================================= */}
-      {/* 1. INSTAGRAM REEL DURATION PICKER MODAL (User sets any length) */}
-      {/* ========================================================================= */}
-      {showDurationModal && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-150">
-          <div
-            className="fixed inset-0"
-            onClick={() => setShowDurationModal(false)}
-          />
-          <div className="relative z-10 w-full sm:max-w-md bg-zinc-900 border-t sm:border border-white/15 rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl animate-in slide-in-from-bottom-4 duration-200">
-            {/* Mobile handle */}
-            <div className="w-12 h-1.5 bg-white/20 rounded-full mx-auto mb-4 sm:hidden" />
-
-            <div className="flex items-center justify-between mb-2">
-              <div className="flex items-center gap-2">
-                <Clock className="w-5 h-5 text-primary" />
-                <h3 className="text-base font-bold text-white">Reel Duration Limit</h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowDurationModal(false)}
-                className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <p className="text-xs text-white/60 mb-5">
-              Choose standard length or set exact custom seconds for your video.
-            </p>
-
-            {/* Preset Buttons */}
-            <div className="grid grid-cols-5 gap-2 mb-6">
-              {[
-                { label: '15s', sec: 15 },
-                { label: '30s', sec: 30 },
-                { label: '60s', sec: 60 },
-                { label: '90s', sec: 90 },
-                { label: '3 min', sec: 180 },
-              ].map((item) => {
-                const isSelected = customDurationInput === item.sec;
-                return (
-                  <button
-                    key={item.sec}
-                    type="button"
-                    onClick={() => {
-                      setCustomDurationInput(item.sec);
-                    }}
-                    className={`py-3 rounded-2xl flex flex-col items-center justify-center transition-all ${
-                      isSelected
-                        ? 'bg-gradient-to-tr from-violet-600 to-pink-500 text-white font-bold shadow-lg shadow-pink-500/25 ring-2 ring-white/40 scale-105'
-                        : 'bg-white/5 hover:bg-white/10 text-white/80 border border-white/10 font-semibold active:scale-95'
-                    }`}
-                  >
-                    <span className="text-sm">{item.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Custom Duration Slider */}
-            <div className="bg-black/40 border border-white/10 rounded-2xl p-4 mb-5">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-xs font-semibold text-white/70">Custom length:</span>
-                <span className="text-base font-extrabold text-primary">
-                  {customDurationInput} seconds {customDurationInput >= 60 ? `(${(customDurationInput / 60).toFixed(1)}m)` : ''}
-                </span>
-              </div>
-
-              <input
-                type="range"
-                min={5}
-                max={180}
-                step={5}
-                value={customDurationInput}
-                onChange={(e) => setCustomDurationInput(Number(e.target.value))}
-                className="w-full h-2 bg-white/20 rounded-lg appearance-none cursor-pointer accent-pink-500"
-              />
-
-              <div className="flex justify-between text-[10px] text-white/40 mt-1 font-mono">
-                <span>5s</span>
-                <span>30s</span>
-                <span>60s</span>
-                <span>90s</span>
-                <span>120s</span>
-                <span>180s (3m)</span>
-              </div>
-            </div>
-
-            {/* Confirm button */}
-            <Button
-              type="button"
-              onClick={() => {
-                setMaxRecordDuration(customDurationInput);
-                setShowDurationModal(false);
-                toast.success(`Video duration set to ${customDurationInput} seconds`);
-              }}
-              className="w-full h-12 rounded-2xl bg-gradient-to-r from-violet-600 to-pink-500 text-white font-bold text-sm shadow-lg shadow-primary/25 hover:opacity-95 active:scale-98 transition-all"
-            >
-              Set Duration ({customDurationInput}s)
-            </Button>
-          </div>
-        </div>
-      )}
 
       <EffectsBrowser open={showEffectsSearchModal} searchInitially={searchEffectsInitially}
         onClose={() => setShowEffectsSearchModal(false)} selected={selectedEffect}
@@ -1177,10 +1094,11 @@ const CreateReelPage: React.FC = () => {
           {/* Media Center Preview */}
           <div className="flex-1 relative flex items-center justify-center overflow-hidden px-2">
             {mediaType === 'video' && mediaPreview ? (
+              <div className="relative max-h-[68vh] aspect-[9/16] h-full">
               <video
                 ref={editVideoRef}
                 src={mediaPreview}
-                className="max-h-[68vh] w-auto aspect-[9/16] object-cover rounded-2xl shadow-2xl bg-black"
+                className="h-full w-full object-cover rounded-2xl shadow-2xl bg-black"
                 autoPlay
                 playsInline
                 loop
@@ -1197,6 +1115,23 @@ const CreateReelPage: React.FC = () => {
                   }
                 }}
               />
+              {/* Play / pause indicator: tap video to play and hear it */}
+              {!isPlayingPreview && (
+                <div className="reel-preview-play">
+                  <span><Play className="w-8 h-8 text-white ml-1" fill="currentColor" /></span>
+                </div>
+              )}
+              {/* Add music to the recorded video */}
+              <button
+                type="button"
+                onClick={() => setPickerOpen(true)}
+                className="reel-music-fab"
+                aria-label={track ? 'Change music' : 'Add music'}
+                title={track ? 'Change music' : 'Add music'}
+              >
+                <Music2 className={`w-6 h-6 ${track ? 'animate-spin [animation-duration:3s]' : ''}`} />
+              </button>
+              </div>
             ) : mediaPreview ? (
               <img
                 src={mediaPreview}
