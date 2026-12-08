@@ -1153,7 +1153,7 @@ const CreateReelPage: React.FC = () => {
       <EffectsBrowser open={showEffectsSearchModal} searchInitially={searchEffectsInitially}
         onClose={() => setShowEffectsSearchModal(false)} selected={selectedEffect}
         onSelect={(effect) => { setSelectedEffect(effect); setShowEffectsSearchModal(false); }}
-        video={videoStreamRef} saved={savedEffects} onSave={toggleSavedEffect} />
+        video={videoStreamRef} mirror={frontCamera} saved={savedEffects} onSave={toggleSavedEffect} />
 
       {/* Hidden File Input for Gallery */}
           <input

@@ -29,9 +29,8 @@
 .effects-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .effect-tile{position:relative;min-width:0;background:var(--fx-tile);border-radius:4px;overflow:hidden}
 .effect-pick{position:relative;display:flex;flex-direction:column;width:100%;height:auto!important;padding:0!important;gap:0;color:var(--fx-text)!important;white-space:normal;border-radius:4px!important;background:transparent!important}
-.effect-pick[aria-pressed=true]{outline:2px solid var(--fx-accent);outline-offset:-2px}
-.effect-pick canvas{aspect-ratio:4/5;height:auto}
-.effect-pick span{font-size:11px;line-height:15px;padding:6px 4px;min-height:40px;display:flex;align-items:center;justify-content:center;width:100%;overflow-wrap:anywhere}
+.effect-pick[aria-pressed=true] .effect-circle{box-shadow:0 0 0 3px var(--fx-surface),0 0 0 5px #fff}
+.effect-pick .effect-name{font-size:11px;line-height:14px;padding:6px 4px 8px;min-height:36px;display:flex;align-items:flex-start;justify-content:center;width:100%;overflow:hidden;text-align:center;overflow-wrap:anywhere}
 .effect-check{position:absolute;top:8px;left:8px;width:18px;color:var(--fx-accent)}
 .effect-save{position:absolute!important;top:4px;right:4px;width:26px!important;height:26px!important;background:var(--fx-shade)!important;color:var(--fx-text)!important;padding:6px!important}
 .effect-save svg{width:14px;height:14px}
@@ -41,3 +40,14 @@
 .effects-browser-backdrop{animation:fx-fade .22s ease-out}
 @keyframes fx-fade{from{background:transparent}}
 @media(prefers-reduced-motion:reduce){.effects-browser{animation:none}}
+.effect-tile{background:transparent!important}
+.effect-pick{padding-top:10px!important;align-items:center}
+.effect-circle{position:relative;display:block;width:68px;height:68px;border-radius:50%;overflow:hidden;background:var(--fx-tile);flex-shrink:0;transition:transform .15s ease,box-shadow .2s ease}
+.effect-pick:active .effect-circle{transform:scale(.9)}
+.effect-thumb-canvas{display:block;width:100%;height:100%;border-radius:50%}
+.effect-none{display:flex;width:100%;height:100%;align-items:center;justify-content:center;border-radius:50%;border:2px solid rgba(255,255,255,.7);color:#fff}
+.effect-none svg{width:30px;height:30px}
+.effect-selected{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.35);color:#fff}
+.effect-selected svg{width:24px;height:24px;stroke-width:3}
+.effect-lens .effect-thumb-canvas,.effect-lens .effect-none{border-radius:50%}
+.effect-save{top:2px!important;right:2px!important;opacity:.8}
