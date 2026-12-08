@@ -1171,9 +1171,9 @@ const CreateReelPage: React.FC = () => {
       {/* 2. EDIT / TRIM & MUSIC STEP */}
       {/* ========================================================================= */}
       {step === 'edit' && (
-        <div className="relative w-full h-full flex flex-col justify-between bg-black">
-          {/* Top Bar: Back, Add Music, Continue/Next */}
-          <div className="relative z-20 flex items-center justify-between p-4 bg-gradient-to-b from-black/80 to-transparent">
+        <div className="relative w-full h-full bg-black overflow-hidden">
+          {/* Top Bar: Back, Add Music, Continue/Next (floats over the full-screen video) */}
+          <div className="absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-2 p-4 bg-gradient-to-b from-black/70 to-transparent">
             <button
               type="button"
               onClick={() => navigate(-1)}
@@ -1210,13 +1210,13 @@ const CreateReelPage: React.FC = () => {
           </div>
 
           {/* Media Center Preview */}
-          <div className="flex-1 relative flex items-center justify-center overflow-hidden px-3 pb-6">
+          <div className="absolute inset-0 flex items-center justify-center">
             {mediaType === 'video' && mediaPreview ? (
-              <div className="relative max-h-[80vh] aspect-[9/16] h-full">
+              <div className="absolute inset-0">
               <video
                 ref={editVideoRef}
                 src={mediaPreview}
-                className="h-full w-full object-cover rounded-2xl shadow-2xl bg-black"
+                className="h-full w-full object-cover bg-black"
                 autoPlay
                 playsInline
                 loop
@@ -1244,7 +1244,7 @@ const CreateReelPage: React.FC = () => {
               <img
                 src={mediaPreview}
                 alt="Preview"
-                className="max-h-[80vh] w-auto aspect-square object-cover rounded-2xl shadow-2xl"
+                className="absolute inset-0 h-full w-full object-contain"
               />
             ) : null}
           </div>
