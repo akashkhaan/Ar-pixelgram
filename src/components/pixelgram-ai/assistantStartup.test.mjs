@@ -14,3 +14,18 @@ test('band hone par koi floating AI button nahi dikhta', () => {
 test('app khula ho to "AI" sunne ke liye wake listener chalta hai', () => {
   assert.match(source, /\blistenForWake\s*\(/);
 });
+
+
+test('initial and follow-up recognition stay quiet, AI replies restore sound', () => {
+  const initial = source.slice(source.indexOf('const askFresh ='), source.indexOf('useEffect(() => () =>'));
+  assert.match(initial, /await quietSound\(\);[\s\S]*?if \(!openRef\.current\)[\s\S]*?waitForQuestion/);
+  const response = source.slice(source.indexOf('const respond ='), source.indexOf('const askFresh ='));
+  assert.match(response, /await restoreSound\(\);[\s\S]*?await speak\([\s\S]*?await quietSound\(\);[\s\S]*?waitForQuestion/);
+});
+
+test('close and unmount restore normal device sound', () => {
+  const close = source.slice(source.indexOf('const close ='), source.indexOf('// AI khula ho'));
+  assert.match(close, /qRef\.current\?\.stop\(\);[\s\S]*?void restoreSound\(\);/);
+  const cleanup = source.slice(source.indexOf('useEffect(() => () =>'), source.indexOf('/** Wake phrase'));
+  assert.match(cleanup, /void restoreSound\(\);/);
+});

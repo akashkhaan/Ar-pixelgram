@@ -7,6 +7,7 @@ import { useCall } from "@/contexts/CallContext";
 import { useGroupCall } from "@/contexts/GroupCallContext";
 import { answer, speakableText } from "@/lib/pixelgram-ai/brain.js";
 import { listenForWake, listenOnce, speak, speechSupported, stopSpeaking, type Listener, type WakeListener } from "@/lib/pixelgram-ai/speech";
+import { quietSound, restoreSound } from "@/lib/pixelgram-ai/quietMic";
 import { keepScreenAwake } from "@/lib/pixelgram-ai/screenAwake";
 import { waitForQuestion } from "@/lib/pixelgram-ai/questionListener.js";
 import { askOnline, generateImages, realIndiaNow, warmOnline, type ChatMsg } from "@/lib/pixelgram-ai/online";
@@ -194,9 +195,13 @@ const PixelgramAssistant: React.FC = () => {
     setPhase("answer");
     // AI bolte waqt mic band; bolna khatam hote hi chuppi me bhi sunta rahega.
     qRef.current?.stop();
+    await restoreSound();
+    if (!openRef.current) return;
     await speak(fullReply, r.lang).catch(() => {});
     if (!openRef.current) return;
     setPhase("listening");
+    await quietSound();
+    if (!openRef.current) { void restoreSound(); return; }
     qRef.current = waitForQuestion(listenOnce, LANG, (t) => { setHeard(t); }, (q2) => {
       if (!openRef.current) return;
       void respond(q2);
@@ -207,6 +212,8 @@ const PixelgramAssistant: React.FC = () => {
     qRef.current?.stop();
     setPhase("listening");
     setHeard("");
+    await quietSound();
+    if (!openRef.current) { void restoreSound(); return; }
     qRef.current = waitForQuestion(listenOnce, LANG, (t) => { setHeard(t); }, (question) => {
       if (!openRef.current) return;
       void respond(question);
@@ -217,6 +224,7 @@ const PixelgramAssistant: React.FC = () => {
     qRef.current?.stop();
     if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
     void stopSpeaking();
+    void restoreSound();
   }, []);
 
   /** Wake phrase sunte hi naya orb kholo; mic release ke baad sawaal sunno. */
@@ -276,6 +284,16 @@ const PixelgramAssistant: React.FC = () => {
     };
   }, [allowed, open, rendered, openFast]);
 
+  // APK resume par listening ke dauran recognition beeps phir se chup rakho.
+  useEffect(() => {
+    if (!open || phase !== "listening") return;
+    const onVisible = () => {
+      if (document.visibilityState === "visible" && openRef.current) void quietSound();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [open, phase]);
+
   // 3 second tak kuch sunai na de to hint dikhao (mic busy/fail hone par).
   useEffect(() => {
     if (!open || phase !== "listening") { setMicStuck(false); return; }
@@ -287,6 +305,7 @@ const PixelgramAssistant: React.FC = () => {
     openRef.current = false;
     qRef.current?.stop();
     void stopSpeaking();
+    void restoreSound();
     setOpen(false);
     setEntered(false);
     setHeard("");

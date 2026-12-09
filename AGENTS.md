@@ -30,3 +30,5 @@
 - While the Pixelgram AI sheet is open the screen stays awake through the local ScreenAwake plugin (never cleared during a call, which owns the same window flag); question listening ends after a short silence so replies start right after the user stops speaking, but after the phone reports end of speech it waits for the final result (src/lib/pixelgram-ai/nativeListen.js) because many phones send the words only then.
 
 - Scope supplied authentication palette tokens and overrides only to the mobile auth wrapper; leave desktop auth styles independent so mobile color updates cannot change desktop or signed-in screens.
+
+- Keep the native assistant question-listening session quiet across silent retries using QuietMic; restore sound before AI speech and on close/unmount so recognition beeps do not interrupt the conversation or leave device audio muted.
