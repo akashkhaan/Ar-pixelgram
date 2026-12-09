@@ -1703,7 +1703,9 @@ const ChatListPage: React.FC = () => {
                               </div>
                               <div className="lm">
                                 {lastMessage ? (
-                                  lastMessage.sender_id === user?.id ? (
+                                  lastMessage.content?.startsWith('[UNSENT]:') ? (
+                                    <em>{lastMessage.sender_id === user?.id ? 'You unsent a message' : 'Message unsent'}</em>
+                                  ) : lastMessage.sender_id === user?.id ? (
                                     <>You: {lastMessage.content}</>
                                   ) : (
                                     lastMessage.content

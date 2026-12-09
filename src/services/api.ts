@@ -640,6 +640,24 @@ export async function getFollowingCount(userId: string): Promise<number> {
 }
 
 // ===================== MESSAGES =====================
+/** "Delete for everyone" — sirf apna bheja message, dono taraf "unsent" dikhe */
+export async function unsendMessage(messageId: string): Promise<string> {
+  const { makeUnsentContent } = await import('@/lib/messageDelete');
+  const content = makeUnsentContent();
+  const { data: auth } = await supabase.auth.getUser();
+  const uid = auth?.user?.id;
+  if (!uid) throw new Error('Not authenticated');
+  const { data, error } = await supabase
+    .from('messages')
+    .update({ content })
+    .eq('id', messageId)
+    .eq('sender_id', uid)
+    .select('id');
+  if (error) throw error;
+  if (!data || data.length === 0) throw new Error('Message delete nahi ho paya');
+  return content;
+}
+
 export async function sendMessage(
   arg1: string,
   arg2: string,

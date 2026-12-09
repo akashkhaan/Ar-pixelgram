@@ -8,6 +8,7 @@ import { CallMessageCard, isCallEventMessage } from '@/components/chat/CallMessa
 import '@/components/chat/chat-design.css';
 import { chatBurst, chatPalette } from '@/components/chat/chatEffects';
 import { InstagramSharedCard, parseSharedContent } from '@/components/chat/InstagramSharedCard';
+import { getDeletedForMe, isUnsentContent, markDeletedForMe, unsentAt } from '@/lib/messageDelete';
 import { PendingMediaBubble, createPendingMedia, rememberPosterForUrl, notifySendingProgress, type PendingMedia } from '@/components/chat/PendingMediaBubble';
 import {
   ArrowLeft,
@@ -62,6 +63,7 @@ import {
   unblockUser,
   uploadChatMedia,
   uploadChatMediaWithProgress,
+  unsendMessage,
   uploadImage,
 } from '@/services/api';
 import type { Message, Profile } from '@/types/types';
@@ -149,6 +151,66 @@ const ChatPage: React.FC = () => {
       }
       return <span key={`txt-${i}`}>{part}</span>;
     });
+  };
+
+  // Messenger jaisa delete: message dabake rakho → Delete for you / Delete for everyone
+  const [deletedForMe, setDeletedForMe] = useState<Record<string, string>>(() => (user ? getDeletedForMe(user.id) : {}));
+  useEffect(() => { if (user) setDeletedForMe(getDeletedForMe(user.id)); }, [user?.id]);
+  const [actionMsg, setActionMsg] = useState<Message | null>(null);
+  const msgPressTimer = useRef<number | null>(null);
+  const msgPressStart = useRef<{ x: number; y: number } | null>(null);
+  const msgLongPressed = useRef(false);
+
+  const cancelMsgPress = () => {
+    if (msgPressTimer.current) { window.clearTimeout(msgPressTimer.current); msgPressTimer.current = null; }
+    msgPressStart.current = null;
+  };
+  const msgPressHandlers = (msg: Message) => {
+    if (!msg.id || msg.id.startsWith('temp_')) return {};
+    return {
+      onPointerDown: (e: React.PointerEvent) => {
+        msgLongPressed.current = false;
+        msgPressStart.current = { x: e.clientX, y: e.clientY };
+        if (msgPressTimer.current) window.clearTimeout(msgPressTimer.current);
+        msgPressTimer.current = window.setTimeout(() => {
+          msgLongPressed.current = true;
+          try { navigator.vibrate?.(25); } catch {}
+          setActionMsg(msg);
+        }, 420);
+      },
+      onPointerMove: (e: React.PointerEvent) => {
+        const s = msgPressStart.current;
+        if (s && (Math.abs(e.clientX - s.x) > 10 || Math.abs(e.clientY - s.y) > 10)) cancelMsgPress();
+      },
+      onPointerUp: cancelMsgPress,
+      onPointerCancel: cancelMsgPress,
+      onPointerLeave: cancelMsgPress,
+      onContextMenu: (e: React.MouseEvent) => { e.preventDefault(); },
+      onClickCapture: (e: React.MouseEvent) => {
+        if (msgLongPressed.current) { e.preventDefault(); e.stopPropagation(); msgLongPressed.current = false; }
+      },
+    };
+  };
+
+  const handleDeleteForMe = (msg: Message) => {
+    if (!user) return;
+    setActionMsg(null);
+    setDeletedForMe(markDeletedForMe(user.id, msg.id));
+  };
+
+  const handleDeleteForEveryone = async (msg: Message) => {
+    setActionMsg(null);
+    const before = msg.content;
+    const optimistic = `[UNSENT]:${new Date().toISOString()}`;
+    setMessages(prev => (prev || []).map(m => (m && m.id === msg.id ? { ...m, content: optimistic } : m)));
+    try {
+      const content = await unsendMessage(msg.id);
+      setMessages(prev => (prev || []).map(m => (m && m.id === msg.id ? { ...m, content } : m)));
+    } catch (err) {
+      console.error('Unsend failed:', err);
+      setMessages(prev => (prev || []).map(m => (m && m.id === msg.id ? { ...m, content: before } : m)));
+      toast.error('Message delete nahi ho paya, dobara try karein');
+    }
   };
 
   // Gallery se select karte hi chat me turant dikhe, upar 1-100% count chale (WhatsApp jaisa)
@@ -1002,6 +1064,8 @@ const ChatPage: React.FC = () => {
               msg.content.trim()
             );
             const shareInfo = parseSharedContent(msg.content);
+            const unsentTime = unsentAt(msg.content);
+            const meDeletedAt = deletedForMe[msg.id];
 
             return (
               <React.Fragment key={msg.id}>
@@ -1012,7 +1076,22 @@ const ChatPage: React.FC = () => {
                     </span>
                   </div>
                 )}
-                {isCallEventMessage(msg.content) ? (
+                {unsentTime || meDeletedAt ? (
+                    <div className={cn('pg-message-row flex items-end w-full', isMe ? 'justify-end' : 'justify-start')}>
+                      <div className={cn('flex flex-col max-w-[78%]', isMe ? 'items-end' : 'items-start')}>
+                        <div className="w-fit rounded-[20px] border border-border/70 px-3.5 py-2 text-[13px] italic text-muted-foreground select-none">
+                          {meDeletedAt && !unsentTime
+                            ? 'You deleted a message'
+                            : isMe
+                              ? 'You unsent a message'
+                              : `${displayName || 'User'} unsent a message`}
+                        </div>
+                        <div className="text-[10px] text-muted-foreground/80 px-1 pt-0.5 select-none">
+                          {meDeletedAt && !unsentTime ? 'Deleted' : 'Unsent'} · {formatTime((meDeletedAt && !unsentTime ? meDeletedAt : unsentTime) || msg.created_at)}
+                        </div>
+                      </div>
+                    </div>
+                  ) : isCallEventMessage(msg.content) ? (
                     <CallMessageCard
                       content={msg.content}
                       timestamp={msg.created_at}
@@ -1020,7 +1099,10 @@ const ChatPage: React.FC = () => {
                       onCallBack={(k) => { if (receiverId) startCall(receiverId, k); }}
                     />
                   ) : (
-                    <div className={cn('pg-message-row flex items-end gap-1.5 w-full', isMe ? 'justify-end' : 'justify-start')}>
+                    <div
+                      {...msgPressHandlers(msg)}
+                      className={cn('pg-message-row flex items-end gap-1.5 w-full select-none [-webkit-touch-callout:none]', isMe ? 'justify-end' : 'justify-start')}
+                    >
                       {isSingleEmoji ? (
                         <div className="text-5xl py-1 px-2 select-none hover:scale-110 active:scale-125 transition-transform">
                           {msg.content.trim()}
@@ -1316,6 +1398,47 @@ const ChatPage: React.FC = () => {
           onSelectWallpaper={handleSelectWallpaper}
           title="Chat Wallpaper (बैकग्राउंड फोटो)"
         />
+        {actionMsg && (
+          <>
+            <button
+              type="button"
+              aria-label="Close"
+              className="fixed inset-0 z-[80] bg-black/40 animate-in fade-in duration-150"
+              onClick={() => setActionMsg(null)}
+            />
+            <div
+              className="fixed inset-x-0 bottom-0 z-[81] rounded-t-3xl bg-background border-t border-border/50 px-4 pt-3 shadow-2xl animate-in slide-in-from-bottom duration-200"
+              style={{ paddingBottom: 'max(env(safe-area-inset-bottom,0px),14px)' }}
+            >
+              <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-muted-foreground/30" />
+              {actionMsg.sender_id === user?.id && !isUnsentContent(actionMsg.content) && (
+                <button
+                  type="button"
+                  onClick={() => void handleDeleteForEveryone(actionMsg)}
+                  className="w-full rounded-2xl px-4 py-3.5 text-left text-[15px] font-semibold text-destructive hover:bg-muted active:scale-[0.99] transition"
+                >
+                  Delete for everyone
+                  <span className="block text-xs font-normal text-muted-foreground">Dono taraf se hat jayega</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => handleDeleteForMe(actionMsg)}
+                className="w-full rounded-2xl px-4 py-3.5 text-left text-[15px] font-semibold text-destructive hover:bg-muted active:scale-[0.99] transition"
+              >
+                Delete for you
+                <span className="block text-xs font-normal text-muted-foreground">Sirf aapke phone se hatega, unke paas dikhega</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActionMsg(null)}
+                className="mt-1 w-full rounded-2xl bg-muted px-4 py-3 text-[15px] font-semibold text-foreground active:scale-[0.99] transition"
+              >
+                Cancel
+              </button>
+            </div>
+          </>
+        )}
         <PhotoViewer
           open={!!photoViewerSrc}
           src={photoViewerSrc || ''}
