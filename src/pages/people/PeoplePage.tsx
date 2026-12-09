@@ -341,6 +341,7 @@ const PeoplePage: React.FC = () => {
           content: ""; position: absolute; left: 15%; top: 7%; width: 56%; height: 34%; border-radius: 50%;
           background: linear-gradient(rgba(255,255,255,.8), rgba(255,255,255,0)); filter: blur(.6px); z-index: 1; pointer-events: none;
         }
+        .acc-avatar.has-photo::before { display: none; }
         .acc-avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block; }
         .acc-who {
           flex: 1; min-width: 0; display: flex; flex-direction: column;
@@ -450,7 +451,7 @@ const PeoplePage: React.FC = () => {
                 >
                   <button
                     type="button"
-                    className="acc-avatar"
+                    className={`acc-avatar${profile.avatar_url ? ' has-photo' : ''}`}
                     style={{ '--h': hueOf(profile.username || profile.user_id) } as React.CSSProperties}
                     
                     aria-label={`View ${profile.username}'s profile`}

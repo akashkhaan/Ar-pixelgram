@@ -1197,6 +1197,7 @@ const ChatListPage: React.FC = () => {
         .row .av .ph { border:0; box-shadow:inset -5px -7px 12px rgba(0,0,0,.28),inset 4px 4px 9px rgba(255,255,255,.35),0 8px 14px rgba(139,76,240,.45); background:linear-gradient(135deg,#6f4cf0,#c04ad6); }
         .row .av .ph > div { background:transparent; color:#fff !important; font-weight:800; font-size:20px; text-shadow:0 2px 4px rgba(0,0,0,.25); }
         .row .av::after { content:""; position:absolute; z-index:2; left:15%; top:7%; width:56%; height:32%; border-radius:50%; background:linear-gradient(rgba(255,255,255,.55),transparent); pointer-events:none; }
+        .row .av.has-photo::after { display:none; }
         .row .nm { font-size:16.5px; font-weight:700; letter-spacing:-.2px; }
         .row .lm { font-size:14px; }
         .row .meta { font-size:12px; }
@@ -1425,7 +1426,7 @@ const ChatListPage: React.FC = () => {
                     )}
 
                     <div
-                      className={`av ${storyUsers.has(profile.user_id) ? "has-story" : ""}`}
+                      className={`av ${storyUsers.has(profile.user_id) ? "has-story" : ""}${profile.avatar_url ? " has-photo" : ""}`}
                       onClickCapture={(e) => {
                         if (!storyUsers.has(profile.user_id)) return;
                         e.preventDefault();
@@ -1674,7 +1675,7 @@ const ChatListPage: React.FC = () => {
                           >
                             {/* Avatar with gradient ring when unread */}
                             <div
-                              className={`av ${storyUsers.has(profile.user_id) ? "has-story" : ""}`}
+                              className={`av ${storyUsers.has(profile.user_id) ? "has-story" : ""}${profile.avatar_url ? " has-photo" : ""}`}
                               onClickCapture={(e) => {
                                 if (!storyUsers.has(profile.user_id)) return;
                                 e.preventDefault();
