@@ -15,6 +15,7 @@ export function prewarmScreens() {
     void import('@/pages/videos/VideosPage').catch(() => {});
     void import('@/pages/chat/ChatListPage').catch(() => {});
     void import('@/pages/people/PeoplePage').catch(() => {});
+    void import('@/pages/profile/ProfilePage').catch(() => {});
     try {
       if (!readScreenCache('videos')) {
         const rows = await getVideosFeed(40, 0);

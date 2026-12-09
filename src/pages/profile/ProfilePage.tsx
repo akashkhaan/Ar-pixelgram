@@ -8,6 +8,7 @@ import { previewShareUrl } from "@/lib/shareLinks";
 import { useStatusBarOverlay } from "@/lib/statusBarOverlay";
 import AccountLockedUnlockModal from '@/components/auth/AccountLockedUnlockModal';
 import { ArrowLeft, BadgeCheck, Camera, ChevronDown, FileText, Film, Flag, Grid3X3, Heart, Link2, Loader2, Lock, MessageCircle, MoreHorizontal, Play, Search, Settings, UserX, Video as VideoIcon, X } from 'lucide-react';
+import { readScreenCache, writeScreenCache } from '@/lib/screenCache';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -198,8 +199,23 @@ const ProfilePage: React.FC = () => {
       }
       return;
     }
-    setLoading(true);
+    // Pehle dekha hua profile turant dikhao (bina loading ke), peeche se fresh data aata rahe
+    type ProfileSnap = { profile: Profile | null; posts: Post[]; reels: Reel[]; videos: AppVideo[]; fc: number; fgc: number; fs: 'accepted' | 'pending' | null };
+    const cacheKey = `profile:${targetUserId}`;
+    const snap = readScreenCache<ProfileSnap>(cacheKey);
+    if (snap && snap.profile) {
+      setProfile(snap.profile); setPosts(snap.posts || []); setReels(snap.reels || []); setVideos(snap.videos || []);
+      setFollowersCount(snap.fc || 0); setFollowingCount(snap.fgc || 0); setFollowStatus(snap.fs ?? null);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     setLoadError(false);
+    const saveSnap = (patch: Partial<ProfileSnap>) => {
+      const cur = readScreenCache<ProfileSnap>(cacheKey) || { profile: null, posts: [], reels: [], videos: [], fc: 0, fgc: 0, fs: null };
+      const next = { ...cur, ...patch };
+      writeScreenCache(cacheKey, next, { ...next, posts: next.posts.slice(0, 24), reels: next.reels.slice(0, 24), videos: next.videos.slice(0, 12) });
+    };
     try {
       if (!isOwnProfile && user && targetUserId) {
         isBlocked(user.id, targetUserId).then(setIsUserBlocked).catch(() => setIsUserBlocked(false));
@@ -222,30 +238,35 @@ const ProfilePage: React.FC = () => {
       setProfile(p);
       setFollowersCount(fc);
       setFollowingCount(fgc);
+      saveSnap({ profile: p, fc, fgc });
 
       // Uploaded long-form videos (public sabke liye, private sirf owner ko)
-      getUserVideos(targetUserId, user?.id).then(setVideos).catch(() => setVideos([]));
+      getUserVideos(targetUserId, user?.id).then((v) => { setVideos(v); saveSnap({ videos: v }); }).catch(() => setVideos([]));
 
       if (!isOwnProfile && user) {
         const status = await withTimeout(getFollowStatus(user.id, targetUserId), 10000);
         setFollowStatus(status);
+        saveSnap({ fs: status });
         if (status === 'accepted') {
           const [userPosts, userReels] = await withTimeout(Promise.all([getUserPosts(targetUserId, user?.id), getUserReels(targetUserId)]), 10000);
           setPosts(userPosts);
           setReels(userReels);
+          saveSnap({ posts: userPosts, reels: userReels });
         } else if (p && !p.is_private) {
           const [userPosts, userReels] = await withTimeout(Promise.all([getUserPosts(targetUserId, user?.id), getUserReels(targetUserId)]), 10000);
           setPosts(userPosts);
           setReels(userReels);
+          saveSnap({ posts: userPosts, reels: userReels });
         }
       } else {
         const [userPosts, userReels] = await withTimeout(Promise.all([getUserPosts(targetUserId, user?.id), getUserReels(targetUserId)]), 10000);
         setPosts(userPosts);
         setReels(userReels);
+        saveSnap({ posts: userPosts, reels: userReels });
       }
     } catch (e) {
       console.error('profile load failed', e);
-      setLoadError(true);
+      if (!snap?.profile) setLoadError(true);
     }
     finally { setLoading(false); }
   }, [targetUserId, isOwnProfile, user, queryId, resolvingQuery, resolvedUserId]);
@@ -294,6 +315,7 @@ const ProfilePage: React.FC = () => {
           const [userPosts, userReels] = await Promise.all([getUserPosts(profile.user_id, user?.id), getUserReels(profile.user_id)]);
           setPosts(userPosts);
           setReels(userReels);
+          saveSnap({ posts: userPosts, reels: userReels });
         }
       }
     } catch {
