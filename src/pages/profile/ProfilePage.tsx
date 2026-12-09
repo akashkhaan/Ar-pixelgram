@@ -203,6 +203,15 @@ const ProfilePage: React.FC = () => {
     try {
       if (!isOwnProfile && user && targetUserId) {
         isBlocked(user.id, targetUserId).then(setIsUserBlocked).catch(() => setIsUserBlocked(false));
+        // Is account ne mujhe block kiya hai — Instagram jaisa "page available nahi" dikhao
+        const blockedMe = await withTimeout(isBlocked(targetUserId, user.id), 10000).catch(() => false);
+        if (blockedMe) {
+          setProfile(null);
+          setPosts([]);
+          setReels([]);
+          setVideos([]);
+          return;
+        }
       }
       // 5 second ka blind timer hata diya gaya — wo slow network par profile ko
       // galti se "User not found" bana deta tha. Ab asli timeout + retry hai.

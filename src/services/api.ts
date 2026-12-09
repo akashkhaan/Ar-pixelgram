@@ -48,6 +48,28 @@ export async function checkUsernameAvailable(username: string, currentUserId: st
   return !data; // true = available
 }
 
+// Jinhone mujhe block kiya hai, woh mujhe kahin nahi dikhne chahiye (search, People,
+// followers/following) — jab tak woh unblock na karein. Thodi der cache rakhte hain taaki fast rahe.
+let blockerCache: { uid: string; ids: Set<string>; at: number } | null = null;
+async function getMyBlockerSet(): Promise<Set<string>> {
+  try {
+    const { data } = await supabase.auth.getSession();
+    const uid = data.session?.user?.id;
+    if (!uid) return new Set();
+    if (blockerCache && blockerCache.uid === uid && Date.now() - blockerCache.at < 15000) return blockerCache.ids;
+    const ids = new Set(await getBlockedByUserIds(uid));
+    blockerCache = { uid, ids, at: Date.now() };
+    return ids;
+  } catch {
+    return new Set();
+  }
+}
+async function hideBlockers(list: Profile[]): Promise<Profile[]> {
+  const blockers = await getMyBlockerSet();
+  if (blockers.size === 0) return list;
+  return list.filter(p => p && !blockers.has(p.user_id));
+}
+
 export async function searchProfiles(query: string, limit = 10): Promise<Profile[]> {
   const { data } = await supabase
     .from('profiles')
@@ -55,16 +77,17 @@ export async function searchProfiles(query: string, limit = 10): Promise<Profile
     .or(`username.ilike.%${query}%,full_name.ilike.%${query}%`)
     .order('username')
     .limit(limit);
-  return Array.isArray(data) ? data : [];
+  return hideBlockers(Array.isArray(data) ? data : []);
 }
 
-export async function getAllProfiles(page = 0, pageSize = 20): Promise<Profile[]> {
+export async function getAllProfiles(page = 0, pageSize = 20, includeBlockers = false): Promise<Profile[]> {
   const { data } = await supabase
     .from('profiles')
     .select('*')
     .order('created_at', { ascending: false })
     .range(page * pageSize, (page + 1) * pageSize - 1);
-  return Array.isArray(data) ? data : [];
+  const list = Array.isArray(data) ? data : [];
+  return includeBlockers ? list : hideBlockers(list);
 }
 
 // ===================== POSTS =====================
@@ -571,7 +594,7 @@ export async function getFollowers(userId: string): Promise<Profile[]> {
   if (!Array.isArray(data) || data.length === 0) return [];
   const ids = data.map((f: any) => f.follower_id).filter(Boolean);
   const { data: profiles } = await supabase.from('profiles').select('*').in('user_id', ids);
-  return Array.isArray(profiles) ? (profiles as Profile[]) : [];
+  return hideBlockers(Array.isArray(profiles) ? (profiles as Profile[]) : []);
 }
 
 export async function getFollowing(userId: string): Promise<Profile[]> {
@@ -584,7 +607,7 @@ export async function getFollowing(userId: string): Promise<Profile[]> {
   if (!Array.isArray(data) || data.length === 0) return [];
   const ids = data.map((f: any) => f.following_id).filter(Boolean);
   const { data: profiles } = await supabase.from('profiles').select('*').in('user_id', ids);
-  return Array.isArray(profiles) ? (profiles as Profile[]) : [];
+  return hideBlockers(Array.isArray(profiles) ? (profiles as Profile[]) : []);
 }
 
 export async function getPendingFollowRequests(userId: string): Promise<{ id: string; follower_id: string; profile: Profile }[]> {
@@ -704,7 +727,7 @@ export async function getMutualFollows(userId: string): Promise<Profile[]> {
     .eq('following_id', userId)
     .eq('status', 'accepted')
     .in('follower_id', followingIds);
-  return Array.isArray(followers) ? (followers as any[]).map(f => f.profiles as Profile).filter(Boolean) : [];
+  return hideBlockers(Array.isArray(followers) ? (followers as any[]).map(f => f.profiles as Profile).filter(Boolean) : []);
 }
 
 export async function getMessagedProfiles(userId: string): Promise<Profile[]> {
@@ -1217,10 +1240,12 @@ export async function getBlockedByUserIds(blockedId: string): Promise<string[]> 
 }
 
 export async function blockUser(blockerId: string, blockedId: string): Promise<void> {
+  blockerCache = null;
   await supabase.from('blocks').upsert({ blocker_id: blockerId, blocked_id: blockedId });
 }
 
 export async function unblockUser(blockerId: string, blockedId: string): Promise<void> {
+  blockerCache = null;
   await supabase.from('blocks').delete().eq('blocker_id', blockerId).eq('blocked_id', blockedId);
 }
 

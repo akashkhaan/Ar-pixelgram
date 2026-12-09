@@ -20,7 +20,7 @@ const AdminUsers: React.FC = () => {
 
   const load = async () => {
     setLoading(true);
-    const data = await getAllProfiles(0, 200);
+    const data = await getAllProfiles(0, 200, true);
     setProfiles(data);
     setFiltered(data);
     setLoading(false);
