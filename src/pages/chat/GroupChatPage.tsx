@@ -4,6 +4,7 @@ import { ChatMediaRenderer, isMediaMessage } from '@/components/chat/ChatMediaRe
 import { VoiceRecorder } from '@/components/chat/VoiceRecorder';
 import { CallMessageCard, isCallEventMessage } from '@/components/chat/CallMessageCard';
 import { InstagramSharedCard, parseSharedContent } from '@/components/chat/InstagramSharedCard';
+import { PendingMediaBubble, createPendingMedia, notifySendingProgress, type PendingMedia } from '@/components/chat/PendingMediaBubble';
 import {
   ArrowLeft,
   Check,
@@ -601,20 +602,39 @@ const GroupChatPage: React.FC = () => {
     }
   };
 
-  const handleFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
+  // Select karte hi group me turant dikhe, upar 1-100% count chale (WhatsApp jaisa)
+  const [pendingMedia, setPendingMedia] = useState<PendingMedia[]>([]);
+
+  const runPendingUpload = async (item: PendingMedia) => {
+    if (!groupId) return;
+    const setProgress = (p: number) => {
+      const pct = Math.max(1, Math.min(100, Math.round(p)));
+      setPendingMedia(prev => prev.map(m => (m.id === item.id ? { ...m, progress: Math.max(m.progress, pct), status: 'uploading' } : m)));
+      notifySendingProgress(item, pct, 'uploading');
+    };
+    setProgress(1);
+    try {
+      await sendGroupFileMessage(groupId, item.file, setProgress);
+      setProgress(100);
+      await load();
+      setPendingMedia(prev => prev.filter(m => m.id !== item.id));
+      notifySendingProgress(item, 100, 'complete');
+      setTimeout(() => { if (item.previewUrl) URL.revokeObjectURL(item.previewUrl); }, 4000);
+    } catch (error) {
+      console.error('Group file upload failed:', error);
+      setPendingMedia(prev => prev.map(m => (m.id === item.id ? { ...m, status: 'failed' } : m)));
+      notifySendingProgress(item, item.progress, 'error');
+    }
+  };
+
+  const handleFile = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = '';
-    if (!file || !groupId || uploading) return;
-    setUploading(true);
-    try {
-      await sendGroupFileMessage(groupId, file);
-      await load();
-      toast.success('File shared');
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'File upload failed');
-    } finally {
-      setUploading(false);
-    }
+    if (!file || !groupId) return;
+    const item = createPendingMedia(file);
+    setPendingMedia(prev => [...prev, item]);
+    requestAnimationFrame(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }));
+    void runPendingUpload(item);
   };
 
   const handleReaction = async (message: GroupMessage, reaction: string) => {
@@ -1333,6 +1353,9 @@ const GroupChatPage: React.FC = () => {
               </div>
             );
           })}
+          {pendingMedia.map(item => (
+            <PendingMediaBubble key={item.id} item={item} onRetry={it => void runPendingUpload(it)} />
+          ))}
           <div ref={bottomRef} />
         </div>
 
@@ -1392,7 +1415,7 @@ const GroupChatPage: React.FC = () => {
             title="Attach file"
           >
             <Paperclip className="h-5 w-5" />
-            <input type="file" className="hidden" onChange={handleFile} disabled={uploading || sending} />
+            <input type="file" className="hidden" onChange={handleFile} />
           </label>
           <div className="relative flex-1 min-w-0">
             <ChatComposerInput

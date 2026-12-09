@@ -1936,6 +1936,27 @@ export async function getReelsByMusic(trackId: string): Promise<Reel[]> {
 }
 
 // ===================== CHAT MEDIA UPLOAD (Photo, Video, Audio) =====================
+/** Chat photo/video upload with 1-100% progress (WhatsApp jaisa). Fail hone par purana upload try hota hai. */
+export async function uploadChatMediaWithProgress(
+  file: File,
+  userId: string,
+  onProgress: (percent: number) => void,
+  pathPrefix?: string,
+): Promise<string> {
+  const isVideo = file.type.startsWith('video/');
+  const ext = (file.name.split('.').pop() || (isVideo ? 'mp4' : 'jpg')).toLowerCase().replace(/[^a-z0-9]/g, '') || (isVideo ? 'mp4' : 'jpg');
+  const path = `${pathPrefix || userId}/chat_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.${ext}`;
+  try {
+    const { uploadMediaWithProgress } = await import('./mediaUpload');
+    return await uploadMediaWithProgress(isVideo ? 'reels' : 'posts', file, userId, onProgress, path);
+  } catch (err) {
+    console.warn('Resumable chat upload failed, falling back:', err);
+    const url = await uploadChatMedia(file, userId, file.name);
+    onProgress(100);
+    return url;
+  }
+}
+
 export async function uploadChatMedia(file: File | Blob, userId: string, originalName?: string): Promise<string> {
   const isVideo = file.type.startsWith('video/');
   const isAudio = file.type.startsWith('audio/');

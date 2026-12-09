@@ -8,6 +8,7 @@ import { CallMessageCard, isCallEventMessage } from '@/components/chat/CallMessa
 import '@/components/chat/chat-design.css';
 import { chatBurst, chatPalette } from '@/components/chat/chatEffects';
 import { InstagramSharedCard, parseSharedContent } from '@/components/chat/InstagramSharedCard';
+import { PendingMediaBubble, createPendingMedia, notifySendingProgress, type PendingMedia } from '@/components/chat/PendingMediaBubble';
 import {
   ArrowLeft,
   BadgeCheck,
@@ -60,6 +61,7 @@ import {
   setOnlineStatus,
   unblockUser,
   uploadChatMedia,
+  uploadChatMediaWithProgress,
   uploadImage,
 } from '@/services/api';
 import type { Message, Profile } from '@/types/types';
@@ -149,23 +151,46 @@ const ChatPage: React.FC = () => {
     });
   };
 
-  const handlePickMedia = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !user || !receiverId || uploadingImage) return;
-    e.target.value = '';
-    setUploadingImage(true);
-    const isVideo = file.type.startsWith('video/');
+  // Gallery se select karte hi chat me turant dikhe, upar 1-100% count chale (WhatsApp jaisa)
+  const [pendingMedia, setPendingMedia] = useState<PendingMedia[]>([]);
+
+  const runPendingUpload = async (item: PendingMedia) => {
+    if (!user || !receiverId) return;
+    const setProgress = (p: number) => {
+      const pct = Math.max(1, Math.min(100, Math.round(p)));
+      setPendingMedia(prev => prev.map(m => (m.id === item.id ? { ...m, progress: Math.max(m.progress, pct), status: 'uploading' } : m)));
+      notifySendingProgress(item, pct, 'uploading');
+    };
+    setProgress(1);
     try {
-      toast.info(isVideo ? 'Uploading video...' : 'Uploading photo...');
-      const url = await uploadChatMedia(file, user.id, file.name);
-      await handleSendCustom(url);
-      toast.success(isVideo ? 'Video sent!' : 'Photo sent!');
+      const url = await uploadChatMediaWithProgress(item.file, user.id, setProgress);
+      const newMsg = await sendMessage(receiverId, url);
+      if (newMsg && newMsg.id) {
+        setMessages(prev => {
+          const list = (prev || []).filter(Boolean);
+          return list.some(m => m.id === newMsg.id) ? list : [...list, newMsg];
+        });
+      }
+      setPendingMedia(prev => prev.filter(m => m.id !== item.id));
+      notifySendingProgress(item, 100, 'complete');
+      setTimeout(() => { if (item.previewUrl) URL.revokeObjectURL(item.previewUrl); }, 4000);
     } catch (err) {
       console.error('Failed to upload media:', err);
-      toast.error(isVideo ? 'Failed to send video' : 'Failed to send photo');
-    } finally {
-      setUploadingImage(false);
+      setPendingMedia(prev => prev.map(m => (m.id === item.id ? { ...m, status: 'failed' } : m)));
+      notifySendingProgress(item, item.progress, 'error');
+      if (String((err as Error)?.message ?? '').includes('message_not_sent')) notifyNotSent();
     }
+  };
+
+  const handlePickMedia = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !user || !receiverId) return;
+    if (blockedForMessaging) { notifyNotSent(); return; }
+    const item = createPendingMedia(file);
+    setPendingMedia(prev => [...prev, item]);
+    requestAnimationFrame(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }));
+    void runPendingUpload(item);
   };
 
   const handleSendVoice = async (audioBlob: Blob, durationSecs: number) => {
@@ -1074,6 +1099,9 @@ const ChatPage: React.FC = () => {
               </div>
             </div>
           )}
+          {pendingMedia.map(item => (
+            <PendingMediaBubble key={item.id} item={item} onRetry={it => void runPendingUpload(it)} />
+          ))}
           <div ref={bottomRef} />
         </div>
 

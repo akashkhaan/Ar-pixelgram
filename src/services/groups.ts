@@ -427,7 +427,7 @@ export async function joinGroupByInvite(token: string): Promise<string> {
   return data as string;
 }
 
-export async function sendGroupFileMessage(groupId: string, file: File): Promise<GroupMessage> {
+export async function sendGroupFileMessage(groupId: string, file: File, onProgress?: (percent: number) => void): Promise<GroupMessage> {
   const actualId = await resolveGroupId(groupId);
   if (!actualId || !actualId.includes('-')) throw new Error('Invalid group');
   const { data: auth } = await supabase.auth.getUser();
@@ -440,7 +440,20 @@ export async function sendGroupFileMessage(groupId: string, file: File): Promise
   let storagePath = '';
   let lastError: any = null;
 
-  for (const bucket of candidateBuckets) {
+  // Photo/video: 1-100% progress ke saath (WhatsApp jaisa count)
+  if (onProgress && (file.type.startsWith('image/') || file.type.startsWith('video/'))) {
+    try {
+      const { uploadMediaWithProgress } = await import('./mediaUpload');
+      const path = `groups/${groupId}/${fileName}`;
+      publicUrl = await uploadMediaWithProgress('posts', file, auth.user.id, onProgress, path);
+      storagePath = path;
+    } catch (e) {
+      lastError = e;
+      publicUrl = '';
+    }
+  }
+
+  for (const bucket of publicUrl ? [] : candidateBuckets) {
     try {
       const path = `groups/${groupId}/${fileName}`;
       const { error: uploadError } = await supabase.storage.from(bucket).upload(path, file, {
