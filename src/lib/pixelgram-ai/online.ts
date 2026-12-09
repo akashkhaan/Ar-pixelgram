@@ -68,3 +68,42 @@ export async function generateImages(subject: string, count: number): Promise<st
     clearTimeout(timer);
   }
 }
+
+// Phone ki ghadi galat ho sakti hai: internet ka asli time lo aur Bharat (IST) me badlo.
+async function internetUtcMs(): Promise<number | null> {
+  const tries: Array<() => Promise<number | null>> = [
+    async () => {
+      const r = await fetch("https://worldtimeapi.org/api/timezone/Asia/Kolkata", { signal: AbortSignal.timeout(3500), cache: "no-store" });
+      if (!r.ok) return null;
+      const j = (await r.json()) as { unixtime?: number };
+      return typeof j.unixtime === "number" ? j.unixtime * 1000 : null;
+    },
+    async () => {
+      const r = await fetch("https://timeapi.io/api/Time/current/zone?timeZone=UTC", { signal: AbortSignal.timeout(3500), cache: "no-store" });
+      if (!r.ok) return null;
+      const j = (await r.json()) as { dateTime?: string };
+      const ms = j.dateTime ? Date.parse(j.dateTime.replace(/\.\d+$/, "") + "Z") : NaN;
+      return Number.isFinite(ms) ? ms : null;
+    },
+    async () => {
+      const r = await fetch(`${API}/api/ai-chat`, { method: "OPTIONS", signal: AbortSignal.timeout(5000), cache: "no-store" });
+      const ms = Date.parse(r.headers.get("date") || "");
+      return Number.isFinite(ms) ? ms : null;
+    },
+  ];
+  for (const t of tries) {
+    try { const ms = await t(); if (ms) return ms; } catch { /* next */ }
+  }
+  return null;
+}
+
+/** Date jiske local getters (getHours, getDate...) Bharat ka asli time dete hain. */
+export async function realIndiaNow(): Promise<Date> {
+  const started = Date.now();
+  const utc = (await internetUtcMs()) ?? Date.now();
+  const elapsed = Date.now() - started;
+  const istMs = utc + elapsed / 2 + 330 * 60_000;
+  const shifted = new Date(istMs);
+  // UTC getters = IST; local Date bana do taaki purana formatter wahi dikhaye.
+  return new Date(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate(), shifted.getUTCHours(), shifted.getUTCMinutes(), shifted.getUTCSeconds());
+}

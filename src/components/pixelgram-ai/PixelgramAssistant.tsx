@@ -9,7 +9,7 @@ import { answer, speakableText } from "@/lib/pixelgram-ai/brain.js";
 import { listenForWake, listenOnce, speak, speechSupported, stopSpeaking, type Listener, type WakeListener } from "@/lib/pixelgram-ai/speech";
 import { keepScreenAwake } from "@/lib/pixelgram-ai/screenAwake";
 import { waitForQuestion } from "@/lib/pixelgram-ai/questionListener.js";
-import { askOnline, generateImages, warmOnline, type ChatMsg } from "@/lib/pixelgram-ai/online";
+import { askOnline, generateImages, realIndiaNow, warmOnline, type ChatMsg } from "@/lib/pixelgram-ai/online";
 import { OWNER } from "@/lib/pixelgram-ai/knowledge.js";
 import { imageUrls, parseImageRequest } from "@/lib/pixelgram-ai/imageRequest.js";
 import { answerDateTime, festivalOnlinePrompt } from "@/lib/pixelgram-ai/dateTime.js";
@@ -94,6 +94,7 @@ const PixelgramAssistant: React.FC = () => {
   const [replyVersion, setReplyVersion] = useState(0);
   const [showOwner, setShowOwner] = useState(false);
   const [images, setImages] = useState<string[]>([]);
+  const [gen, setGen] = useState<{ count: number; pct: number } | null>(null);
   const [account, setAccount] = useState<AssistantAccount | null>(null);
   const [links, setLinks] = useState<string[]>([]);
   const [micStuck, setMicStuck] = useState(false);
@@ -117,7 +118,12 @@ const PixelgramAssistant: React.FC = () => {
     setPhase("thinking");
     let r = answer(q);
     const accountAsk = isOwnAccountRequest(q);
-    const timeReply = answerDateTime(q, new Date(), r.lang);
+    let timeReply = answerDateTime(q, new Date(), r.lang);
+    if (timeReply) {
+      const now = await realIndiaNow();
+      if (!openRef.current) return;
+      timeReply = answerDateTime(q, now, r.lang);
+    }
     if (timeReply) r = { ...r, text: timeReply, topics: [], suggestions: [], unknown: false };
     let ownAccount: AssistantAccount | null = null;
 
@@ -138,7 +144,27 @@ const PixelgramAssistant: React.FC = () => {
     const imgReq = !accountAsk && !timeReply ? parseImageRequest(q) : null;
     let pics: string[] = [];
     if (imgReq && !r.showOwner) {
-      pics = await generateImages(imgReq.subject, imgReq.count);
+      // ChatGPT jaisa: photo ke size ka box, 1% se 100% tak asli chalti progress.
+      setReplyText(r.lang === "en" ? `Creating ${imgReq.count} photo${imgReq.count > 1 ? "s" : ""}...` : `${imgReq.count} photo bana raha hoon...`);
+      setReplyVersion((v) => v + 1);
+      setImages([]); setLinks([]); setShowOwner(false);
+      setExpanded(true);
+      setGen({ count: imgReq.count, pct: 1 });
+      const expectMs = 9_000 + imgReq.count * 5_000;
+      const t0 = Date.now();
+      const tick = window.setInterval(() => {
+        const frac = (Date.now() - t0) / expectMs;
+        const pct = Math.min(99, Math.max(1, Math.round(frac < 1 ? frac * 90 : 90 + (1 - Math.exp(-(frac - 1))) * 9)));
+        setGen((g) => (g ? { ...g, pct: Math.max(g.pct, pct) } : g));
+      }, 200);
+      try {
+        pics = await generateImages(imgReq.subject, imgReq.count);
+      } finally {
+        window.clearInterval(tick);
+      }
+      setGen((g) => (g ? { ...g, pct: 100 } : g));
+      await new Promise((res) => setTimeout(res, 350));
+      setGen(null);
       if (!openRef.current) return;
       if (!pics.length) pics = imageUrls(imgReq);
       r = { ...r, text: r.lang === "en" ? `Here are ${pics.length} photos for you.` : `Ye rahe aapke ${pics.length} photos.`, topics: [], suggestions: [], unknown: false };
@@ -146,7 +172,7 @@ const PixelgramAssistant: React.FC = () => {
     const webAsk = isWebRequest(q) && !r.showOwner && !accountAsk && !timeReply && pics.length === 0;
     let offline = false;
     if ((r.unknown || webAsk) && !accountAsk && !timeReply) {
-      const festivalPrompt = festivalOnlinePrompt(q);
+      const festivalPrompt = festivalOnlinePrompt(q, await realIndiaNow());
       const ask = festivalPrompt || (webAsk ? `${q}\n(Official website ka poora URL https:// ke saath zaroor likho.)` : q);
       const online = await askOnline([...historyRef.current, { role: "user", content: ask }]);
       if (!openRef.current) return;
@@ -396,7 +422,19 @@ const PixelgramAssistant: React.FC = () => {
           <div ref={chatRef} className="pg-ai-chat" aria-live="polite">
             <div ref={innerRef} className="pg-ai-inner">
               {replyText && <AnimatedReply key={replyVersion} text={replyText} />}
-              {(showOwner || account || images.length > 0 || links.length > 0) && (
+              {gen && (
+                <div className="pg-ai-extras" onPointerDown={(e) => e.stopPropagation()}>
+                  <div className="pg-ai-images" aria-label={`Photo ban rahi hai ${gen.pct}%`}>
+                    {Array.from({ length: gen.count }, (_, i) => (
+                      <div key={i} className="pg-ai-gen">
+                        <div className="pg-ai-gen-fill" style={{ height: `${gen.pct}%` }} />
+                        <span>{gen.pct}%</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {!gen && (showOwner || account || images.length > 0 || links.length > 0) && (
                 <div className="pg-ai-extras" onPointerDown={(e) => e.stopPropagation()}>
                   {account && (
                     <div className="pg-ai-account" aria-label="Aapka account">
