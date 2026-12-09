@@ -341,7 +341,7 @@ export const MessengerDirectSettings: React.FC<MessengerDirectSettingsProps> = (
 
         {!hideIdentity && (
           <p className="direct-settings-status mt-0.5 text-xs text-muted-foreground font-medium">
-            {statusText || 'Active now'}
+            {statusText}
           </p>
         )}
 

@@ -31,6 +31,7 @@ import PullToRefresh from "@/components/common/PullToRefresh";
 import MobileLayout from "@/components/layouts/MobileLayout";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/db/supabase";
+import { isPresenceOnline } from "@/services/presence";
 import useGoBack from "@/hooks/use-go-back";
 import { withTimeout } from "@/lib/withTimeout";
 import {
@@ -104,6 +105,12 @@ const ChatListPage: React.FC = () => {
   const [activeGroupCalls, setActiveGroupCalls] = useState<Record<string, GroupCall>>({});
   const [chatFilter, setChatFilter] = useState<"all" | "unread" | "groups" | "requests">("all");
   const [onlineStatuses, setOnlineStatuses] = useState<Record<string, { is_online: boolean; last_seen_at?: string }>>({});
+  const [presenceNow, setPresenceNow] = useState(() => Date.now());
+  // Har 20s re-check, taaki jiska heartbeat ruk gaya wo "Active now" se hat jaye
+  useEffect(() => {
+    const iv = setInterval(() => setPresenceNow(Date.now()), 20000);
+    return () => clearInterval(iv);
+  }, []);
   const [searchQuery, setSearchQuery] = useState("");
   const [showMessageSearch, setShowMessageSearch] = useState(false);
   const messageSearchRef = useRef<HTMLInputElement>(null);
@@ -594,14 +601,12 @@ const ChatListPage: React.FC = () => {
     if (!userId) return { isOnline: false, text: "" };
     const status = onlineStatuses[userId];
     if (!status) return { isOnline: false, text: "" };
-    const now = Date.now();
-    const lastSeen = status.last_seen_at ? new Date(status.last_seen_at).getTime() : 0;
-    const isRecent = lastSeen > 0 ? now - lastSeen < 120 * 1000 : true;
-    const isOnline = Boolean(status.is_online && isRecent);
+    const now = presenceNow;
+    const isOnline = isPresenceOnline(status, now);
 
     if (isOnline) return { isOnline: true, text: "Active now" };
     if (!status.last_seen_at) return { isOnline: false, text: "" };
-    const diffMs = now - lastSeen;
+    const diffMs = Math.max(0, now - new Date(status.last_seen_at).getTime());
     const diffMins = Math.floor(diffMs / 60000);
     const diffHours = Math.floor(diffMins / 60);
     const diffDays = Math.floor(diffHours / 24);
@@ -665,7 +670,7 @@ const ChatListPage: React.FC = () => {
     });
 
     return list;
-  }, [friendNotes, conversations, onlineStatuses]);
+  }, [friendNotes, conversations, onlineStatuses, presenceNow]);
 
   return (
     <MobileLayout hideHeader hideNav>

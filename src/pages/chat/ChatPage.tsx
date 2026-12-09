@@ -47,6 +47,7 @@ import { Input } from '@/components/ui/input';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCall } from '@/contexts/CallContext';
 import { supabase } from '@/db/supabase';
+import { isPresenceOnline } from '@/services/presence';
 import { RESTRICTED_DISPLAY_NAME, isAccountRestricted } from '@/lib/accountStatus';
 import { cn } from '@/lib/utils';
 import { useStatusBarOverlay } from '@/lib/statusBarOverlay';
@@ -86,6 +87,7 @@ const ChatPage: React.FC = () => {
   const [blocked, setBlocked] = useState(false);
   const [blockedByOther, setBlockedByOther] = useState(false);
   const [onlineStatusState, setOnlineStatusState] = useState<{ is_online: boolean; last_seen_at?: string; last_seen?: string | null } | null>(null);
+  const [presenceNow, setPresenceNow] = useState(() => Date.now());
   const [otherTyping, setOtherTyping] = useState(false);
 
   // Messenger Settings & Theme States
@@ -330,8 +332,10 @@ const ChatPage: React.FC = () => {
 
   useEffect(() => {
     if (!receiverId || !user) return;
-    // Set self online
-    setOnlineStatus(user.id, true);
+    // Set self online (sirf tab jab app sach me screen par khula ho)
+    if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+      setOnlineStatus(user.id, true);
+    }
     // Load
     getProfile(receiverId).then(setOtherProfile);
     loadMessages();
@@ -340,6 +344,20 @@ const ChatPage: React.FC = () => {
     getOnlineStatus(receiverId).then(setOnlineStatusState);
     // AuthContext manages online presence globally
   }, [receiverId, user]);
+
+  // Presence fresh rakho: har 20s clock tick + status dobara fetch, taaki
+  // band app / kill hua phone "Active now" na dikhta rahe.
+  useEffect(() => {
+    if (!receiverId) return;
+    const refresh = () => {
+      setPresenceNow(Date.now());
+      getOnlineStatus(receiverId).then(setOnlineStatusState).catch(() => {});
+    };
+    const iv = setInterval(refresh, 20000);
+    const onVis = () => { if (document.visibilityState === 'visible') refresh(); };
+    document.addEventListener('visibilitychange', onVis);
+    return () => { clearInterval(iv); document.removeEventListener('visibilitychange', onVis); };
+  }, [receiverId]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -520,7 +538,8 @@ const ChatPage: React.FC = () => {
     return d.toLocaleDateString();
   };
 
-  const statusText = onlineStatusState?.is_online
+  const otherOnline = isPresenceOnline(onlineStatusState, presenceNow);
+  const statusText = otherOnline
     ? 'Active now'
     : formatLastSeen(onlineStatusState?.last_seen_at || onlineStatusState?.last_seen || null);
 
@@ -840,7 +859,7 @@ const ChatPage: React.FC = () => {
               )}
               </StoryRing>
               )}
-              {onlineStatusState?.is_online && !hideIdentity && (
+              {otherOnline && !hideIdentity && (
                 <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-[#22D3A0] ring-2 ring-background shadow-[0_0_8px_#22D3A0]" />
               )}
             </div>
@@ -849,7 +868,7 @@ const ChatPage: React.FC = () => {
               <b>{displayName}</b>
               {hideIdentity ? null : otherTyping ? (
                 <small className="on text-[#FF3D7F] animate-pulse">Typing…</small>
-              ) : onlineStatusState?.is_online ? (
+              ) : otherOnline ? (
                 <small className="on">Active now</small>
               ) : (
                 <small>{statusText}</small>
@@ -969,7 +988,7 @@ const ChatPage: React.FC = () => {
                     </span>
                   </div>
                 )}
-                {onlineStatusState?.is_online && (
+                {otherOnline && (
                   <span className="absolute bottom-1 right-1 w-4 h-4 rounded-full bg-emerald-500 ring-2 ring-background shadow-xs" />
                 )}
               </div>

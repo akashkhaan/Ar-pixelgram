@@ -216,7 +216,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const uid = user.id;
 
     try {
-      setOnlineStatus(uid, true).catch(() => {});
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        setOnlineStatus(uid, true).catch(() => {});
+      }
     } catch {}
 
     const interval = setInterval(() => {

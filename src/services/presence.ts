@@ -4,6 +4,25 @@ import type { Profile } from '@/types/types';
 /** Itne second ke andar heartbeat aaya ho tab hi "online" maana jayega */
 export const ONLINE_WINDOW_SECONDS = 150;
 
+/**
+ * Chat ke liye "Active now" window. Heartbeat har 30s aata hai, isliye 75s
+ * tak koi heartbeat na aaye to user ko offline maana jata hai — chahe DB me
+ * is_online=true reh gaya ho (app kill / phone band / internet gaya).
+ */
+export const CHAT_ONLINE_WINDOW_MS = 75 * 1000;
+
+export function isPresenceOnline(
+  status: { is_online?: boolean | null; last_seen_at?: string | null; last_seen?: string | null } | null | undefined,
+  now: number = Date.now(),
+): boolean {
+  if (!status?.is_online) return false;
+  const ts = status.last_seen_at || status.last_seen;
+  if (!ts) return false;
+  const t = new Date(ts).getTime();
+  if (!Number.isFinite(t)) return false;
+  return now - t < CHAT_ONLINE_WINDOW_MS;
+}
+
 export interface OnlineUser {
   user_id: string;
   username: string;
