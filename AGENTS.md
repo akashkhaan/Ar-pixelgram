@@ -32,3 +32,5 @@
 - Scope supplied authentication palette tokens and overrides only to the mobile auth wrapper; leave desktop auth styles independent so mobile color updates cannot change desktop or signed-in screens.
 
 - Keep the native assistant question-listening session quiet across silent retries using QuietMic; restore sound before AI speech and on close/unmount so recognition beeps do not interrupt the conversation or leave device audio muted.
+
+- Keep the replacement mobile sign-in presentation in its own wrapper-scoped stylesheet; reuse existing authentication handlers and contact selection so the HTML reference changes appearance without changing accounts or desktop auth.
