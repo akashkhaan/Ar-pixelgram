@@ -1206,6 +1206,16 @@ export async function getBlockedUserIds(blockerId: string): Promise<string[]> {
   }
 }
 
+/** Kin-kin ne mujhe block kiya hai — unke phone par main "Pixelgram User" dikhta hoon, aur mere phone par woh */
+export async function getBlockedByUserIds(blockedId: string): Promise<string[]> {
+  try {
+    const { data } = await supabase.from('blocks').select('blocker_id').eq('blocked_id', blockedId);
+    return (data || []).map((r: { blocker_id: string }) => r.blocker_id).filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
 export async function blockUser(blockerId: string, blockedId: string): Promise<void> {
   await supabase.from('blocks').upsert({ blocker_id: blockerId, blocked_id: blockedId });
 }

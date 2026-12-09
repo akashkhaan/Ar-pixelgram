@@ -68,6 +68,8 @@ interface MessengerDirectSettingsProps {
   profile: Profile | null;
   statusText: string;
   blocked: boolean;
+  /** Saamne wale ne mujhe block kiya hai — tab hi "Pixelgram User" dikhana hai */
+  blockedByOther?: boolean;
   onToggleBlock: () => void;
   onStartCall: (kind: 'audio' | 'video') => void;
   onStartSearch: () => void;
@@ -87,6 +89,7 @@ export const MessengerDirectSettings: React.FC<MessengerDirectSettingsProps> = (
   profile,
   statusText,
   blocked,
+  blockedByOther = false,
   onToggleBlock,
   onStartCall,
   onStartSearch,
@@ -194,7 +197,7 @@ export const MessengerDirectSettings: React.FC<MessengerDirectSettingsProps> = (
   const activeTheme = MESSENGER_THEMES.find(t => t.id === chatTheme) || MESSENGER_THEMES[0];
 
   // Suspended/locked account ya blocked user => Instagram jaisa "Pixelgram User"
-  const hideIdentity = blocked || isAccountRestricted(profile);
+  const hideIdentity = blockedByOther || isAccountRestricted(profile);
   const shownName = hideIdentity ? RESTRICTED_DISPLAY_NAME : nickname || profile.username;
   const shownInitial = hideIdentity ? 'U' : profile.username?.[0]?.toUpperCase() || 'U';
 

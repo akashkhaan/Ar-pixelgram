@@ -37,6 +37,7 @@ import {
   blockUser,
   unblockUser,
   getBlockedUserIds,
+  getBlockedByUserIds,
   getMessagedProfiles,
   getMessages,
   getMutualFollows,
@@ -79,8 +80,10 @@ const ChatListPage: React.FC = () => {
   // Pichhli baar ka inbox turant dikhao; naya data peeche se aakar badal deta hai.
   const [cachedInbox] = useState(() => readScreenCache<InboxCache>(user ? `chats:${user.id}` : null));
   const [conversations, setConversations] = useState<ConversationItem[]>(cachedInbox?.conversations ?? []);
-  // Maine kin ko block kiya hai — unka naam "Pixelgram User" dikhta hai
+  // Maine kin ko block kiya hai (long-press menu me Block/Unblock ke liye)
   const [blockedIds, setBlockedIds] = useState<Set<string>>(new Set());
+  // Jinhone mujhe block kiya — unka naam mere phone par "Pixelgram User"
+  const [blockedByIds, setBlockedByIds] = useState<Set<string>>(new Set());
   // Long-press menu: "Delete" sirf meri list se chat hatata hai (is phone par),
   // naya message aane par chat wapas aa jaati hai — Instagram jaisa.
   const deletedKey = user ? `pg_deleted_chats:${user.id}` : null;
@@ -201,6 +204,7 @@ const ChatListPage: React.FC = () => {
       );
 
       setBlockedIds(new Set<string>(blocked as string[]));
+      void getBlockedByUserIds(user.id).then((ids) => setBlockedByIds(new Set(ids))).catch(() => {});
 
       setGroups(groupList);
 
@@ -1643,7 +1647,7 @@ const ChatListPage: React.FC = () => {
                         // Suspended/locked account ya maine block kiya ho to
                         // naam/photo ki jagah Instagram jaisa "Pixelgram User"
                         const hideIdentity =
-                          blockedIds.has(profile.user_id) || isAccountRestricted(profile);
+                          blockedByIds.has(profile.user_id) || isAccountRestricted(profile);
                         const rowName = hideIdentity
                           ? RESTRICTED_DISPLAY_NAME
                           : profile.full_name || profile.username;

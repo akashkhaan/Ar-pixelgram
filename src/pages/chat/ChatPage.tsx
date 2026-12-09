@@ -102,7 +102,9 @@ const ChatPage: React.FC = () => {
   // Suspended/locked account ya maine block kiya ho to Instagram jaisa
   // "Pixelgram User" dikhta hai (username/photo/status chhup jaate hain)
   const restrictedAccount = isAccountRestricted(otherProfile);
-  const hideIdentity = restrictedAccount || blocked;
+  // Jisne mujhe block kiya hai, uska account mere phone me "Pixelgram User" dikhta hai.
+  // Maine jisko block kiya, uska naam mere phone me normal dikhta hai (Instagram jaisa).
+  const hideIdentity = restrictedAccount || blockedByOther;
   const displayName = hideIdentity ? RESTRICTED_DISPLAY_NAME : nickname || otherProfile?.username;
 
   // Restricted account ko message nahi bhej sakte — Instagram "Message not sent"
@@ -856,11 +858,6 @@ const ChatPage: React.FC = () => {
         )}
 
         {/* Blocked banner */}
-        {(blocked || blockedByOther) && (
-          <div className="shrink-0 bg-destructive/15 text-destructive font-medium text-xs text-center py-2 px-4 border-b border-destructive/20">
-            {blocked ? `You have blocked ${otherProfile?.username}` : 'You cannot message this user'}
-          </div>
-        )}
 
         {/* Messages Canvas */}
         <div
@@ -907,7 +904,7 @@ const ChatPage: React.FC = () => {
               )}
 
               <Link
-                to={`/profile/${otherProfile?.username || ''}`}
+                to={`/profile/${otherProfile?.user_id || receiverId || ''}`}
                 className="mt-3.5 inline-flex items-center justify-center px-5 py-1.5 rounded-full bg-muted hover:bg-muted/80 text-foreground border border-border/60 text-xs font-semibold shadow-xs transition-colors"
               >
                 View Profile
@@ -1114,7 +1111,28 @@ const ChatPage: React.FC = () => {
         )}
 
         {/* Bottom Input bar (Messenger Style with Rainbow Voice Recorder, Photos & Videos) */}
-        {isRecordingVoice ? (
+        {blocked || blockedByOther ? (
+          <div
+            className="sticky bottom-0 z-20 shrink-0 bg-background border-t border-border/50 px-4 pt-3 text-center"
+            style={{ paddingBottom: 'max(env(safe-area-inset-bottom,0px),12px)' }}
+          >
+            {blocked ? (
+              <>
+                <p className="text-sm font-semibold text-foreground">You blocked this account</p>
+                <p className="text-xs text-muted-foreground mt-0.5">You can't message or call them in this chat.</p>
+                <button
+                  type="button"
+                  onClick={handleBlock}
+                  className="mt-3 w-full rounded-xl bg-muted hover:bg-muted/80 active:scale-[0.98] transition-transform py-2.5 text-sm font-bold text-[#0095f6]"
+                >
+                  Unblock
+                </button>
+              </>
+            ) : (
+              <p className="text-sm font-medium text-muted-foreground py-2">You can't message this account</p>
+            )}
+          </div>
+        ) : isRecordingVoice ? (
           <div
             className="sticky bottom-0 z-20 flex shrink-0 items-center px-3 py-2 bg-background/95 backdrop-blur-xl border-t border-border/50"
             style={{ paddingBottom: 'max(env(safe-area-inset-bottom,0px),8px)' }}
@@ -1234,6 +1252,7 @@ const ChatPage: React.FC = () => {
           profile={otherProfile}
           statusText={statusText}
           blocked={blocked}
+          blockedByOther={blockedByOther}
           onToggleBlock={handleBlock}
           onStartCall={kind => {
             if (receiverId) startCall(receiverId, kind);
