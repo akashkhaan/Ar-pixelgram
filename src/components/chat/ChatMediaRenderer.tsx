@@ -1,4 +1,5 @@
 import React from 'react';
+import { ChatVideo } from './ChatVideo';
 import { VoiceMessageBubble } from './VoiceMessageBubble';
 import { Play, FileText, Download } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -114,13 +115,7 @@ export const ChatMediaRenderer: React.FC<ChatMediaRendererProps> = ({
             isMe ? 'rounded-br-[4px]' : 'rounded-bl-[4px]'
           )}
         >
-          <video
-            src={fileUrl}
-            controls
-            playsInline
-            preload="metadata"
-            className="w-full h-auto max-h-80 object-cover"
-          />
+          <ChatVideo src={fileUrl} />
         </div>
       );
     }
@@ -195,13 +190,7 @@ export const ChatMediaRenderer: React.FC<ChatMediaRendererProps> = ({
             isMe ? 'rounded-br-[4px]' : 'rounded-bl-[4px]'
           )}
         >
-          <video
-            src={raw}
-            controls
-            playsInline
-            preload="metadata"
-            className="w-full h-auto max-h-80 object-cover"
-          />
+          <ChatVideo src={raw} />
         </div>
       );
     }

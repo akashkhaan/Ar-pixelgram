@@ -8,7 +8,7 @@ import { CallMessageCard, isCallEventMessage } from '@/components/chat/CallMessa
 import '@/components/chat/chat-design.css';
 import { chatBurst, chatPalette } from '@/components/chat/chatEffects';
 import { InstagramSharedCard, parseSharedContent } from '@/components/chat/InstagramSharedCard';
-import { PendingMediaBubble, createPendingMedia, notifySendingProgress, type PendingMedia } from '@/components/chat/PendingMediaBubble';
+import { PendingMediaBubble, createPendingMedia, rememberPosterForUrl, notifySendingProgress, type PendingMedia } from '@/components/chat/PendingMediaBubble';
 import {
   ArrowLeft,
   BadgeCheck,
@@ -164,6 +164,7 @@ const ChatPage: React.FC = () => {
     setProgress(1);
     try {
       const url = await uploadChatMediaWithProgress(item.file, user.id, setProgress);
+      rememberPosterForUrl(item, url);
       const newMsg = await sendMessage(receiverId, url);
       if (newMsg && newMsg.id) {
         setMessages(prev => {

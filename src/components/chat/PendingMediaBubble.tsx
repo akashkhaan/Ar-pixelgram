@@ -1,5 +1,27 @@
+import { useEffect, useState } from 'react';
 import { FileText, RotateCw } from 'lucide-react';
 import { notifyPhone } from '@/lib/notifyPhone';
+import { posterFromFile, setCachedPoster } from '@/lib/videoPoster';
+
+// Sending video ka frame — bhejne ke baad wahi frame turant dikhe
+const posterById = new Map<string, Promise<string | null>>();
+function posterFor(item: PendingMedia) {
+  let p = posterById.get(item.id);
+  if (!p) {
+    p = posterFromFile(item.file, item.previewUrl);
+    posterById.set(item.id, p);
+  }
+  return p;
+}
+
+/** Upload ke baad final URL ko sending wala frame de do (kaala dabba nahi). */
+export function rememberPosterForUrl(item: PendingMedia, url: string | null | undefined) {
+  if (item.kind !== 'video' || !url) return;
+  void posterFor(item).then(p => {
+    if (p) setCachedPoster(url, p);
+    posterById.delete(item.id);
+  });
+}
 
 /** Gallery se bheji photo/video jo abhi upload ho rahi hai (WhatsApp jaisa 1-100% count). */
 export interface PendingMedia {
@@ -84,14 +106,25 @@ function Ring({ progress }: { progress: number }) {
 
 export function PendingMediaBubble({ item, onRetry }: { item: PendingMedia; onRetry: (item: PendingMedia) => void }) {
   const failed = item.status === 'failed';
+  const [poster, setPoster] = useState<string | null>(null);
+  useEffect(() => {
+    if (item.kind !== 'video') return;
+    let alive = true;
+    void posterFor(item).then(p => { if (alive && p) setPoster(p); });
+    return () => { alive = false; };
+  }, [item.id]);
   return (
     <div className="pg-message-row flex items-end gap-1.5 w-full justify-end animate-in fade-in slide-in-from-bottom-2 duration-150">
       <div className="flex flex-col items-end max-w-[78%] sm:max-w-[70%]">
         <div className="relative overflow-hidden rounded-2xl bg-black/80 shadow-sm">
           {item.kind === 'photo' ? (
-            <img src={item.previewUrl} alt="" className="block max-h-72 w-auto max-w-[240px] object-cover opacity-80" />
+            <img src={item.previewUrl} alt="" className="block max-h-80 w-auto max-w-[260px] object-cover" />
           ) : item.kind === 'video' ? (
-            <video src={item.previewUrl} muted playsInline preload="metadata" className="block max-h-72 w-auto max-w-[240px] object-cover opacity-80" />
+            poster ? (
+              <img src={poster} alt="" className="block max-h-80 w-auto max-w-[260px] object-cover" />
+            ) : (
+              <video src={`${item.previewUrl}#t=0.1`} muted playsInline preload="auto" className="block max-h-80 w-auto max-w-[260px] object-cover" />
+            )
           ) : (
             <div className="flex items-center gap-2 px-4 py-6 w-[220px] text-white">
               <FileText className="w-6 h-6 shrink-0" />
@@ -102,7 +135,7 @@ export function PendingMediaBubble({ item, onRetry }: { item: PendingMedia; onRe
             type="button"
             disabled={!failed}
             onClick={() => failed && onRetry(item)}
-            className="absolute inset-0 flex items-center justify-center bg-black/25"
+            className="absolute inset-0 flex items-center justify-center bg-black/10"
             aria-label={failed ? 'Retry' : `Sending ${item.progress}%`}
           >
             {failed ? (

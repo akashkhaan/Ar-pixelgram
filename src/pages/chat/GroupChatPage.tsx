@@ -4,7 +4,7 @@ import { ChatMediaRenderer, isMediaMessage } from '@/components/chat/ChatMediaRe
 import { VoiceRecorder } from '@/components/chat/VoiceRecorder';
 import { CallMessageCard, isCallEventMessage } from '@/components/chat/CallMessageCard';
 import { InstagramSharedCard, parseSharedContent } from '@/components/chat/InstagramSharedCard';
-import { PendingMediaBubble, createPendingMedia, notifySendingProgress, type PendingMedia } from '@/components/chat/PendingMediaBubble';
+import { PendingMediaBubble, createPendingMedia, rememberPosterForUrl, notifySendingProgress, type PendingMedia } from '@/components/chat/PendingMediaBubble';
 import {
   ArrowLeft,
   Check,
@@ -614,7 +614,8 @@ const GroupChatPage: React.FC = () => {
     };
     setProgress(1);
     try {
-      await sendGroupFileMessage(groupId, item.file, setProgress);
+      const sent = await sendGroupFileMessage(groupId, item.file, setProgress);
+      rememberPosterForUrl(item, String(sent?.content || '').split('\n').pop()?.trim());
       setProgress(100);
       await load();
       setPendingMedia(prev => prev.filter(m => m.id !== item.id));
