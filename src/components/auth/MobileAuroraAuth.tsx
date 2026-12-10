@@ -1,5 +1,5 @@
 import { saveCurrentAccount } from "@/lib/savedAccounts";
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/db/supabase';
 import { getProfile, updateProfile } from '@/services/api';
@@ -21,6 +21,22 @@ const EMPTY: Msg = { text: '' };
 export const MobileAuroraAuth: React.FC<MobileAuroraAuthProps> = ({ initialMode = 'login' }) => {
   const [view, setViewState] = useState<View>(initialMode === 'register' ? 'signup' : 'signin');
   const navigate = useNavigate();
+
+  // Phone dark mode / Android WebView auto-dark is screen ko kaala na kare: sirf is screen par white rakho
+  useEffect(() => {
+    const root = document.documentElement;
+    const body = document.body;
+    const meta = document.querySelector('meta[name="theme-color"]');
+    const prev = { scheme: root.style.colorScheme, bodyBg: body.style.backgroundColor, theme: meta?.getAttribute('content') };
+    root.style.colorScheme = 'light dark';
+    body.style.backgroundColor = '#ffffff';
+    meta?.setAttribute('content', '#ffffff');
+    return () => {
+      root.style.colorScheme = prev.scheme;
+      body.style.backgroundColor = prev.bodyBg;
+      if (meta && prev.theme) meta.setAttribute('content', prev.theme);
+    };
+  }, []);
 
   // Inline messages + red-border fields (HTML jaisa)
   const [siMsg, setSiMsg] = useState<Msg>(EMPTY);

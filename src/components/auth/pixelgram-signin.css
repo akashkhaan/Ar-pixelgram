@@ -1,6 +1,7 @@
 @import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap");
 /* Mobile sign in / sign up — user ke diye HTML jaisa. Sirf .pixelgram-signin ke andar scope. */
 .pixelgram-signin {
+  forced-color-adjust: none;
   --pgs-text: #12142b; --pgs-muted: #6b7088; --pgs-line: #e7e9f2; --pgs-input: #f4f5fb; --pgs-a: #8b3dff;
   --pgs-g: linear-gradient(135deg, #6d3bff 0%, #c13bd8 55%, #ff5c8a 100%); --pgs-ok: #0f9d62; --pgs-err: #dc2f48;
   color-scheme: light;

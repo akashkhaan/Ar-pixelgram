@@ -190,6 +190,12 @@ public class MainActivity extends BridgeActivity {
         WebSettings settings = webView.getSettings();
         webView.setBackgroundColor(Color.parseColor("#0B0B0F"));
         settings.setCacheMode(WebSettings.LOAD_DEFAULT);
+        // Phone dark mode WebView ko auto-dark na kare (white screens white hi rahen; app apna dark theme CSS se chalata hai)
+        if (Build.VERSION.SDK_INT >= 33) {
+            settings.setAlgorithmicDarkeningAllowed(false);
+        } else if (Build.VERSION.SDK_INT >= 29) {
+            settings.setForceDark(WebSettings.FORCE_DARK_OFF);
+        }
         settings.setDomStorageEnabled(true);
         settings.setDatabaseEnabled(true);
         settings.setMediaPlaybackRequiresUserGesture(false);
