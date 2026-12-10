@@ -1,4 +1,3 @@
-import { CountryPhoneInput } from "@/components/common/CountryPhoneInput";
 import { saveCurrentAccount } from "@/lib/savedAccounts";
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -7,17 +6,33 @@ import { getProfile, updateProfile } from '@/services/api';
 import { withTimeout } from '@/lib/withTimeout';
 import { toast } from 'sonner';
 import { friendlyAuthError, afterSignupEmailNotice, resendSignupConfirmation } from '@/lib/authEmail';
-import { Eye, EyeOff, Loader2, Mail, Smartphone } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { findAccounts } from '@/services/passwordReset';
+import { Eye, EyeOff, Loader2 } from 'lucide-react';
 import './pixelgram-signin.css';
 
 interface MobileAuroraAuthProps {
   initialMode?: 'login' | 'register';
 }
 
+type View = 'signin' | 'signup' | 'forgot';
+type Msg = { text: string; ok?: boolean };
+const EMPTY: Msg = { text: '' };
+
 export const MobileAuroraAuth: React.FC<MobileAuroraAuthProps> = ({ initialMode = 'login' }) => {
-  const [isSignUp, setIsSignUp] = useState(initialMode === 'register');
+  const [view, setViewState] = useState<View>(initialMode === 'register' ? 'signup' : 'signin');
   const navigate = useNavigate();
+
+  // Inline messages + red-border fields (HTML jaisa)
+  const [siMsg, setSiMsg] = useState<Msg>(EMPTY);
+  const [suMsg, setSuMsg] = useState<Msg>(EMPTY);
+  const [fgMsg, setFgMsg] = useState<Msg>(EMPTY);
+  const [bad, setBad] = useState<string[]>([]);
+  const isBad = (id: string) => (bad.includes(id) ? 'bad' : undefined);
+
+  const setView = (v: View) => {
+    setSiMsg(EMPTY); setSuMsg(EMPTY); setFgMsg(EMPTY); setBad([]);
+    setViewState(v);
+  };
 
   // Login form state
   const [loginUser, setLoginUser] = useState('');
@@ -29,17 +44,22 @@ export const MobileAuroraAuth: React.FC<MobileAuroraAuthProps> = ({ initialMode 
   const [regFirst, setRegFirst] = useState('');
   const [regLast, setRegLast] = useState('');
   const [regUser, setRegUser] = useState('');
-  const [regContact, setRegContact] = useState('');
-  const [contactMode, setContactMode] = useState<'email' | 'phone'>('email');
+  const [regEmail, setRegEmail] = useState('');
   const [regPass, setRegPass] = useState('');
   const [regShowPass, setRegShowPass] = useState(false);
   const [regLoading, setRegLoading] = useState(false);
 
+  // Forgot form state
+  const [fgId, setFgId] = useState('');
+  const [fgLoading, setFgLoading] = useState(false);
+
   // Handle Login submission
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    setBad([]); setSiMsg(EMPTY);
     if (!loginUser.trim() || !loginPass) {
-      toast.error('Please fill all fields');
+      setBad([!loginUser.trim() ? 'si_id' : 'si_pw']);
+      setSiMsg({ text: 'Enter your details and password.' });
       return;
     }
     setLoginLoading(true);
@@ -88,6 +108,7 @@ export const MobileAuroraAuth: React.FC<MobileAuroraAuthProps> = ({ initialMode 
       const lowerErr = loginError.toLowerCase();
 
       if (lowerErr.includes('email not confirmed') || lowerErr.includes('not confirmed')) {
+        setSiMsg({ text: 'Email not confirmed. Open the link in your inbox.' });
         toast.error('Email confirm nahi hua hai. Inbox me link kholo.', {
           duration: 8000,
           action: {
@@ -103,9 +124,10 @@ export const MobileAuroraAuth: React.FC<MobileAuroraAuthProps> = ({ initialMode 
       }
 
       if (lowerErr.includes('invalid')) {
-        toast.error("Wrong username/email/phone or password. If you don't have an account, please Sign Up first.");
+        setBad(['si_id', 'si_pw']);
+        setSiMsg({ text: 'Incorrect username/email or password. Try again.' });
       } else {
-        toast.error(friendlyAuthError(loginError));
+        setSiMsg({ text: friendlyAuthError(loginError) });
       }
       return;
     }
@@ -158,29 +180,28 @@ export const MobileAuroraAuth: React.FC<MobileAuroraAuthProps> = ({ initialMode 
   // Handle Signup submission
   const handleSignUp = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!regFirst.trim() || !regLast.trim()) {
-      toast.error('Please enter both First Name and Last Name');
-      return;
-    }
-    if (!regUser.trim()) {
-      toast.error('Please choose a username');
-      return;
-    }
+    setBad([]); setSuMsg(EMPTY);
     const cleanUsername = regUser.toLowerCase().trim();
+    const cleanEmail = regEmail.trim().toLowerCase();
+    const wrong: string[] = [];
+    if (!regFirst.trim()) wrong.push('su_fn');
+    if (!regLast.trim()) wrong.push('su_ln');
+    if (!cleanUsername || /\s/.test(cleanUsername)) wrong.push('su_un');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) wrong.push('su_em');
+    if (!regPass) wrong.push('su_pw');
+    if (wrong.length) {
+      setBad(wrong);
+      setSuMsg({ text: wrong.includes('su_un') && cleanUsername ? 'Username cannot contain spaces.' : 'Please fill all fields correctly.' });
+      return;
+    }
     if (!/^[a-z0-9_.]{3,20}$/.test(cleanUsername)) {
-      toast.error('Username must be 3-20 characters (letters, numbers, _ and . allowed)');
-      return;
-    }
-    if (contactMode === 'email' && (!regContact.trim() || !regContact.includes('@'))) {
-      toast.error('Please enter a valid email address');
-      return;
-    }
-    if (contactMode === 'phone' && (!regContact.trim() || regContact.length < 8)) {
-      toast.error('Please enter your mobile number');
+      setBad(['su_un']);
+      setSuMsg({ text: 'Username must be 3-20 characters (letters, numbers, _ and .).' });
       return;
     }
     if (regPass.length < 6) {
-      toast.error('Password must be at least 6 characters');
+      setBad(['su_pw']);
+      setSuMsg({ text: 'Password must be at least 6 characters.' });
       return;
     }
 
@@ -195,14 +216,13 @@ export const MobileAuroraAuth: React.FC<MobileAuroraAuthProps> = ({ initialMode 
         .maybeSingle();
 
       if (userExists) {
-        toast.error('This username is already taken. Please choose another.');
+        setBad(['su_un']);
+        setSuMsg({ text: 'This username is already taken.' });
         setRegLoading(false);
         return;
       }
 
-      const emailToUse = regContact.includes('@')
-        ? regContact.trim().toLowerCase()
-        : cleanUsername + '@pixelgram.app';
+      const emailToUse = cleanEmail;
 
       const { data, error } = await supabase.auth.signUp({
         email: emailToUse,
@@ -216,7 +236,12 @@ export const MobileAuroraAuth: React.FC<MobileAuroraAuthProps> = ({ initialMode 
       });
 
       if (error) {
-        toast.error(friendlyAuthError(error.message));
+        if (/already registered|already exists/i.test(error.message)) {
+          setBad(['su_em']);
+          setSuMsg({ text: 'An account with this email already exists.' });
+        } else {
+          setSuMsg({ text: friendlyAuthError(error.message) });
+        }
         setRegLoading(false);
         return;
       }
@@ -233,71 +258,118 @@ export const MobileAuroraAuth: React.FC<MobileAuroraAuthProps> = ({ initialMode 
       }
 
       if (!data.session) {
-        toast.success(await afterSignupEmailNotice(emailToUse), { duration: 8000 });
-        setIsSignUp(false);
+        const notice = await afterSignupEmailNotice(emailToUse);
+        setSuMsg({ text: 'Account created! Taking you to sign in…', ok: true });
+        setRegFirst(''); setRegLast(''); setRegUser(''); setRegEmail(''); setRegPass('');
+        toast.success(notice, { duration: 8000 });
+        setTimeout(() => {
+          setView('signin');
+          setSiMsg({ text: 'Account created. Please sign in.', ok: true });
+        }, 1100);
       } else {
         toast.success('Account created successfully! Welcome to Pixelgram.');
         navigate('/home');
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Registration failed';
-      toast.error(msg);
+      setSuMsg({ text: msg });
     } finally {
       setRegLoading(false);
     }
   };
 
+  // Forgot: account dhoondo, phir existing OTP reset flow par bhejo
+  const handleForgot = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBad([]); setFgMsg(EMPTY);
+    const id = fgId.trim();
+    if (!id) {
+      setBad(['fg_id']);
+      setFgMsg({ text: 'Please enter your username or email.' });
+      return;
+    }
+    setFgLoading(true);
+    try {
+      const list = await findAccounts(id);
+      if (!list.length) {
+        setBad(['fg_id']);
+        setFgMsg({ text: 'No account found with these details.' });
+        return;
+      }
+      setFgMsg({ text: 'Account found. Sending reset code…', ok: true });
+      navigate('/forgot-password', { state: { identifier: id, accounts: list } });
+    } catch (err: unknown) {
+      setFgMsg({ text: err instanceof Error ? err.message : 'Something went wrong. Try again.' });
+    } finally {
+      setFgLoading(false);
+    }
+  };
+
+  const eye = (shown: boolean, toggle: () => void) => (
+    <button type="button" className="eye" aria-label={shown ? 'Hide password' : 'Show password'} onClick={toggle}>
+      {shown ? <EyeOff strokeWidth={1.8} /> : <Eye strokeWidth={1.8} />}
+    </button>
+  );
+  const brand = <div className="brand"><img className="logo" src="/icon.png" alt="" />Pixelgram</div>;
+  const msgEl = (m: Msg) => <p className={`msg${m.ok ? ' ok' : ''}`} role="alert">{m.text}</p>;
+
   return (
     <div className="pixelgram-signin">
-      <div className="signin-card">
-        <div className="signin-form" key={isSignUp ? 'signup' : 'signin'}>
-          <div className="signin-brand"><img className="signin-logo" src="/icon.png" alt="" />Pixelgram</div>
-          {isSignUp ? (
-            <>
-              <h1>Create account</h1>
-              <p className="signin-sub">Join us in less than a minute.</p>
-              <form onSubmit={handleSignUp} id="signupForm">
-                <div className="signin-row">
-                  <div className="signin-field"><input id="s-first" aria-label="First name" placeholder="First name" required autoComplete="given-name" value={regFirst} onChange={(e) => setRegFirst(e.target.value)} /></div>
-                  <div className="signin-field"><input id="s-last" aria-label="Last name" placeholder="Last name" required autoComplete="family-name" value={regLast} onChange={(e) => setRegLast(e.target.value)} /></div>
-                </div>
-                <div className="signin-field"><input id="s-user" aria-label="Username" placeholder="Username" required autoComplete="username" value={regUser} onChange={(e) => setRegUser(e.target.value)} /></div>
-                <div className="signin-contact-modes">
-                  <Button type="button" variant="ghost" className="signin-contact" aria-pressed={contactMode === 'email'} onClick={() => { setContactMode('email'); setRegContact(''); }}><Mail />Email</Button>
-                  <Button type="button" variant="ghost" className="signin-contact" aria-pressed={contactMode === 'phone'} onClick={() => { setContactMode('phone'); setRegContact(''); }}><Smartphone />Mobile Number</Button>
-                </div>
-                {contactMode === 'phone' ? (
-                  <div className="signin-phone"><CountryPhoneInput value={regContact} onChange={(val) => setRegContact(val)} placeholder="Enter mobile number" /></div>
-                ) : (
-                  <div className="signin-field"><input id="s-contact" type="email" aria-label="Email" placeholder="Email address" required autoComplete="email" value={regContact} onChange={(e) => setRegContact(e.target.value)} /></div>
-                )}
-                <div className="signin-field signin-password">
-                  <input id="s-pass" type={regShowPass ? 'text' : 'password'} aria-label="Password" placeholder="Password" required autoComplete="new-password" value={regPass} onChange={(e) => setRegPass(e.target.value)} />
-                  <Button type="button" variant="ghost" size="icon" className="signin-eye" aria-label={regShowPass ? 'Hide password' : 'Show password'} onClick={() => setRegShowPass(!regShowPass)}>{regShowPass ? <EyeOff /> : <Eye />}</Button>
-                </div>
-                <div className="signin-message-space" />
-                <Button type="submit" className="signin-submit" disabled={regLoading}>{regLoading && <Loader2 className="animate-spin" />}{regLoading ? 'Creating account…' : 'Create account'}</Button>
-              </form>
-              <p className="signin-switch">Already have an account? <Button type="button" variant="link" className="signin-link" onClick={() => setIsSignUp(false)}>Sign in</Button></p>
-            </>
-          ) : (
-            <>
-              <h1>Sign in</h1>
-              <p className="signin-sub">Welcome back, enter your details.</p>
-              <form onSubmit={handleLogin} id="loginForm">
-                <div className="signin-field"><input id="l-user" aria-label="Username, Email or Phone" placeholder="Username, email or phone" required autoComplete="username" value={loginUser} onChange={(e) => setLoginUser(e.target.value)} /></div>
-                <div className="signin-field signin-password">
-                  <input id="l-pass" type={loginShowPass ? 'text' : 'password'} aria-label="Password" placeholder="Password" required autoComplete="current-password" value={loginPass} onChange={(e) => setLoginPass(e.target.value)} />
-                  <Button type="button" variant="ghost" size="icon" className="signin-eye" aria-label={loginShowPass ? 'Hide password' : 'Show password'} onClick={() => setLoginShowPass(!loginShowPass)}>{loginShowPass ? <EyeOff /> : <Eye />}</Button>
-                </div>
-                <div className="signin-meta"><Button type="button" variant="link" className="signin-link" onClick={() => navigate('/forgot-password')}>Forgot password?</Button></div>
-                <div className="signin-message-space" />
-                <Button type="submit" className="signin-submit" disabled={loginLoading}>{loginLoading && <Loader2 className="animate-spin" />}{loginLoading ? 'Signing In…' : 'Sign in'}</Button>
-              </form>
-              <p className="signin-switch">New here? <Button type="button" variant="link" className="signin-link" onClick={() => setIsSignUp(true)}>Sign up</Button></p>
-            </>
-          )}
-        </div>
+      <div className="container">
+        {view === 'signup' ? (
+          <div className="form-box" key="signup">
+            {brand}
+            <h1>Create account</h1>
+            <p className="sub">Join us in less than a minute.</p>
+            <form onSubmit={handleSignUp} noValidate>
+              <div className="row">
+                <div className="f"><input className={isBad('su_fn')} aria-label="First name" autoComplete="given-name" placeholder="First name" value={regFirst} onChange={(e) => setRegFirst(e.target.value)} /></div>
+                <div className="f"><input className={isBad('su_ln')} aria-label="Last name" autoComplete="family-name" placeholder="Last name" value={regLast} onChange={(e) => setRegLast(e.target.value)} /></div>
+              </div>
+              <div className="f"><input className={isBad('su_un')} aria-label="Username" autoComplete="username" autoCapitalize="none" placeholder="Username" value={regUser} onChange={(e) => setRegUser(e.target.value)} /></div>
+              <div className="f"><input className={isBad('su_em')} type="email" aria-label="Email" autoComplete="email" placeholder="Email address" value={regEmail} onChange={(e) => setRegEmail(e.target.value)} /></div>
+              <div className="f pw">
+                <input className={isBad('su_pw')} type={regShowPass ? 'text' : 'password'} aria-label="Password" autoComplete="new-password" placeholder="Password" value={regPass} onChange={(e) => setRegPass(e.target.value)} />
+                {eye(regShowPass, () => setRegShowPass(!regShowPass))}
+              </div>
+              {msgEl(suMsg)}
+              <button className="btn" type="submit" disabled={regLoading}>{regLoading && <Loader2 className="spin" />}{regLoading ? 'Creating account…' : 'Create account'}</button>
+            </form>
+            <p className="m-only">Already have an account? <a className="lnk" onClick={() => setView('signin')}>Sign in</a></p>
+          </div>
+        ) : (
+          <div className="form-box" key="signin">
+            {brand}
+            {view === 'forgot' ? (
+              <div className="panel" key="forgot">
+                <a className="lnk back" onClick={() => setView('signin')}>← Back to sign in</a>
+                <h1>Reset password</h1>
+                <p className="sub">Enter your username or email and we will send a reset link.</p>
+                <form onSubmit={handleForgot} noValidate>
+                  <div className="f"><input className={isBad('fg_id')} aria-label="Username or email" autoCapitalize="none" placeholder="Username or email" value={fgId} onChange={(e) => setFgId(e.target.value)} /></div>
+                  {msgEl(fgMsg)}
+                  <button className="btn" type="submit" disabled={fgLoading}>{fgLoading && <Loader2 className="spin" />}Send reset link</button>
+                </form>
+              </div>
+            ) : (
+              <div className="panel" key="in">
+                <h1>Sign in</h1>
+                <p className="sub">Welcome back, enter your details.</p>
+                <form onSubmit={handleLogin} noValidate>
+                  <div className="f"><input className={isBad('si_id')} aria-label="Username or email" autoComplete="username" autoCapitalize="none" placeholder="Username or email" value={loginUser} onChange={(e) => setLoginUser(e.target.value)} /></div>
+                  <div className="f pw">
+                    <input className={isBad('si_pw')} type={loginShowPass ? 'text' : 'password'} aria-label="Password" autoComplete="current-password" placeholder="Password" value={loginPass} onChange={(e) => setLoginPass(e.target.value)} />
+                    {eye(loginShowPass, () => setLoginShowPass(!loginShowPass))}
+                  </div>
+                  <div className="meta"><a className="lnk" onClick={() => setView('forgot')}>Forgot password?</a></div>
+                  {msgEl(siMsg)}
+                  <button className="btn" type="submit" disabled={loginLoading}>{loginLoading && <Loader2 className="spin" />}{loginLoading ? 'Signing in…' : 'Sign in'}</button>
+                </form>
+                <p className="m-only">New here? <a className="lnk" onClick={() => setView('signup')}>Sign up</a></p>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

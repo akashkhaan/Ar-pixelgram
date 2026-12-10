@@ -1,6 +1,6 @@
 import { CountryPhoneInput } from "@/components/common/CountryPhoneInput";
-import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import React, { useEffect, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeft, KeyRound, Loader2, Mail, MessageCircle, ShieldCheck, User as UserIcon, BadgeCheck, Lock, ChevronRight, Eye, EyeOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -40,6 +40,32 @@ const ForgotPasswordPage: React.FC = () => {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
+
+  // Mobile sign-in ke "Reset password" se aaye: account pehle hi mil chuka hai,
+  // seedha agle step (code bhejna / account chunna) par jao.
+  const location = useLocation();
+  const prefillDone = useRef(false);
+  useEffect(() => {
+    if (prefillDone.current) return;
+    const st = location.state as { identifier?: string; accounts?: FoundAccount[] } | null;
+    if (!st?.identifier || !st.accounts?.length) return;
+    prefillDone.current = true;
+    const list = st.accounts;
+    setIdentifier(st.identifier);
+    if (list.length === 1) {
+      setAccount(list[0]);
+      if (list[0].destinations.length === 1) {
+        setLoading(true);
+        void sendOtp(list[0].destinations[0].id, false, list[0]).finally(() => setLoading(false));
+      } else {
+        setStep('method');
+      }
+    } else {
+      setAccounts(list);
+      setStep('accounts');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const search = async (e: React.FormEvent) => {
     e.preventDefault();

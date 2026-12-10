@@ -1,69 +1,47 @@
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap");
+/* Mobile sign in / sign up — user ke diye HTML jaisa. Sirf .pixelgram-signin ke andar scope. */
 .pixelgram-signin {
-  --signin-surface: oklch(1 0 0);
-  --signin-text: oklch(.205 .04 280);
-  --signin-muted: oklch(.55 .04 280);
-  --signin-line: oklch(.935 .015 280);
-  --signin-input: oklch(.973 .009 280);
-  --signin-placeholder: oklch(.71 .036 280);
-  --signin-accent: oklch(.57 .25 295);
-  --signin-start: oklch(.55 .27 292);
-  --signin-middle: oklch(.62 .23 322);
-  --signin-end: oklch(.7 .2 5);
-  --signin-gradient: linear-gradient(135deg, var(--signin-start), var(--signin-middle) 55%, var(--signin-end));
-  --signin-shadow: 0 50px 100px -35px oklch(.5 .2 285 / .35), 0 8px 24px -10px oklch(.3 .1 280 / .1);
-  --signin-button-shadow: 0 14px 26px -12px var(--signin-middle);
-  --background: 0 0% 100%;
-  --foreground: 235 41% 12%;
-  --primary: 264 100% 62%;
-  --primary-foreground: 0 0% 100%;
-  --muted: 240 47% 97%;
-  --muted-foreground: 230 12% 48%;
-  --border: 229 30% 93%;
-  --input: 229 30% 93%;
-  --accent: 240 47% 97%;
-  --accent-foreground: 235 41% 12%;
-  --ring: 264 100% 62%;
-  min-height: 100dvh;
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: max(14px, env(safe-area-inset-top)) 14px max(14px, env(safe-area-inset-bottom));
-  background: radial-gradient(800px 480px at 0% 0%, oklch(.943 .03 290), transparent 60%), radial-gradient(800px 480px at 100% 100%, oklch(.957 .03 320), transparent 60%), var(--signin-surface);
-  color: var(--signin-text);
+  --pgs-text: #12142b; --pgs-muted: #6b7088; --pgs-line: #e7e9f2; --pgs-input: #f4f5fb; --pgs-a: #8b3dff;
+  --pgs-g: linear-gradient(135deg, #6d3bff 0%, #c13bd8 55%, #ff5c8a 100%); --pgs-ok: #0f9d62; --pgs-err: #dc2f48;
   color-scheme: light;
-  font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
-  letter-spacing: 0;
+  min-height: 100dvh; width: 100%;
+  display: flex; align-items: center; justify-content: center;
+  padding: calc(14px + env(safe-area-inset-top, 0px)) 14px calc(14px + env(safe-area-inset-bottom, 0px));
+  font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--pgs-text); letter-spacing: normal;
+  background: radial-gradient(800px 480px at 0% 0%, #ece9ff 0, transparent 60%), radial-gradient(800px 480px at 100% 100%, #f8e9ff 0, transparent 60%), #fff;
 }
-.pixelgram-signin * { box-sizing: border-box; }
-.pixelgram-signin .signin-card { width: 100%; max-width: 440px; background: var(--signin-surface); border: 1px solid var(--signin-line); border-radius: 30px; box-shadow: var(--signin-shadow); overflow: hidden; }
-.pixelgram-signin .signin-form { padding: 34px 24px; animation: signin-enter .5s cubic-bezier(.2,.8,.2,1); }
-.pixelgram-signin .signin-brand { display: flex; align-items: center; gap: 9px; font-weight: 800; font-size: 16px; margin-bottom: 22px; }
-.pixelgram-signin .signin-logo { width: 34px; height: 34px; border-radius: 10px; object-fit: cover; box-shadow: 0 8px 16px -6px var(--signin-middle); }
-.pixelgram-signin h1 { margin: 0; font-size: 30px; font-weight: 800; line-height: 1.1; color: var(--signin-text); letter-spacing: 0; }
-.pixelgram-signin .signin-sub { color: var(--signin-muted); font-size: 14px; margin: 8px 0 22px; line-height: 1.5; }
-.pixelgram-signin .signin-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.pixelgram-signin .signin-field { position: relative; margin-bottom: 12px; }
-.pixelgram-signin .signin-field input { width: 100%; height: 48px; border-radius: 13px; border: 1.5px solid transparent; background: var(--signin-input); color: var(--signin-text); font: 500 14.5px Inter, system-ui, sans-serif; padding: 0 16px; outline: none; transition: .2s; }
-.pixelgram-signin .signin-field input::placeholder { color: var(--signin-placeholder); }
-.pixelgram-signin .signin-field input:hover { border-color: var(--signin-line); }
-.pixelgram-signin .signin-field input:focus { background: var(--signin-surface); border-color: var(--signin-accent); box-shadow: 0 0 0 4px oklch(from var(--signin-accent) l c h / .13); }
-.pixelgram-signin .signin-password input { padding-right: 46px; }
-.pixelgram-signin button.signin-eye { position: absolute; right: 5px; top: 5px; width: 38px; height: 38px; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--signin-muted); box-shadow: none; }
-.pixelgram-signin button.signin-eye:hover { color: var(--signin-text); background: transparent; }
-.pixelgram-signin button.signin-eye svg { width: 19px; height: 19px; }
-.pixelgram-signin .signin-meta { text-align: right; margin: -2px 2px 12px; }
-.pixelgram-signin button.signin-link { padding: 0; height: auto; min-height: 24px; border: 0; background: transparent; color: var(--signin-accent); font-size: 13.5px; font-weight: 600; box-shadow: none; white-space: normal; }
-.pixelgram-signin button.signin-link:hover { background: transparent; text-decoration: underline; }
-.pixelgram-signin .signin-message-space { min-height: 18px; margin: 0 2px 10px; }
-.pixelgram-signin button.signin-submit { width: 100%; height: 50px; border: 0; border-radius: 14px; color: var(--signin-surface); font-size: 15px; font-weight: 700; background: var(--signin-gradient); box-shadow: var(--signin-button-shadow); transition: transform .15s, box-shadow .2s, filter .2s; }
-.pixelgram-signin button.signin-submit:hover { transform: translateY(-2px); filter: brightness(1.08); background: var(--signin-gradient); }
-.pixelgram-signin button.signin-submit:active { transform: none; }
-.pixelgram-signin .signin-switch { text-align: center; margin: 20px 0 0; color: var(--signin-muted); font-size: 14px; line-height: 1.5; }
-.pixelgram-signin .signin-contact-modes { display: flex; gap: 10px; margin: 0 0 12px; }
-.pixelgram-signin button.signin-contact { flex: 1; height: 34px; padding: 0 8px; border: 1px solid var(--signin-line); background: var(--signin-input); color: var(--signin-muted); font-size: 12px; box-shadow: none; }
-.pixelgram-signin button.signin-contact[aria-pressed=true] { color: var(--signin-accent); border-color: var(--signin-accent); background: var(--signin-surface); }
-.pixelgram-signin .signin-phone { margin-bottom: 12px; }
-@media(max-width:420px) { .pixelgram-signin .signin-row { grid-template-columns: 1fr; gap: 0; } }
-@keyframes signin-enter { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
-@media(prefers-reduced-motion:reduce) { .pixelgram-signin *, .pixelgram-signin *::before, .pixelgram-signin *::after { animation: none !important; transition: none !important; } }
+.pixelgram-signin * { box-sizing: border-box; margin: 0; }
+.pixelgram-signin .container { position: relative; width: 100%; max-width: 440px; background: #fff; border-radius: 30px; overflow: hidden; border: 1px solid var(--pgs-line); box-shadow: 0 50px 100px -35px rgba(79,70,229,.35), 0 8px 24px -10px rgba(40,40,120,.1); }
+.pixelgram-signin .form-box { position: relative; width: 100%; padding: 34px 24px; display: flex; flex-direction: column; justify-content: center; animation: pg-si-in .5s cubic-bezier(.2,.8,.2,1); }
+.pixelgram-signin .panel { display: block; animation: pg-si-in .5s cubic-bezier(.2,.8,.2,1); }
+@keyframes pg-si-in { from { opacity: 0; transform: translateY(12px); } }
+.pixelgram-signin .brand { display: flex; align-items: center; gap: 9px; font-weight: 800; font-size: 16px; margin-bottom: 22px; color: var(--pgs-text); }
+.pixelgram-signin .logo { width: 34px; height: 34px; border-radius: 10px; object-fit: cover; box-shadow: 0 8px 16px -6px #c026d3; }
+.pixelgram-signin h1 { font-size: 30px; font-weight: 800; letter-spacing: -1px; line-height: 1.1; color: var(--pgs-text); }
+.pixelgram-signin .sub { color: var(--pgs-muted); font-size: 14px; margin: 8px 0 22px; line-height: 1.5; }
+.pixelgram-signin .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pixelgram-signin .f { position: relative; margin-bottom: 12px; }
+.pixelgram-signin .f input { width: 100%; height: 48px; border-radius: 13px; border: 1.5px solid transparent; background: var(--pgs-input); color: var(--pgs-text); font: 500 14.5px Inter, system-ui, sans-serif; padding: 0 16px; outline: none; transition: .2s; }
+.pixelgram-signin .f input::placeholder { color: #9aa0b8; }
+.pixelgram-signin .f input:hover { border-color: var(--pgs-line); }
+.pixelgram-signin .f input:focus { background: #fff; border-color: var(--pgs-a); box-shadow: 0 0 0 4px rgba(91,75,255,.13); }
+.pixelgram-signin .f input.bad { background: #fff; border-color: var(--pgs-err); }
+.pixelgram-signin .pw input { padding-right: 46px; }
+.pixelgram-signin .eye { position: absolute; right: 5px; top: 5px; width: 38px; height: 38px; border: 0; background: none; color: #8a90a8; cursor: pointer; border-radius: 10px; display: grid; place-items: center; padding: 0; }
+.pixelgram-signin .eye:hover { color: var(--pgs-text); }
+.pixelgram-signin .eye svg { width: 19px; height: 19px; }
+.pixelgram-signin .meta { text-align: right; margin: -2px 2px 12px; }
+.pixelgram-signin a.lnk { color: var(--pgs-a) !important; font-weight: 600; font-size: 13.5px; text-decoration: none; cursor: pointer; }
+.pixelgram-signin a.lnk:hover { text-decoration: underline; }
+.pixelgram-signin .btn { width: 100%; height: 50px; border: 0; border-radius: 14px; cursor: pointer; color: #fff; font: 700 15px Inter, system-ui, sans-serif; background: var(--pgs-g); box-shadow: 0 14px 26px -12px #c13bd8; transition: transform .15s, box-shadow .2s, filter .2s; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.pixelgram-signin .btn:hover { transform: translateY(-2px); filter: brightness(1.08); box-shadow: 0 18px 30px -12px #c13bd8; }
+.pixelgram-signin .btn:active { transform: none; }
+.pixelgram-signin .btn:disabled { opacity: .85; cursor: default; }
+.pixelgram-signin .btn .spin { width: 18px; height: 18px; animation: spin 1s linear infinite; }
+.pixelgram-signin .msg { min-height: 18px; font-size: 13px; font-weight: 600; margin: 0 2px 10px; color: var(--pgs-err); }
+.pixelgram-signin .msg.ok { color: var(--pgs-ok); }
+.pixelgram-signin .m-only { display: block; text-align: center; margin-top: 20px; color: var(--pgs-muted); font-size: 14px; }
+.pixelgram-signin .back { display: inline-block; margin-bottom: 18px; }
+@media (max-width: 420px) { .pixelgram-signin .row { grid-template-columns: 1fr; gap: 0; } }
+@media (prefers-reduced-motion: reduce) { .pixelgram-signin * { animation: none !important; transition: none !important; } }
