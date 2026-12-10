@@ -28,7 +28,7 @@ export const MobileAuroraAuth: React.FC<MobileAuroraAuthProps> = ({ initialMode 
     const body = document.body;
     const meta = document.querySelector('meta[name="theme-color"]');
     const prev = { scheme: root.style.colorScheme, bodyBg: body.style.backgroundColor, theme: meta?.getAttribute('content') };
-    root.style.colorScheme = 'light dark';
+    root.style.colorScheme = 'only light';
     body.style.backgroundColor = '#ffffff';
     meta?.setAttribute('content', '#ffffff');
     return () => {

@@ -4,7 +4,7 @@
   forced-color-adjust: none;
   --pgs-text: #12142b; --pgs-muted: #6b7088; --pgs-line: #e7e9f2; --pgs-input: #f4f5fb; --pgs-a: #8b3dff;
   --pgs-g: linear-gradient(135deg, #6d3bff 0%, #c13bd8 55%, #ff5c8a 100%); --pgs-ok: #0f9d62; --pgs-err: #dc2f48;
-  color-scheme: light;
+  color-scheme: only light; /* "only" = browser ka auto-dark is screen ko kaala nahi kar sakta */
   min-height: 100dvh; width: 100%;
   display: flex; align-items: center; justify-content: center;
   padding: calc(14px + env(safe-area-inset-top, 0px)) 14px calc(14px + env(safe-area-inset-bottom, 0px));
