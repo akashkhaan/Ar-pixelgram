@@ -20,10 +20,16 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 public class QuietMicPlugin extends Plugin {
     private static final String PREFS = "quiet_mic";
     private static final String KEY = "muted_mask";
+    private static final String KEY_VOL = "vol_mask";
+    private static final String VOL_PREFIX = "vol_";
+    // Speech engine ka "tick" alag phones par alag stream par bajta hai, isliye sab beep wali
+    // streams chup karte hain. Index 4 = STREAM_ACCESSIBILITY (API 26+).
     private static final int[] STREAMS = {
         AudioManager.STREAM_MUSIC,
         AudioManager.STREAM_SYSTEM,
-        AudioManager.STREAM_NOTIFICATION
+        AudioManager.STREAM_NOTIFICATION,
+        AudioManager.STREAM_ALARM,
+        10
     };
 
     private AudioManager audio() {
@@ -44,32 +50,57 @@ public class QuietMicPlugin extends Plugin {
         if (Build.VERSION.SDK_INT < 23) return;
         AudioManager am = audio();
         if (am == null) return;
-        int mask = prefs().getInt(KEY, 0);
+        SharedPreferences p = prefs();
+        int mask = p.getInt(KEY, 0);
+        int volMask = p.getInt(KEY_VOL, 0);
+        SharedPreferences.Editor ed = p.edit();
         for (int i = 0; i < STREAMS.length; i++) {
-            if ((mask & (1 << i)) != 0) continue;
+            if ((mask & (1 << i)) != 0 || (volMask & (1 << i)) != 0) continue;
+            int st = STREAMS[i];
+            if (st == 10 && Build.VERSION.SDK_INT < 26) continue;
             try {
-                if (am.isStreamMute(STREAMS[i])) continue; // user ne khud band rakhi hai — mat chhedo
-                am.adjustStreamVolume(STREAMS[i], AudioManager.ADJUST_MUTE, 0);
-                mask |= (1 << i);
+                if (am.isStreamMute(st) || am.getStreamVolume(st) == 0) continue; // pehle se chup — mat chhedo
+            } catch (Exception e) { continue; }
+            boolean muted = false;
+            try {
+                am.adjustStreamVolume(st, AudioManager.ADJUST_MUTE, 0);
+                muted = am.isStreamMute(st) || am.getStreamVolume(st) == 0;
+            } catch (Exception ignored) {}
+            if (muted) { mask |= (1 << i); continue; }
+            // Kai phones par SYSTEM/NOTIFICATION ring stream se jude hote hain aur mute
+            // SecurityException deta hai (isi wajah se tick aata tha). Volume 0 karke chup karo.
+            try {
+                int old = am.getStreamVolume(st);
+                am.setStreamVolume(st, 0, 0);
+                if (am.getStreamVolume(st) == 0) {
+                    volMask |= (1 << i);
+                    ed.putInt(VOL_PREFIX + i, old);
+                }
             } catch (Exception ignored) {}
         }
-        prefs().edit().putInt(KEY, mask).apply();
+        ed.putInt(KEY, mask).putInt(KEY_VOL, volMask).apply();
     }
 
     private synchronized void restoreNow() {
         if (Build.VERSION.SDK_INT < 23) return;
-        int mask = prefs().getInt(KEY, 0);
-        if (mask == 0) return;
+        SharedPreferences p = prefs();
+        int mask = p.getInt(KEY, 0);
+        int volMask = p.getInt(KEY_VOL, 0);
+        if (mask == 0 && volMask == 0) return;
         AudioManager am = audio();
+        SharedPreferences.Editor ed = p.edit();
         if (am != null) {
             for (int i = 0; i < STREAMS.length; i++) {
-                if ((mask & (1 << i)) == 0) continue;
-                try {
-                    am.adjustStreamVolume(STREAMS[i], AudioManager.ADJUST_UNMUTE, 0);
-                } catch (Exception ignored) {}
+                if ((mask & (1 << i)) != 0) {
+                    try { am.adjustStreamVolume(STREAMS[i], AudioManager.ADJUST_UNMUTE, 0); } catch (Exception ignored) {}
+                }
+                if ((volMask & (1 << i)) != 0) {
+                    try { am.setStreamVolume(STREAMS[i], p.getInt(VOL_PREFIX + i, 1), 0); } catch (Exception ignored) {}
+                    ed.remove(VOL_PREFIX + i);
+                }
             }
         }
-        prefs().edit().putInt(KEY, 0).apply();
+        ed.putInt(KEY, 0).putInt(KEY_VOL, 0).apply();
     }
 
     @PluginMethod
