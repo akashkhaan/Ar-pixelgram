@@ -107,3 +107,45 @@ export async function realIndiaNow(): Promise<Date> {
   // UTC getters = IST; local Date bana do taaki purana formatter wahi dikhaye.
   return new Date(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate(), shifted.getUTCHours(), shifted.getUTCMinutes(), shifted.getUTCSeconds());
 }
+
+// Photo ko chhota JPEG banao (server tak jaldi pahunche), phir Gemini se edit karwao. Fail ho to null.
+async function shrinkPhoto(file: File, max = 1280): Promise<string> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((ok, fail) => {
+      const el = new Image();
+      el.onload = () => ok(el);
+      el.onerror = () => fail(new Error("Photo khul nahi payi"));
+      el.src = url;
+    });
+    const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    canvas.getContext("2d")?.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg", 0.88);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+export async function editPhoto(file: File, instruction: string): Promise<string | null> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 120_000);
+  try {
+    const image = await shrinkPhoto(file);
+    const r = await fetch(`${API}/api/ai-photo-edit`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ image, instruction }),
+      signal: ctrl.signal,
+    });
+    if (!r.ok) return null;
+    const out = ((await r.json()) as { image?: unknown }).image;
+    return typeof out === "string" ? out : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}

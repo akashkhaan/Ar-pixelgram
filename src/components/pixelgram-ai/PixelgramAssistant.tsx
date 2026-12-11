@@ -10,7 +10,10 @@ import { endTalk, listenForWake, listenOnce, prepareTalk, speak, speechSupported
 import { quietSound, restoreSound } from "@/lib/pixelgram-ai/quietMic";
 import { keepScreenAwake } from "@/lib/pixelgram-ai/screenAwake";
 import { waitForQuestion } from "@/lib/pixelgram-ai/questionListener.js";
-import { askOnline, generateImages, realIndiaNow, warmOnline, type ChatMsg } from "@/lib/pixelgram-ai/online";
+import { askOnline, editPhoto, generateImages, realIndiaNow, warmOnline, type ChatMsg } from "@/lib/pixelgram-ai/online";
+import { editedLookSubject, parsePhotoEditRequest } from "@/lib/pixelgram-ai/photoEdit.js";
+import GallerySheet from "@/components/reels/GallerySheet";
+import { canUseInAppGallery } from "@/services/deviceGallery";
 import { OWNER } from "@/lib/pixelgram-ai/knowledge.js";
 import { imageUrls, parseImageRequest } from "@/lib/pixelgram-ai/imageRequest.js";
 import { answerDateTime, festivalOnlinePrompt } from "@/lib/pixelgram-ai/dateTime.js";
@@ -101,6 +104,10 @@ const PixelgramAssistant: React.FC = () => {
   const [account, setAccount] = useState<AssistantAccount | null>(null);
   const [links, setLinks] = useState<string[]>([]);
   const [micStuck, setMicStuck] = useState(false);
+  // "meri photo edit karo" — gallery khuli hai, user photo chunega.
+  const [editAsk, setEditAsk] = useState<string | null>(null);
+  const [galleryOpen, setGalleryOpen] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const historyRef = useRef<ChatMsg[]>([]);
   const qRef = useRef<Listener | null>(null);
   const sheetRef = useRef<HTMLElement | null>(null);
@@ -144,7 +151,17 @@ const PixelgramAssistant: React.FC = () => {
       }
     }
 
-    const imgReq = !accountAsk && !timeReply ? parseImageRequest(q) : null;
+    const editReq = !accountAsk && !timeReply && !r.showOwner ? parsePhotoEditRequest(q) : null;
+    if (editReq?.own) {
+      // Upload maangne ke bajay seedha gallery kholo; photo chunte hi edit shuru.
+      setEditAsk(editReq.instruction);
+      setImages([]); setLinks([]); setShowOwner(false); setAccount(null);
+      if (canUseInAppGallery()) setGalleryOpen(true);
+      r = { ...r, text: r.lang === "en" ? "Gallery is open. Tap the photo you want me to edit." : "Gallery khul gayi. Jo photo edit karni hai us par tap kijiye.", topics: [], suggestions: [], unknown: false };
+    }
+    const imgReq = editReq && !editReq.own
+      ? { count: editReq.count, subject: editedLookSubject(editReq.subject) }
+      : !editReq && !accountAsk && !timeReply ? parseImageRequest(q) : null;
     let pics: string[] = [];
     if (imgReq && !r.showOwner) {
       // ChatGPT jaisa: photo ke size ka box, 1% se 100% tak asli chalti progress.
@@ -172,9 +189,9 @@ const PixelgramAssistant: React.FC = () => {
       if (!pics.length) pics = imageUrls(imgReq);
       r = { ...r, text: r.lang === "en" ? `Here are ${pics.length} photos for you.` : `Ye rahe aapke ${pics.length} photos.`, topics: [], suggestions: [], unknown: false };
     }
-    const webAsk = isWebRequest(q) && !r.showOwner && !accountAsk && !timeReply && pics.length === 0;
+    const webAsk = isWebRequest(q) && !r.showOwner && !accountAsk && !timeReply && pics.length === 0 && !editReq;
     let offline = false;
-    if ((r.unknown || webAsk) && !accountAsk && !timeReply) {
+    if ((r.unknown || webAsk) && !accountAsk && !timeReply && !editReq) {
       const festivalPrompt = festivalOnlinePrompt(q, await realIndiaNow());
       const ask = festivalPrompt || (webAsk ? `${q}\n(Official website ka poora URL https:// ke saath zaroor likho.)` : q);
       const online = await askOnline([...historyRef.current, { role: "user", content: ask }]);
@@ -183,7 +200,7 @@ const PixelgramAssistant: React.FC = () => {
       else offline = true;
     }
     const found = extractLinks(r.text);
-    const replyLinks = pics.length || ownAccount ? [] : (found.length ? found : (webAsk || offline || r.unknown) ? [googleLink(q)] : []);
+    const replyLinks = pics.length || ownAccount || editReq ? [] : (found.length ? found : (webAsk || offline || r.unknown) ? [googleLink(q)] : []);
     historyRef.current = [...historyRef.current, { role: "user" as const, content: q }, { role: "assistant" as const, content: r.text }].slice(-12);
     const fullReply = speakableText(r);
     setHeard("");
@@ -209,6 +226,55 @@ const PixelgramAssistant: React.FC = () => {
       void respond(q2);
     }, (text) => STOP.test(text));
   }, [user?.id]);
+
+  /** Gallery se chuni photo ko edit karo — progress box, phir edited photo dikhao aur bolo. */
+  const editPicked = useCallback(async (file: File) => {
+    const instruction = editAsk || "photo edit karo";
+    setGalleryOpen(false);
+    setEditAsk(null);
+    qRef.current?.stop();
+    void stopSpeaking();
+    setPhase("thinking");
+    setReplyText("Photo edit kar raha hoon...");
+    setReplyVersion((v) => v + 1);
+    setImages([]); setLinks([]); setShowOwner(false); setAccount(null);
+    setExpanded(true);
+    setGen({ count: 1, pct: 1 });
+    const expectMs = 15_000;
+    const t0 = Date.now();
+    const tick = window.setInterval(() => {
+      const frac = (Date.now() - t0) / expectMs;
+      const pct = Math.min(99, Math.max(1, Math.round(frac < 1 ? frac * 90 : 90 + (1 - Math.exp(-(frac - 1))) * 9)));
+      setGen((g) => (g ? { ...g, pct: Math.max(g.pct, pct) } : g));
+    }, 200);
+    let out: string | null = null;
+    try {
+      out = await editPhoto(file, instruction);
+    } finally {
+      window.clearInterval(tick);
+    }
+    setGen((g) => (g ? { ...g, pct: 100 } : g));
+    await new Promise((res) => setTimeout(res, 300));
+    setGen(null);
+    if (!openRef.current) return;
+    const text = out ? "Ye rahi aapki edit ki hui photo." : "Abhi photo edit nahi ho payi. Internet check karke dobara boliye.";
+    setReplyText(text);
+    setImages(out ? [out] : []);
+    setReplyVersion((v) => v + 1);
+    setPhase("answer");
+    historyRef.current = [...historyRef.current, { role: "assistant" as const, content: text }].slice(-12);
+    await restoreSound();
+    if (!openRef.current) return;
+    await speak(text, "hinglish").catch(() => {});
+    if (!openRef.current) return;
+    setPhase("listening");
+    await quietSound();
+    if (!openRef.current) { void restoreSound(); return; }
+    qRef.current = waitForQuestion(listenOnce, LANG, (t) => { setHeard(t); }, (q2) => {
+      if (!openRef.current) return;
+      void respond(q2);
+    }, (t) => STOP.test(t));
+  }, [editAsk, respond]);
 
   const askFresh = useCallback(async () => {
     qRef.current?.stop();
@@ -321,6 +387,8 @@ const PixelgramAssistant: React.FC = () => {
     setOpen(false);
     setEntered(false);
     setHeard("");
+    setGalleryOpen(false);
+    setEditAsk(null);
     dragRef.current = null;
     setDragging(false);
     if (sheetRef.current) sheetRef.current.style.transform = "";
@@ -465,6 +533,15 @@ const PixelgramAssistant: React.FC = () => {
                   </div>
                 </div>
               )}
+              {!gen && editAsk && (
+                <div className="pg-ai-extras" onPointerDown={(e) => e.stopPropagation()}>
+                  <div className="pg-ai-owner-links">
+                    <button type="button" onClick={() => (canUseInAppGallery() ? setGalleryOpen(true) : fileInputRef.current?.click())}>
+                      Gallery se photo chuno
+                    </button>
+                  </div>
+                </div>
+              )}
               {!gen && (showOwner || account || images.length > 0 || links.length > 0) && (
                 <div className="pg-ai-extras" onPointerDown={(e) => e.stopPropagation()}>
                   {account && (
@@ -533,6 +610,24 @@ const PixelgramAssistant: React.FC = () => {
           </button>
         )}
       </section>
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = "";
+          if (f) void editPicked(f);
+        }}
+      />
+      <GallerySheet
+        open={galleryOpen}
+        only="image"
+        onClose={() => setGalleryOpen(false)}
+        onPick={(f, type) => { if (type === "image") void editPicked(f); }}
+        onBrowseFiles={() => { setGalleryOpen(false); fileInputRef.current?.click(); }}
+      />
     </div>
   );
 };

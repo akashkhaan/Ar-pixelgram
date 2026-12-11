@@ -485,6 +485,35 @@ export async function generateGeminiImages(fetchImpl, subject, count) {
   return images.length ? { status: 200, images } : { status: 502, error: 'AI image busy' };
 }
 
+// Pixelgram AI: user ki apni photo edit (Gemini image). Chehra/pehchaan wahi rehti hai, kapde/safety bani rehti hai.
+export async function editGeminiPhoto(fetchImpl, image, instruction) {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) return { status: 503, error: 'GEMINI_API_KEY missing' };
+  const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(image || ''));
+  if (!m) return { status: 400, error: 'Bad image' };
+  const prompt = `Edit this photo. User request (Hindi/Hinglish/English): "${String(instruction || '').slice(0, 300)}". ` +
+    'If the request is vague, make a professional edit: better lighting, rich color grading, sharper details, natural skin retouch and a soft glow. ' +
+    "Keep the same person, face, identity, pose and body shape. Keep it tasteful, fully clothed and safe for work; never make anyone nude or sexualised. Return only the edited image.";
+  for (const model of IMAGE_MODELS) {
+    try {
+      const r = await fetchImpl(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [{ inlineData: { mimeType: m[1], data: m[2] } }, { text: prompt }] }],
+          generationConfig: { responseModalities: ['TEXT', 'IMAGE'] },
+        }),
+        signal: AbortSignal.timeout(75_000),
+      });
+      if (!r.ok) continue;
+      const data = await r.json();
+      const part = (data?.candidates?.[0]?.content?.parts || []).find((p) => p?.inlineData?.data);
+      if (part) return { status: 200, image: `data:${part.inlineData.mimeType || 'image/png'};base64,${part.inlineData.data}` };
+    } catch { /* agla model */ }
+  }
+  return { status: 502, error: 'AI edit busy' };
+}
+
 export function createMusicApiServer(fetchImpl = globalThis.fetch) {
   const resolveDeviceNames = createDeviceNameResolver(fetchImpl);
   return createServer(async (request, response) => {
@@ -527,6 +556,21 @@ export function createMusicApiServer(fetchImpl = globalThis.fetch) {
       if (!subject) { sendJson(response, 400, { error: 'No subject' }); return; }
       const out = await generateGeminiImages(fetchImpl, subject, count);
       sendJson(response, out.status, out.images ? { images: out.images } : { error: out.error });
+      return;
+    }
+    if (requestUrl.pathname === '/api/ai-photo-edit') {
+      response.setHeader('Access-Control-Allow-Origin', '*');
+      response.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+      response.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+      if (request.method === 'OPTIONS') { response.statusCode = 204; response.end(); return; }
+      if (request.method !== 'POST') { sendJson(response, 405, { error: 'Method not allowed' }); return; }
+      let image; let instruction;
+      try {
+        const body = JSON.parse(await readBody(request, 8_000_000));
+        image = body?.image; instruction = body?.instruction;
+      } catch { sendJson(response, 400, { error: 'Bad request' }); return; }
+      const out = await editGeminiPhoto(fetchImpl, image, instruction);
+      sendJson(response, out.status, out.image ? { image: out.image } : { error: out.error });
       return;
     }
     if (requestUrl.pathname === '/api/device-name') {

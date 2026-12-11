@@ -15,7 +15,7 @@ interface Props {
   open: boolean;
   onClose: () => void;
   /** 'video' = sirf videos (Reels / Video mode) */
-  only?: 'video';
+  only?: 'video' | 'image';
   onPick: (file: File, type: 'image' | 'video') => void;
   /** Phone ka apna picker (files / Google Photos) */
   onBrowseFiles: () => void;
@@ -128,7 +128,7 @@ export default function GallerySheet({ open, onClose, only, onPick, onBrowseFile
     }
   };
 
-  const filters: Filter[] = only === 'video' ? ['video'] : ['all', 'video', 'image'];
+  const filters: Filter[] = only ? [only] : ['all', 'video', 'image'];
 
   return (
     <div className={`gs-root ${visible ? 'gs-open' : ''}`}>
