@@ -36,14 +36,37 @@ public class WakeWordPlugin extends Plugin {
     private Recognizer recognizer;
     private volatile boolean wanted = false;
     private volatile boolean downloading = false;
+    /** "wake" = sirf "AI" grammar; "talk" = AI khula hai, poori baat lagatar suno (mic band nahi hota, koi tick nahi). */
+    private volatile String mode = "wake";
+    private volatile String runningMode = null;
 
     private File modelRoot() { return WakeModelStore.root(getContext().getFilesDir()); }
     private boolean modelReady() { return WakeModelStore.ready(getContext().getFilesDir()); }
 
     @PluginMethod
     public void start(PluginCall call) {
+        final String m = "talk".equals(call.getString("mode", "wake")) ? "talk" : "wake";
         wanted = true;
-        worker.execute(this::startNow);
+        mode = m;
+        worker.execute(() -> {
+            if (service != null && !m.equals(runningMode)) stopNow();
+            startNow();
+        });
+        call.resolve();
+    }
+
+    /** AI bolte waqt mic ka sunna roko (apni hi awaaz na sune); mic khula rehta hai. */
+    @PluginMethod
+    public void pause(PluginCall call) {
+        final boolean p = Boolean.TRUE.equals(call.getBoolean("paused", true));
+        worker.execute(() -> {
+            SpeechService sv = service;
+            if (sv != null) { try { sv.setPause(p); } catch (Throwable ignored) {} }
+            if (!p) {
+                Recognizer r = recognizer;
+                if (r != null) { try { r.reset(); } catch (Throwable ignored) {} }
+            }
+        });
         call.resolve();
     }
 
@@ -59,6 +82,7 @@ public class WakeWordPlugin extends Plugin {
         ret.put("ready", modelReady());
         ret.put("downloading", downloading);
         ret.put("listening", service != null);
+        ret.put("mode", runningMode);
         call.resolve(ret);
     }
 
@@ -77,11 +101,18 @@ public class WakeWordPlugin extends Plugin {
         if (!modelReady()) { downloadModel(); return; }
         try {
             if (model == null) model = new Model(modelRoot().getAbsolutePath());
-            recognizer = new Recognizer(model, 16000.0f, WakeModelStore.GRAMMAR);
-            recognizer.setWords(true);
-            try { recognizer.setEndpointerDelays(5.0f, 0.35f, 8.0f); } catch (Throwable ignored) {}
+            final boolean talk = "talk".equals(mode);
+            if (talk) {
+                recognizer = new Recognizer(model, 16000.0f);
+                try { recognizer.setEndpointerDelays(10.0f, 0.8f, 20.0f); } catch (Throwable ignored) {}
+            } else {
+                recognizer = new Recognizer(model, 16000.0f, WakeModelStore.GRAMMAR);
+                recognizer.setWords(true);
+                try { recognizer.setEndpointerDelays(5.0f, 0.35f, 8.0f); } catch (Throwable ignored) {}
+            }
             service = new SpeechService(recognizer, 16000.0f);
             service.startListening(listener);
+            runningMode = mode;
             emitState("listening");
         } catch (Throwable e) {
             Log.w(TAG, "start failed", e);
@@ -93,6 +124,7 @@ public class WakeWordPlugin extends Plugin {
     private void stopNow() {
         SpeechService s = service;
         service = null;
+        runningMode = null;
         if (s != null) {
             try { s.stop(); } catch (Throwable ignored) {}
             try { s.shutdown(); } catch (Throwable ignored) {}
@@ -121,6 +153,7 @@ public class WakeWordPlugin extends Plugin {
             JSObject ev = new JSObject();
             ev.put("text", text);
             ev.put("words", words);
+            ev.put("mode", runningMode);
             notifyListeners("result", ev);
         } catch (Exception e) {
             Log.w(TAG, "bad result", e);
@@ -128,7 +161,16 @@ public class WakeWordPlugin extends Plugin {
     }
 
     private final RecognitionListener listener = new RecognitionListener() {
-        @Override public void onPartialResult(String hypothesis) {}
+        @Override public void onPartialResult(String hypothesis) {
+            if (!"talk".equals(runningMode)) return;
+            try {
+                String t = new JSONObject(hypothesis).optString("partial", "");
+                if (t.isEmpty()) return;
+                JSObject ev = new JSObject();
+                ev.put("text", t);
+                notifyListeners("partial", ev);
+            } catch (Exception ignored) {}
+        }
         @Override public void onResult(String hypothesis) { handle(hypothesis); }
         @Override public void onFinalResult(String hypothesis) { handle(hypothesis); }
         @Override public void onError(Exception e) {

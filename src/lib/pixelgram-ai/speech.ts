@@ -10,6 +10,16 @@ export interface Listener { stop: () => void }
 
 const isNative = () => Capacitor.isNativePlatform();
 
+type WakeWords = { word: string; conf?: number }[];
+interface WakeWordApi {
+  start(opts?: { mode?: "wake" | "talk" }): Promise<void>;
+  stop(): Promise<void>;
+  pause(opts: { paused: boolean }): Promise<void>;
+  status(): Promise<{ ready: boolean; downloading: boolean; listening: boolean; mode?: string | null }>;
+  addListener(ev: "result" | "partial", fn: (d: { text?: string; words?: WakeWords; mode?: string | null }) => void): Promise<PluginListenerHandle>;
+}
+const WakeWord = registerPlugin<WakeWordApi>("WakeWord");
+
 type WebRec = {
   lang: string; continuous: boolean; interimResults: boolean;
   onresult: ((e: { resultIndex: number; results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null;
@@ -27,8 +37,71 @@ export function speechSupported() {
   return isNative();
 }
 
+/**
+ * APK: AI khula ho tab offline engine "talk" mode me lagatar sunta hai — mic ek hi baar khulta
+ * hai aur AI band hone tak khula rehta hai, isliye Google engine wala "tick" kabhi nahi aata.
+ * Har sawaal ke liye sirf listener lagta/hat-ta hai, mic band-chalu nahi hota.
+ */
+const TALK_SILENCE_MS = 12000;
+let talkOn = false;
+let talkReady: boolean | null = null;
+
+async function talkAvailable(): Promise<boolean> {
+  if (talkReady) return true;
+  try {
+    const st = await WakeWord.status();
+    talkReady = !!st.ready;
+  } catch { talkReady = false; }
+  return talkReady;
+}
+
+/** AI band hote hi talk-mode mic chhodo (phir "AI" wala wake engine wapas chalta hai). */
+export async function endTalk(): Promise<void> {
+  if (!isNative() || !talkOn) return;
+  talkOn = false;
+  await WakeWord.stop().catch(() => {});
+}
+
+async function talkListenOnce(onHeard: Heard, onDone: () => void): Promise<Listener> {
+  let done = false;
+  let silence: ReturnType<typeof setTimeout> | undefined;
+  const handles: PluginListenerHandle[] = [];
+  const finish = () => {
+    if (done) return;
+    done = true;
+    if (silence) clearTimeout(silence);
+    handles.forEach((h) => { void h.remove().catch(() => {}); });
+    onDone();
+  };
+  handles.push(await WakeWord.addListener("partial", (d) => {
+    if (done) return;
+    const t = (d.text || "").trim();
+    if (t) onHeard(t, false);
+  }));
+  handles.push(await WakeWord.addListener("result", (d) => {
+    if (done || d.mode !== "talk") return; // purane "AI" wake engine ka result nahi
+    const t = (d.text || "").trim();
+    if (!t) return;
+    onHeard(t, true);
+    finish();
+  }));
+  if (!talkOn) {
+    talkOn = true;
+    await WakeWord.start({ mode: "talk" }).catch(() => {});
+  }
+  await WakeWord.pause({ paused: false }).catch(() => {});
+  // chuppi me bhi mic khula rehta hai; sirf naya round (bina mic restart ke)
+  silence = setTimeout(finish, TALK_SILENCE_MS);
+  return { stop: finish };
+}
+
 /** Listen once (until a pause). `onHeard` gets partial and final text; `onDone` when it stops. */
 export async function listenOnce(lang: string, onHeard: Heard, onDone: () => void): Promise<Listener> {
+  if (isNative() && (await talkAvailable())) {
+    try {
+      return await talkListenOnce(onHeard, onDone);
+    } catch { /* neeche purana engine */ }
+  }
   if (isNative()) {
     const { SpeechRecognition } = await import("@capacitor-community/speech-recognition");
     let done = false;
@@ -117,13 +190,6 @@ export function listenLoop(lang: string, onHeard: Heard): Listener {
   };
 }
 
-type WakeWords = { word: string; conf?: number }[];
-interface WakeWordApi {
-  start(): Promise<void>;
-  stop(): Promise<void>;
-  addListener(ev: "result", fn: (d: { text?: string; words?: WakeWords }) => void): Promise<PluginListenerHandle>;
-}
-const WakeWord = registerPlugin<WakeWordApi>("WakeWord");
 
 export interface WakeListener {
   /** Mic poori tarah chhod de tab resolve hota hai. */
@@ -156,7 +222,8 @@ export function listenForWake(lang: string, onWake: (rest: string, released: Pro
         onWake("", stop());
       });
       if (stopped) return;
-      await WakeWord.start();
+      talkOn = false;
+      await WakeWord.start({ mode: "wake" });
     })().catch(() => {});
     const stop = () => {
       if (stopping) return stopping;
@@ -196,10 +263,13 @@ export function listenForWake(lang: string, onWake: (rest: string, released: Pro
 export async function speak(text: string, lang: "en" | "hi" | "hinglish"): Promise<void> {
   const code = lang === "en" ? "en-IN" : "hi-IN";
   if (isNative()) {
+    // AI apni hi awaaz na sune: bolte waqt sunna roko, mic khula rehta hai
+    if (talkOn) await WakeWord.pause({ paused: true }).catch(() => {});
     try {
       const { TextToSpeech } = await import("@capacitor-community/text-to-speech");
       await TextToSpeech.speak({ text, lang: code, rate: 1, pitch: 1, volume: 1 });
     } catch { /* no voice on device → text only */ }
+    if (talkOn) await WakeWord.pause({ paused: false }).catch(() => {});
     return;
   }
   if (typeof window === "undefined" || !("speechSynthesis" in window)) return;

@@ -15,8 +15,10 @@ const native = () => Capacitor.isNativePlatform();
 let chain: Promise<void> = Promise.resolve();
 const queue = (fn: () => Promise<void>) => (chain = chain.then(fn).catch(() => {}));
 
+// Ab AI ka mic offline engine par lagatar khula rehta hai (koi tick nahi), isliye phone ki
+// awaaz chup karne ki zaroorat nahi — notification/gaana sab normal rehte hain.
 export function quietSound(): Promise<void> {
-  return native() ? queue(() => QuietMic.quiet()) : Promise.resolve();
+  return Promise.resolve();
 }
 export function restoreSound(): Promise<void> {
   return native() ? queue(() => QuietMic.restore()) : Promise.resolve();

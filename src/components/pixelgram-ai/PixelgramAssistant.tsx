@@ -6,7 +6,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useCall } from "@/contexts/CallContext";
 import { useGroupCall } from "@/contexts/GroupCallContext";
 import { answer, speakableText } from "@/lib/pixelgram-ai/brain.js";
-import { listenForWake, listenOnce, speak, speechSupported, stopSpeaking, type Listener, type WakeListener } from "@/lib/pixelgram-ai/speech";
+import { endTalk, listenForWake, listenOnce, speak, speechSupported, stopSpeaking, type Listener, type WakeListener } from "@/lib/pixelgram-ai/speech";
 import { quietSound, restoreSound } from "@/lib/pixelgram-ai/quietMic";
 import { keepScreenAwake } from "@/lib/pixelgram-ai/screenAwake";
 import { waitForQuestion } from "@/lib/pixelgram-ai/questionListener.js";
@@ -222,6 +222,7 @@ const PixelgramAssistant: React.FC = () => {
 
   useEffect(() => () => {
     qRef.current?.stop();
+    void endTalk();
     if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
     void stopSpeaking();
     void restoreSound();
@@ -306,6 +307,7 @@ const PixelgramAssistant: React.FC = () => {
     qRef.current?.stop();
     void stopSpeaking();
     void restoreSound();
+    void endTalk();
     setOpen(false);
     setEntered(false);
     setHeard("");
