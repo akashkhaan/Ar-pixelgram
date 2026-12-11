@@ -6,7 +6,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useCall } from "@/contexts/CallContext";
 import { useGroupCall } from "@/contexts/GroupCallContext";
 import { answer, speakableText } from "@/lib/pixelgram-ai/brain.js";
-import { endTalk, listenForWake, listenOnce, speak, speechSupported, stopSpeaking, type Listener, type WakeListener } from "@/lib/pixelgram-ai/speech";
+import { endTalk, listenForWake, listenOnce, prepareTalk, speak, speechSupported, stopSpeaking, type Listener, type WakeListener } from "@/lib/pixelgram-ai/speech";
 import { quietSound, restoreSound } from "@/lib/pixelgram-ai/quietMic";
 import { keepScreenAwake } from "@/lib/pixelgram-ai/screenAwake";
 import { waitForQuestion } from "@/lib/pixelgram-ai/questionListener.js";
@@ -22,6 +22,8 @@ import "./pixelgram-assistant.css";
 // Pages that use the mic themselves (recording) — AI stays quiet there.
 const MIC_BUSY = [/^\/create-reel/, /^\/stories/, /^\/login/, /^\/register/, /^\/forgot-password/];
 const LANG = "hi-IN";
+const GREETING_TEXT = "Hello, main Pixelgram AI hoon. Main aapki kya help karun?";
+const GREETING_SPEAK = "हेलो, मैं पिक्सेलग्राम AI हूँ। मैं आपकी क्या मदद करूँ?";
 
 // "ruko / bas / chup / stop" — sirf AI ko chup karana hai, naya sawaal nahi.
 const STOP = /^(ruko|ruk jao|bas|bas karo|chup|chup ho jao|stop|wait|रुको|रुक जाओ|बस|बस करो|चुप|चुप हो जाओ)[\s.!]*$/i;
@@ -250,8 +252,16 @@ const PixelgramAssistant: React.FC = () => {
     void freed.then(() => {
       if (!openRef.current) return;
       if (q) { void respond(q); return; }
-      // native speech engine ko mic lene me thoda waqt do
-      window.setTimeout(() => { if (openRef.current) void askFresh(); }, 400);
+      // Khulte hi greeting; isi dauraan mic taiyaar ho jaata hai, phir pehli baat hi sun leta hai.
+      void (async () => {
+        setReplyText(GREETING_TEXT);
+        setReplyVersion((v) => v + 1);
+        setPhase("answer");
+        await prepareTalk();
+        if (!openRef.current) return;
+        await speak(GREETING_SPEAK, "hinglish").catch(() => {});
+        if (openRef.current) void askFresh();
+      })();
     });
   }, [respond, askFresh]);
 

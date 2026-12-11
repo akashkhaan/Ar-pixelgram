@@ -104,7 +104,7 @@ public class WakeWordPlugin extends Plugin {
             final boolean talk = "talk".equals(mode);
             if (talk) {
                 recognizer = new Recognizer(model, 16000.0f);
-                try { recognizer.setEndpointerDelays(10.0f, 0.8f, 20.0f); } catch (Throwable ignored) {}
+                try { recognizer.setEndpointerDelays(10.0f, 0.5f, 20.0f); } catch (Throwable ignored) {}
             } else {
                 recognizer = new Recognizer(model, 16000.0f, WakeModelStore.GRAMMAR);
                 recognizer.setWords(true);

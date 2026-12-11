@@ -43,7 +43,9 @@ export function speechSupported() {
  * Har sawaal ke liye sirf listener lagta/hat-ta hai, mic band-chalu nahi hota.
  */
 const TALK_SILENCE_MS = 12000;
+const TALK_STABLE_MS = 650; // bolna rukte hi ~0.6 sec me jawab (engine ke final ka intezaar nahi)
 let talkOn = false;
+let talkPaused = false;
 let talkReady: boolean | null = null;
 
 async function talkAvailable(): Promise<boolean> {
@@ -59,24 +61,47 @@ async function talkAvailable(): Promise<boolean> {
 export async function endTalk(): Promise<void> {
   if (!isNative() || !talkOn) return;
   talkOn = false;
+  talkPaused = false;
   await WakeWord.stop().catch(() => {});
+}
+
+/** AI khulte hi mic taiyaar kar do (greeting ke dauraan) taaki pehli baat hi sun le. */
+export async function prepareTalk(): Promise<void> {
+  if (!isNative() || talkOn || !(await talkAvailable())) return;
+  talkOn = true;
+  await WakeWord.start({ mode: "talk" }).catch(() => {});
 }
 
 async function talkListenOnce(onHeard: Heard, onDone: () => void): Promise<Listener> {
   let done = false;
   let silence: ReturnType<typeof setTimeout> | undefined;
+  let stable: ReturnType<typeof setTimeout> | undefined;
+  let last = "";
   const handles: PluginListenerHandle[] = [];
   const finish = () => {
     if (done) return;
     done = true;
     if (silence) clearTimeout(silence);
+    if (stable) clearTimeout(stable);
     handles.forEach((h) => { void h.remove().catch(() => {}); });
     onDone();
   };
   handles.push(await WakeWord.addListener("partial", (d) => {
     if (done) return;
     const t = (d.text || "").trim();
-    if (t) onHeard(t, false);
+    if (!t) return;
+    if (silence) { clearTimeout(silence); silence = undefined; }
+    if (t !== last) {
+      last = t;
+      onHeard(t, false);
+      if (stable) clearTimeout(stable);
+      // words badalna band → user ruk gaya → turant jawab
+      stable = setTimeout(() => {
+        if (done || !last) return;
+        onHeard(last, true);
+        finish();
+      }, TALK_STABLE_MS);
+    }
   }));
   handles.push(await WakeWord.addListener("result", (d) => {
     if (done || d.mode !== "talk") return; // purane "AI" wake engine ka result nahi
@@ -85,11 +110,8 @@ async function talkListenOnce(onHeard: Heard, onDone: () => void): Promise<Liste
     onHeard(t, true);
     finish();
   }));
-  if (!talkOn) {
-    talkOn = true;
-    await WakeWord.start({ mode: "talk" }).catch(() => {});
-  }
-  await WakeWord.pause({ paused: false }).catch(() => {});
+  await prepareTalk();
+  if (talkPaused) { talkPaused = false; await WakeWord.pause({ paused: false }).catch(() => {}); }
   // chuppi me bhi mic khula rehta hai; sirf naya round (bina mic restart ke)
   silence = setTimeout(finish, TALK_SILENCE_MS);
   return { stop: finish };
@@ -264,12 +286,12 @@ export async function speak(text: string, lang: "en" | "hi" | "hinglish"): Promi
   const code = lang === "en" ? "en-IN" : "hi-IN";
   if (isNative()) {
     // AI apni hi awaaz na sune: bolte waqt sunna roko, mic khula rehta hai
-    if (talkOn) await WakeWord.pause({ paused: true }).catch(() => {});
+    if (talkOn) { talkPaused = true; await WakeWord.pause({ paused: true }).catch(() => {}); }
     try {
       const { TextToSpeech } = await import("@capacitor-community/text-to-speech");
       await TextToSpeech.speak({ text, lang: code, rate: 1, pitch: 1, volume: 1 });
     } catch { /* no voice on device → text only */ }
-    if (talkOn) await WakeWord.pause({ paused: false }).catch(() => {});
+    if (talkOn && talkPaused) { talkPaused = false; await WakeWord.pause({ paused: false }).catch(() => {}); }
     return;
   }
   if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
