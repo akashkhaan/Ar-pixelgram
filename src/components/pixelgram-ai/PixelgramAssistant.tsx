@@ -13,7 +13,8 @@ import { waitForQuestion } from "@/lib/pixelgram-ai/questionListener.js";
 import { askOnline, editPhoto, generateImages, realIndiaNow, warmOnline, type ChatMsg } from "@/lib/pixelgram-ai/online";
 import { editedLookSubject, parsePhotoEditRequest } from "@/lib/pixelgram-ai/photoEdit.js";
 import GallerySheet from "@/components/reels/GallerySheet";
-import { canUseInAppGallery } from "@/services/deviceGallery";
+import { canUseInAppGallery, savePhotoToGallery } from "@/services/deviceGallery";
+import { parseVoiceCommand } from "@/lib/pixelgram-ai/voiceCommand.js";
 import { OWNER } from "@/lib/pixelgram-ai/knowledge.js";
 import { imageUrls, parseImageRequest } from "@/lib/pixelgram-ai/imageRequest.js";
 import { answerDateTime, festivalOnlinePrompt } from "@/lib/pixelgram-ai/dateTime.js";
@@ -100,7 +101,7 @@ const PixelgramAssistant: React.FC = () => {
   const [replyVersion, setReplyVersion] = useState(0);
   const [showOwner, setShowOwner] = useState(false);
   const [images, setImages] = useState<string[]>([]);
-  const [gen, setGen] = useState<{ count: number; pct: number } | null>(null);
+  const [gen, setGen] = useState<{ count: number; pct: number; src?: string } | null>(null);
   const [account, setAccount] = useState<AssistantAccount | null>(null);
   const [links, setLinks] = useState<string[]>([]);
   const [micStuck, setMicStuck] = useState(false);
@@ -117,13 +118,76 @@ const PixelgramAssistant: React.FC = () => {
   const closeTimerRef = useRef<number | null>(null);
   const openRef = useRef(false);
   openRef.current = open;
+  const galleryOpenRef = useRef(false);
+  galleryOpenRef.current = galleryOpen;
+  const imagesRef = useRef<string[]>([]);
+  imagesRef.current = images;
+  const respondRef = useRef<(q: string) => void>(() => {});
 
   const inCall = (call.status !== "idle" && call.status !== "ended") || group.active;
   const allowed = !!user && !inCall && !MIC_BUSY.some((r) => r.test(location.pathname)) && speechSupported();
 
+  const closeRef = useRef<() => void>(() => {});
+
+  /** Jawab ke baad mic phir chalu — jab tak user AI band na kare. */
+  const listenAgain = useCallback(async () => {
+    setPhase("listening");
+    await quietSound();
+    if (!openRef.current) { void restoreSound(); return; }
+    qRef.current = waitForQuestion(listenOnce, LANG, (t) => { setHeard(t); }, (q2) => {
+      if (!openRef.current) return;
+      respondRef.current(q2);
+    }, (t) => STOP.test(t));
+  }, []);
+
+  /** Chhota jawab dikhao + bolo, phir sunna jaari. */
+  const replyAndListen = useCallback(async (text: string) => {
+    qRef.current?.stop();
+    setHeard("");
+    setReplyText(text);
+    setReplyVersion((v) => v + 1);
+    setExpanded(true);
+    setPhase("answer");
+    await restoreSound();
+    if (!openRef.current) return;
+    await speak(text, "hinglish").catch(() => {});
+    if (!openRef.current) return;
+    await listenAgain();
+  }, [listenAgain]);
+
   const respond = useCallback(async (q: string) => {
     qRef.current?.stop();
     setHeard(q);
+
+    // Seedhe hukm pehle: gallery kholo/band karo, download karo, AI band karo.
+    const cmd = parseVoiceCommand(q, { galleryOpen: galleryOpenRef.current, hasImage: imagesRef.current.length > 0 });
+    if (cmd?.type === "ai-close") { closeRef.current(); return; }
+    if (cmd?.type === "gallery-close") {
+      setGalleryOpen(false);
+      setEditAsk(null);
+      await replyAndListen("Gallery band kar di. Ab boliye, kya karna hai?");
+      return;
+    }
+    if (cmd?.type === "gallery-open") {
+      setEditAsk(cmd.instruction);
+      setImages([]); setLinks([]); setShowOwner(false); setAccount(null);
+      if (canUseInAppGallery()) setGalleryOpen(true);
+      else fileInputRef.current?.click();
+      await replyAndListen("Gallery khul gayi. Jo photo edit karni hai use chuniye.");
+      return;
+    }
+    if (cmd?.type === "download") {
+      const pics = imagesRef.current;
+      if (!pics.length) { await replyAndListen("Abhi download karne ke liye koi photo nahi hai. Pehle photo banwaiye ya edit karwaiye."); return; }
+      setPhase("thinking");
+      let ok = 0;
+      for (const src of pics) {
+        try { if (await savePhotoToGallery(src)) ok += 1; } catch { /* agli photo */ }
+      }
+      await replyAndListen(ok ? `${ok > 1 ? `${ok} photos` : "Photo"} aapke phone ki gallery me save ho gayi.` : "Photo save nahi ho payi. Dobara boliye.");
+      return;
+    }
+
     setAccount(null);
     setPhase("thinking");
     let r = answer(q);
@@ -157,6 +221,7 @@ const PixelgramAssistant: React.FC = () => {
       setEditAsk(editReq.instruction);
       setImages([]); setLinks([]); setShowOwner(false); setAccount(null);
       if (canUseInAppGallery()) setGalleryOpen(true);
+      else fileInputRef.current?.click();
       r = { ...r, text: r.lang === "en" ? "Gallery is open. Tap the photo you want me to edit." : "Gallery khul gayi. Jo photo edit karni hai us par tap kijiye.", topics: [], suggestions: [], unknown: false };
     }
     const imgReq = editReq && !editReq.own
@@ -191,13 +256,16 @@ const PixelgramAssistant: React.FC = () => {
     }
     const webAsk = isWebRequest(q) && !r.showOwner && !accountAsk && !timeReply && pics.length === 0 && !editReq;
     let offline = false;
-    if ((r.unknown || webAsk) && !accountAsk && !timeReply && !editReq) {
+    // ChatGPT jaisa: har aam sawaal asli AI samjhe. Offline keyword-jawab sirf internet na ho tab.
+    const special = accountAsk || !!timeReply || !!editReq || pics.length > 0 || !!r.showOwner || !!r.secret;
+    if (!special) {
       const festivalPrompt = festivalOnlinePrompt(q, await realIndiaNow());
-      const ask = festivalPrompt || (webAsk ? `${q}\n(Official website ka poora URL https:// ke saath zaroor likho.)` : q);
+      const appHint = r.topics.length ? `\n\n(Pixelgram app ki jaankari — sirf tab use karo jab sawaal sach me isi ke baare me ho: ${speakableText(r)})` : "";
+      const ask = festivalPrompt || (webAsk ? `${q}\n(Official website ka poora URL https:// ke saath zaroor likho.)` : `${q}${appHint}`);
       const online = await askOnline([...historyRef.current, { role: "user", content: ask }]);
       if (!openRef.current) return;
       if (online) r = { ...r, text: online, topics: [], suggestions: [], unknown: false };
-      else offline = true;
+      else offline = r.unknown === true;
     }
     const found = extractLinks(r.text);
     const replyLinks = pics.length || ownAccount || editReq ? [] : (found.length ? found : (webAsk || offline || r.unknown) ? [googleLink(q)] : []);
@@ -218,18 +286,14 @@ const PixelgramAssistant: React.FC = () => {
     if (!openRef.current) return;
     await speak(fullReply, r.lang).catch(() => {});
     if (!openRef.current) return;
-    setPhase("listening");
-    await quietSound();
-    if (!openRef.current) { void restoreSound(); return; }
-    qRef.current = waitForQuestion(listenOnce, LANG, (t) => { setHeard(t); }, (q2) => {
-      if (!openRef.current) return;
-      void respond(q2);
-    }, (text) => STOP.test(text));
-  }, [user?.id]);
+    await listenAgain();
+  }, [user?.id, listenAgain, replyAndListen]);
+  respondRef.current = (q2: string) => { void respond(q2); };
 
   /** Gallery se chuni photo ko edit karo — progress box, phir edited photo dikhao aur bolo. */
   const editPicked = useCallback(async (file: File) => {
     const instruction = editAsk || "photo edit karo";
+    const preview = URL.createObjectURL(file);
     setGalleryOpen(false);
     setEditAsk(null);
     qRef.current?.stop();
@@ -239,7 +303,7 @@ const PixelgramAssistant: React.FC = () => {
     setReplyVersion((v) => v + 1);
     setImages([]); setLinks([]); setShowOwner(false); setAccount(null);
     setExpanded(true);
-    setGen({ count: 1, pct: 1 });
+    setGen({ count: 1, pct: 1, src: preview });
     const expectMs = 15_000;
     const t0 = Date.now();
     const tick = window.setInterval(() => {
@@ -252,12 +316,13 @@ const PixelgramAssistant: React.FC = () => {
       out = await editPhoto(file, instruction);
     } finally {
       window.clearInterval(tick);
+      window.setTimeout(() => URL.revokeObjectURL(preview), 1500);
     }
     setGen((g) => (g ? { ...g, pct: 100 } : g));
     await new Promise((res) => setTimeout(res, 300));
     setGen(null);
     if (!openRef.current) return;
-    const text = out ? "Ye rahi aapki edit ki hui photo." : "Abhi photo edit nahi ho payi. Internet check karke dobara boliye.";
+    const text = out ? "Ye rahi aapki edit ki hui photo. Download karna ho to boliye — download karo." : "Abhi photo edit nahi ho payi. Internet check karke dobara boliye.";
     setReplyText(text);
     setImages(out ? [out] : []);
     setReplyVersion((v) => v + 1);
@@ -267,14 +332,8 @@ const PixelgramAssistant: React.FC = () => {
     if (!openRef.current) return;
     await speak(text, "hinglish").catch(() => {});
     if (!openRef.current) return;
-    setPhase("listening");
-    await quietSound();
-    if (!openRef.current) { void restoreSound(); return; }
-    qRef.current = waitForQuestion(listenOnce, LANG, (t) => { setHeard(t); }, (q2) => {
-      if (!openRef.current) return;
-      void respond(q2);
-    }, (t) => STOP.test(t));
-  }, [editAsk, respond]);
+    await listenAgain();
+  }, [editAsk, listenAgain]);
 
   const askFresh = useCallback(async () => {
     qRef.current?.stop();
@@ -403,6 +462,8 @@ const PixelgramAssistant: React.FC = () => {
     }, 1000);
   }, []);
 
+  closeRef.current = close;
+
   useEffect(() => { if (open && (!user || inCall)) close(); }, [open, user, inCall, close]);
 
   // AI khula ho tab tak phone ki screen band na ho.
@@ -428,19 +489,17 @@ const PixelgramAssistant: React.FC = () => {
     };
   }, [open]);
 
-  // Bahar tap ya Escape se band; koi overlay app ke upar nahi aata.
+  // AI tab tak khula rahe jab tak user khud band na kare (awaaz se "ab jao / AI band karo",
+  // neeche swipe, ya Escape). Gallery band karne ya bahar tap karne se AI gayab nahi hota.
   useEffect(() => {
     if (!open) return;
-    const onPointerDown = (event: PointerEvent) => {
-      if (!sheetRef.current?.contains(event.target as Node)) close();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (galleryOpenRef.current) setGalleryOpen(false);
+      else close();
     };
-    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") close(); };
-    document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
-    };
+    return () => document.removeEventListener("keydown", onKeyDown);
   }, [open, close]);
 
   const fitSheet = useCallback(() => {
@@ -523,9 +582,10 @@ const PixelgramAssistant: React.FC = () => {
               {replyText && <AnimatedReply key={replyVersion} text={replyText} />}
               {gen && (
                 <div className="pg-ai-extras" onPointerDown={(e) => e.stopPropagation()}>
-                  <div className="pg-ai-images" aria-label={`Photo ban rahi hai ${gen.pct}%`}>
+                  <div className={`pg-ai-images${gen.count === 1 ? " pg-ai-images-one" : ""}`} aria-label={`Photo ban rahi hai ${gen.pct}%`}>
                     {Array.from({ length: gen.count }, (_, i) => (
                       <div key={i} className="pg-ai-gen">
+                        {gen.src && <img className="pg-ai-gen-src" src={gen.src} alt="" style={{ filter: `blur(${Math.max(0, 14 - gen.pct / 7)}px) saturate(${0.6 + gen.pct / 250})` }} />}
                         <div className="pg-ai-gen-fill" style={{ height: `${gen.pct}%` }} />
                         <span>{gen.pct}%</span>
                       </div>
@@ -584,13 +644,18 @@ const PixelgramAssistant: React.FC = () => {
                     </div>
                   )}
                   {images.length > 0 && (
-                    <div className="pg-ai-images">
-                      {images.map((src, i) => (
-                        <a key={i} href={src} target="_blank" rel="noopener noreferrer">
-                          <img src={src} alt={`Photo ${i + 1}`} loading="lazy" onLoad={fitSheet} />
-                        </a>
-                      ))}
-                    </div>
+                    <>
+                      <div className={`pg-ai-images${images.length === 1 ? " pg-ai-images-one" : ""}`}>
+                        {images.map((src, i) => (
+                          <a key={i} href={src} target="_blank" rel="noopener noreferrer">
+                            <img src={src} alt={`Photo ${i + 1}`} loading="lazy" onLoad={fitSheet} />
+                          </a>
+                        ))}
+                      </div>
+                      <div className="pg-ai-owner-links">
+                        <button type="button" onClick={() => respondRef.current("download karo")}>Download</button>
+                      </div>
+                    </>
                   )}
                 </div>
               )}

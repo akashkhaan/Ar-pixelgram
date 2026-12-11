@@ -125,7 +125,7 @@ export function answer(question) {
   if (!norm) return reply(SAY.help[lang]);
 
   if (/\b(otp|password|pass)\b.*\b\d{4,}\b|\b\d{4,}\b.*\b(otp)\b/.test(norm) || /(mera|my) password (hai|is)\b/.test(norm)) {
-    return reply(SAY.secret[lang]);
+    return reply(SAY.secret[lang], { secret: true });
   }
   if (isOwnerQuestion(question)) {
     return reply(OWNER.answer, { showOwner: true });

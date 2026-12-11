@@ -2,11 +2,13 @@ package com.arpixelgram.app;
 
 import android.Manifest;
 import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.content.ContentUris;
 import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Environment;
 import android.provider.MediaStore;
 import android.util.Base64;
 import android.util.Size;
@@ -20,6 +22,7 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 import java.io.ByteArrayOutputStream;
+import java.io.OutputStream;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -156,6 +159,56 @@ public class DeviceGalleryPlugin extends Plugin {
                 call.reject("Thumbnail nahi bana: " + error.getMessage());
             } finally {
                 if (bitmap != null) bitmap.recycle();
+            }
+        });
+    }
+
+    /** Pixelgram AI ki banayi/edit photo ko phone ki gallery (Pictures/Pixelgram) me save karo. */
+    @PluginMethod
+    public void saveImage(PluginCall call) {
+        final String data = call.getString("data");
+        final String baseName = call.getString("fileName", "pixelgram_ai_" + System.currentTimeMillis());
+        if (data == null || data.isEmpty()) {
+            call.reject("Photo nahi mili");
+            return;
+        }
+        listPool.execute(() -> {
+            try {
+                String mime = "image/png";
+                String b64 = data;
+                int comma = data.indexOf(',');
+                if (data.startsWith("data:") && comma > 0) {
+                    String head = data.substring(5, comma);
+                    int semi = head.indexOf(';');
+                    mime = semi > 0 ? head.substring(0, semi) : head;
+                    b64 = data.substring(comma + 1);
+                }
+                byte[] bytes = Base64.decode(b64, Base64.DEFAULT);
+                String ext = mime.contains("jp") ? ".jpg" : mime.contains("webp") ? ".webp" : ".png";
+                ContentResolver resolver = getContext().getContentResolver();
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.Images.Media.DISPLAY_NAME, baseName + ext);
+                values.put(MediaStore.Images.Media.MIME_TYPE, mime);
+                if (Build.VERSION.SDK_INT >= 29) {
+                    values.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Pixelgram");
+                    values.put(MediaStore.Images.Media.IS_PENDING, 1);
+                }
+                Uri uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+                if (uri == null) throw new Exception("Gallery me jagah nahi mili");
+                try (OutputStream out = resolver.openOutputStream(uri)) {
+                    if (out == null) throw new Exception("File nahi khuli");
+                    out.write(bytes);
+                }
+                if (Build.VERSION.SDK_INT >= 29) {
+                    ContentValues done = new ContentValues();
+                    done.put(MediaStore.Images.Media.IS_PENDING, 0);
+                    resolver.update(uri, done, null, null);
+                }
+                JSObject result = new JSObject();
+                result.put("uri", uri.toString());
+                call.resolve(result);
+            } catch (Exception error) {
+                call.reject("Photo save nahi hui: " + error.getMessage());
             }
         });
     }

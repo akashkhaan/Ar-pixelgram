@@ -19,8 +19,10 @@ test('app khula ho to "AI" sunne ke liye wake listener chalta hai', () => {
 test('initial and follow-up recognition stay quiet, AI replies restore sound', () => {
   const initial = source.slice(source.indexOf('const askFresh ='), source.indexOf('useEffect(() => () =>'));
   assert.match(initial, /await quietSound\(\);[\s\S]*?if \(!openRef\.current\)[\s\S]*?waitForQuestion/);
+  const again = source.slice(source.indexOf('const listenAgain ='), source.indexOf('const respond ='));
+  assert.match(again, /await quietSound\(\);[\s\S]*?waitForQuestion/);
   const response = source.slice(source.indexOf('const respond ='), source.indexOf('const askFresh ='));
-  assert.match(response, /await restoreSound\(\);[\s\S]*?await speak\([\s\S]*?await quietSound\(\);[\s\S]*?waitForQuestion/);
+  assert.match(response, /await restoreSound\(\);[\s\S]*?await speak\([\s\S]*?await listenAgain\(\);/);
 });
 
 test('close and unmount restore normal device sound', () => {

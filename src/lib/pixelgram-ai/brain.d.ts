@@ -7,6 +7,8 @@ export interface BrainReply {
   suggestions: string[];
   /** true jab offline brain ko jawab nahi pata (tab online AI se poochte hain) */
   unknown?: boolean;
+  /** password/OTP share karne se rokne wala jawab — online nahi bhejte */
+  secret?: boolean;
 }
 export declare function detectLang(text: string): ReplyLang;
 export declare function answer(question: string): BrainReply;

@@ -15,6 +15,7 @@ interface DeviceGalleryPluginApi {
   hasAccess(): Promise<{ granted: boolean }>;
   listMedia(options: { limit?: number; type?: 'all' | 'image' | 'video' }): Promise<{ items: GalleryItem[] }>;
   thumbnail(options: { uri: string; video: boolean; size?: number }): Promise<{ data: string }>;
+  saveImage(options: { data: string; fileName?: string }): Promise<{ uri: string }>;
 }
 
 const DeviceGallery = registerPlugin<DeviceGalleryPluginApi>('DeviceGallery');
@@ -83,4 +84,31 @@ export async function galleryItemToFile(item: GalleryItem): Promise<File> {
   if (!blob.size) throw new Error('Empty media');
   const fallbackType = item.type === 'video' ? 'video/mp4' : 'image/jpeg';
   return new File([blob], item.fileName || `${item.type}_${item.id}`, { type: item.mimeType || blob.type || fallbackType });
+}
+
+/** Photo (data: URL ya https URL) ko phone ki gallery me save karo. Android par native, baaki jagah download. */
+export async function savePhotoToGallery(src: string): Promise<boolean> {
+  let data = src;
+  if (!src.startsWith('data:')) {
+    const blob = await (await fetch(src)).blob();
+    data = await new Promise<string>((ok, fail) => {
+      const reader = new FileReader();
+      reader.onload = () => ok(String(reader.result));
+      reader.onerror = () => fail(reader.error);
+      reader.readAsDataURL(blob);
+    });
+  }
+  const fileName = `pixelgram_ai_${Date.now()}`;
+  if (Capacitor.getPlatform() === 'android' && Capacitor.isPluginAvailable('DeviceGallery')) {
+    await DeviceGallery.saveImage({ data, fileName });
+    cachedItems = null; // gallery dobara khule to nayi photo dikhe
+    return true;
+  }
+  const a = document.createElement('a');
+  a.href = data;
+  a.download = `${fileName}.png`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  return true;
 }
