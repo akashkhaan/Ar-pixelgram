@@ -149,3 +149,24 @@ export async function editPhoto(file: File, instruction: string): Promise<string
     clearTimeout(timer);
   }
 }
+
+/** User ki asli awaaz Gemini ko — wo sun ke batata hai kya kaha (heard) aur jawab (reply). Fail ho to null. */
+export async function askVoice(audio: string, messages: ChatMsg[], hint: string): Promise<{ heard: string; reply: string } | null> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 20_000);
+  try {
+    const r = await fetch(`${API}/api/ai-voice`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ audio, messages, hint }),
+      signal: ctrl.signal,
+    });
+    if (!r.ok) return null;
+    const j = (await r.json()) as { heard?: unknown; reply?: unknown };
+    return { heard: typeof j.heard === "string" ? j.heard.trim() : "", reply: typeof j.reply === "string" ? j.reply.trim() : "" };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}

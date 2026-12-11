@@ -2,6 +2,7 @@ package com.arpixelgram.app;
 
 import android.Manifest;
 import android.content.pm.PackageManager;
+import android.util.Base64;
 import android.util.Log;
 import androidx.core.content.ContextCompat;
 import com.getcapacitor.JSArray;
@@ -10,7 +11,9 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.IOException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import org.json.JSONArray;
@@ -39,6 +42,87 @@ public class WakeWordPlugin extends Plugin {
     /** "wake" = sirf "AI" grammar; "talk" = AI khula hai, poori baat lagatar suno (mic band nahi hota, koi tick nahi). */
     private volatile String mode = "wake";
     private volatile String runningMode = null;
+
+    /**
+     * Talk mode me jo awaaz Vosk ko jaati hai uski copy (16kHz mono PCM, max 20 sec), taaki
+     * poori baat ki asli awaaz online AI (Gemini) ko bheji ja sake — offline model Hindi galat sunta hai.
+     */
+    private static final int MAX_SAMPLES = 16000 * 20;
+    private static final Object audioLock = new Object();
+    private static final short[] audio = new short[MAX_SAMPLES];
+    private static int audioLen = 0;
+
+    static final class TapRecognizer extends Recognizer {
+        TapRecognizer(Model m, float rate) throws IOException { super(m, rate); }
+        @Override public boolean acceptWaveForm(short[] data, int len) {
+            synchronized (audioLock) {
+                int n = Math.min(len, data.length);
+                if (audioLen + n > MAX_SAMPLES) {
+                    int drop = audioLen + n - MAX_SAMPLES;
+                    if (drop >= audioLen) audioLen = 0;
+                    else { System.arraycopy(audio, drop, audio, 0, audioLen - drop); audioLen -= drop; }
+                    n = Math.min(n, MAX_SAMPLES);
+                }
+                System.arraycopy(data, 0, audio, audioLen, n);
+                audioLen += n;
+            }
+            return super.acceptWaveForm(data, len);
+        }
+    }
+
+    /** Naye sawaal se pehle purani awaaz hatao. */
+    @PluginMethod
+    public void mark(PluginCall call) {
+        synchronized (audioLock) { audioLen = 0; }
+        call.resolve();
+    }
+
+    /** mark() ke baad ki awaaz WAV (base64 data URL) me; shuru/aakhir ki chuppi kaat ke. */
+    @PluginMethod
+    public void takeAudio(PluginCall call) {
+        short[] pcm;
+        synchronized (audioLock) {
+            pcm = new short[audioLen];
+            System.arraycopy(audio, 0, pcm, 0, audioLen);
+        }
+        int frame = 320; // 20ms
+        int start = 0, end = pcm.length;
+        int peak = 0;
+        for (short v : pcm) peak = Math.max(peak, Math.abs((int) v));
+        int thr = Math.max(500, peak / 12);
+        while (start + frame < end && energy(pcm, start, frame) < thr) start += frame;
+        while (end - frame > start && energy(pcm, end - frame, frame) < thr) end -= frame;
+        start = Math.max(0, start - 16000 / 4);
+        end = Math.min(pcm.length, end + 16000 / 4);
+        JSObject ret = new JSObject();
+        if (end - start < 16000 / 4) { ret.put("data", ""); call.resolve(ret); return; }
+        int n = end - start;
+        ByteArrayOutputStream out = new ByteArrayOutputStream(44 + n * 2);
+        writeWavHeader(out, n * 2);
+        byte[] body = new byte[n * 2];
+        for (int i = 0; i < n; i++) { short v = pcm[start + i]; body[i * 2] = (byte) (v & 0xff); body[i * 2 + 1] = (byte) ((v >> 8) & 0xff); }
+        out.write(body, 0, body.length);
+        ret.put("data", "data:audio/wav;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP));
+        call.resolve(ret);
+    }
+
+    private static int energy(short[] pcm, int from, int len) {
+        long sum = 0;
+        for (int i = from; i < from + len && i < pcm.length; i++) sum += Math.abs((int) pcm[i]);
+        return (int) (sum / Math.max(1, len));
+    }
+
+    private static void writeWavHeader(ByteArrayOutputStream o, int dataLen) {
+        int rate = 16000;
+        byte[] h = new byte[44];
+        put(h, 0, "RIFF"); le32(h, 4, 36 + dataLen); put(h, 8, "WAVE"); put(h, 12, "fmt ");
+        le32(h, 16, 16); le16(h, 20, 1); le16(h, 22, 1); le32(h, 24, rate); le32(h, 28, rate * 2);
+        le16(h, 32, 2); le16(h, 34, 16); put(h, 36, "data"); le32(h, 40, dataLen);
+        o.write(h, 0, 44);
+    }
+    private static void put(byte[] b, int at, String s) { for (int i = 0; i < 4; i++) b[at + i] = (byte) s.charAt(i); }
+    private static void le32(byte[] b, int at, int v) { b[at] = (byte) v; b[at + 1] = (byte) (v >> 8); b[at + 2] = (byte) (v >> 16); b[at + 3] = (byte) (v >> 24); }
+    private static void le16(byte[] b, int at, int v) { b[at] = (byte) v; b[at + 1] = (byte) (v >> 8); }
 
     private File modelRoot() { return WakeModelStore.root(getContext().getFilesDir()); }
     private boolean modelReady() { return WakeModelStore.ready(getContext().getFilesDir()); }
@@ -103,8 +187,9 @@ public class WakeWordPlugin extends Plugin {
             if (model == null) model = new Model(modelRoot().getAbsolutePath());
             final boolean talk = "talk".equals(mode);
             if (talk) {
-                recognizer = new Recognizer(model, 16000.0f);
-                try { recognizer.setEndpointerDelays(10.0f, 0.5f, 20.0f); } catch (Throwable ignored) {}
+                recognizer = new TapRecognizer(model, 16000.0f);
+                // beech ki chhoti saans par baat na kate
+                try { recognizer.setEndpointerDelays(10.0f, 0.9f, 20.0f); } catch (Throwable ignored) {}
             } else {
                 recognizer = new Recognizer(model, 16000.0f, WakeModelStore.GRAMMAR);
                 recognizer.setWords(true);

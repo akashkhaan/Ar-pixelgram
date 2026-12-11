@@ -230,3 +230,18 @@ test('a fast primary answer does not spend a backup AI request', async (t) => {
   assert.equal(out.text, 'turant jawab');
   assert.equal(calls, 1);
 });
+
+test('ai-voice: Gemini awaaz sun ke heard + reply deta hai', async () => {
+  const { askGeminiVoice } = await import('./server.mjs');
+  process.env.GEMINI_API_KEY = process.env.GEMINI_API_KEY || 'test';
+  let sent;
+  const fetchImpl = async (_url, init) => {
+    sent = JSON.parse(init.body);
+    return { ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: '{"heard":"ladki ki photo banao","reply":"Theek hai"}' }] } }] }) };
+  };
+  const out = await askGeminiVoice(fetchImpl, 'data:audio/wav;base64,UklGRg==', [{ role: 'user', content: 'hi' }], 'ladki ki foto');
+  assert.equal(out.status, 200);
+  assert.equal(out.heard, 'ladki ki photo banao');
+  assert.equal(sent.contents.at(-1).parts[0].inlineData.mimeType, 'audio/wav');
+  assert.equal((await askGeminiVoice(fetchImpl, 'nope', [], '')).status, 400);
+});

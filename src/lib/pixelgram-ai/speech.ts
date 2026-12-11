@@ -15,6 +15,8 @@ interface WakeWordApi {
   start(opts?: { mode?: "wake" | "talk" }): Promise<void>;
   stop(): Promise<void>;
   pause(opts: { paused: boolean }): Promise<void>;
+  mark(): Promise<void>;
+  takeAudio(): Promise<{ data: string }>;
   status(): Promise<{ ready: boolean; downloading: boolean; listening: boolean; mode?: string | null }>;
   addListener(ev: "result" | "partial", fn: (d: { text?: string; words?: WakeWords; mode?: string | null }) => void): Promise<PluginListenerHandle>;
 }
@@ -43,7 +45,7 @@ export function speechSupported() {
  * Har sawaal ke liye sirf listener lagta/hat-ta hai, mic band-chalu nahi hota.
  */
 const TALK_SILENCE_MS = 12000;
-const TALK_STABLE_MS = 650; // bolna rukte hi ~0.6 sec me jawab (engine ke final ka intezaar nahi)
+const TALK_STABLE_MS = 1100; // beech ki saans par baat na kate; engine ka final ~0.9s chuppi par aata hai
 let talkOn = false;
 let talkPaused = false;
 let talkReady: boolean | null = null;
@@ -111,6 +113,7 @@ async function talkListenOnce(onHeard: Heard, onDone: () => void): Promise<Liste
     finish();
   }));
   await prepareTalk();
+  await WakeWord.mark().catch(() => {});
   if (talkPaused) { talkPaused = false; await WakeWord.pause({ paused: false }).catch(() => {}); }
   // chuppi me bhi mic khula rehta hai; sirf naya round (bina mic restart ke)
   silence = setTimeout(finish, TALK_SILENCE_MS);
@@ -311,4 +314,15 @@ export async function stopSpeaking() {
   if (isNative()) {
     try { const { TextToSpeech } = await import("@capacitor-community/text-to-speech"); await TextToSpeech.stop(); } catch { /* ignore */ }
   } else if (typeof window !== "undefined") window.speechSynthesis?.cancel();
+}
+
+/** Pichle sawaal ki asli awaaz (WAV data URL) — online AI ise sun ke samjhta hai. APK talk mode me hi. */
+export async function takeTalkAudio(): Promise<string | null> {
+  if (!isNative() || !talkOn) return null;
+  try {
+    const { data } = await WakeWord.takeAudio();
+    return data || null;
+  } catch {
+    return null;
+  }
 }

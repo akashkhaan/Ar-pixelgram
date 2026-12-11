@@ -6,11 +6,11 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useCall } from "@/contexts/CallContext";
 import { useGroupCall } from "@/contexts/GroupCallContext";
 import { answer, speakableText } from "@/lib/pixelgram-ai/brain.js";
-import { endTalk, listenForWake, listenOnce, prepareTalk, speak, speechSupported, stopSpeaking, type Listener, type WakeListener } from "@/lib/pixelgram-ai/speech";
+import { endTalk, listenForWake, listenOnce, prepareTalk, speak, speechSupported, stopSpeaking, takeTalkAudio, type Listener, type WakeListener } from "@/lib/pixelgram-ai/speech";
 import { quietSound, restoreSound } from "@/lib/pixelgram-ai/quietMic";
 import { keepScreenAwake } from "@/lib/pixelgram-ai/screenAwake";
 import { waitForQuestion } from "@/lib/pixelgram-ai/questionListener.js";
-import { askOnline, editPhoto, generateImages, realIndiaNow, warmOnline, type ChatMsg } from "@/lib/pixelgram-ai/online";
+import { askOnline, askVoice, editPhoto, generateImages, realIndiaNow, warmOnline, type ChatMsg } from "@/lib/pixelgram-ai/online";
 import { editedLookSubject, parsePhotoEditRequest } from "@/lib/pixelgram-ai/photoEdit.js";
 import GallerySheet from "@/components/reels/GallerySheet";
 import { canUseInAppGallery, savePhotoToGallery } from "@/services/deviceGallery";
@@ -122,7 +122,7 @@ const PixelgramAssistant: React.FC = () => {
   galleryOpenRef.current = galleryOpen;
   const imagesRef = useRef<string[]>([]);
   imagesRef.current = images;
-  const respondRef = useRef<(q: string) => void>(() => {});
+  const respondRef = useRef<(q: string, typed?: boolean) => void>(() => {});
 
   const inCall = (call.status !== "idle" && call.status !== "ended") || group.active;
   const allowed = !!user && !inCall && !MIC_BUSY.some((r) => r.test(location.pathname)) && speechSupported();
@@ -155,8 +155,23 @@ const PixelgramAssistant: React.FC = () => {
     await listenAgain();
   }, [listenAgain]);
 
-  const respond = useCallback(async (q: string) => {
+  const respond = useCallback(async (spoken: string, typed = false) => {
     qRef.current?.stop();
+    let q = spoken;
+    // ChatGPT voice jaisa: asli awaaz Gemini sunta hai (offline engine Hindi galat sunta hai).
+    let voiceReply = "";
+    if (!typed) {
+      setHeard(spoken);
+      setPhase("thinking");
+      const audio = await takeTalkAudio();
+      if (!openRef.current) return;
+      if (audio) {
+        const v = await askVoice(audio, historyRef.current, spoken);
+        if (!openRef.current) return;
+        if (v && !v.heard) { setHeard(""); await listenAgain(); return; } // sirf shor tha
+        if (v) { q = v.heard; voiceReply = v.reply; }
+      }
+    }
     setHeard(q);
 
     // Seedhe hukm pehle: gallery kholo/band karo, download karo, AI band karo.
@@ -262,7 +277,9 @@ const PixelgramAssistant: React.FC = () => {
       const festivalPrompt = festivalOnlinePrompt(q, await realIndiaNow());
       const appHint = r.topics.length ? `\n\n(Pixelgram app ki jaankari — sirf tab use karo jab sawaal sach me isi ke baare me ho: ${speakableText(r)})` : "";
       const ask = festivalPrompt || (webAsk ? `${q}\n(Official website ka poora URL https:// ke saath zaroor likho.)` : `${q}${appHint}`);
-      const online = await askOnline([...historyRef.current, { role: "user", content: ask }]);
+      const online = voiceReply && !festivalPrompt && !webAsk && !r.topics.length
+        ? voiceReply
+        : await askOnline([...historyRef.current, { role: "user", content: ask }]);
       if (!openRef.current) return;
       if (online) r = { ...r, text: online, topics: [], suggestions: [], unknown: false };
       else offline = r.unknown === true;
@@ -288,7 +305,7 @@ const PixelgramAssistant: React.FC = () => {
     if (!openRef.current) return;
     await listenAgain();
   }, [user?.id, listenAgain, replyAndListen]);
-  respondRef.current = (q2: string) => { void respond(q2); };
+  respondRef.current = (q2: string, typed?: boolean) => { void respond(q2, typed); };
 
   /** Gallery se chuni photo ko edit karo — progress box, phir edited photo dikhao aur bolo. */
   const editPicked = useCallback(async (file: File) => {
@@ -653,7 +670,7 @@ const PixelgramAssistant: React.FC = () => {
                         ))}
                       </div>
                       <div className="pg-ai-owner-links">
-                        <button type="button" onClick={() => respondRef.current("download karo")}>Download</button>
+                        <button type="button" onClick={() => respondRef.current("download karo", true)}>Download</button>
                       </div>
                     </>
                   )}

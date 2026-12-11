@@ -449,6 +449,47 @@ export async function askGemini(fetchImpl, messages) {
   }
 }
 
+// Pixelgram AI voice: user ki asli awaaz (WAV) Gemini sunta hai — ChatGPT voice jaisa.
+// Phone ka offline engine Hindi galat sunta tha, isliye ab samajhna Gemini karta hai.
+const VOICE_MODELS = [AI_MODELS[0], { name: 'gemini-2.5-flash', thinkingConfig: { thinkingBudget: 0 } }];
+const VOICE_TASK = 'Is message me user ki awaaz (audio) hai. Pehle dhyan se suno ki user ne asal me kya kaha aur use "heard" me ' +
+  'bilkul waise hi likho jaise bola (Hinglish roman ya Hindi). Phir "reply" me usi baat ka seedha, sahi jawab do. ' +
+  'Agar audio me koi saaf baat nahi hai (sirf shor/chuppi) to heard aur reply dono khaali "" do.';
+
+export async function askGeminiVoice(fetchImpl, audio, history, hint) {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) return { status: 503, error: 'GEMINI_API_KEY missing' };
+  const m = /^data:(audio\/(?:wav|x-wav|webm|ogg|mpeg|mp4|aac));base64,([A-Za-z0-9+/=]+)$/.exec(String(audio || ''));
+  if (!m) return { status: 400, error: 'Bad audio' };
+  const contents = history.map((x) => ({ role: x.role === 'assistant' ? 'model' : 'user', parts: [{ text: x.content }] }));
+  const extra = hint ? ` (Phone ke offline engine ne kuch aisa suna, ho sakta hai galat ho: "${String(hint).slice(0, 300)}")` : '';
+  contents.push({ role: 'user', parts: [{ inlineData: { mimeType: m[1] === 'audio/x-wav' ? 'audio/wav' : m[1], data: m[2] } }, { text: VOICE_TASK + extra }] });
+  for (const model of VOICE_MODELS) {
+    try {
+      const r = await fetchImpl(`https://generativelanguage.googleapis.com/v1beta/models/${model.name}:generateContent`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: AI_SYSTEM }] },
+          contents,
+          generationConfig: {
+            maxOutputTokens: 400, temperature: 0.5, thinkingConfig: model.thinkingConfig,
+            responseMimeType: 'application/json',
+            responseSchema: { type: 'OBJECT', properties: { heard: { type: 'STRING' }, reply: { type: 'STRING' } }, required: ['heard', 'reply'] },
+          },
+        }),
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (!r.ok) continue;
+      const data = await r.json();
+      const raw = (data?.candidates?.[0]?.content?.parts || []).map((x) => x.text || '').join('').trim();
+      const j = JSON.parse(raw);
+      return { status: 200, heard: String(j.heard || '').trim(), reply: String(j.reply || '').trim() };
+    } catch { /* agla model */ }
+  }
+  return { status: 502, error: 'AI busy' };
+}
+
 // Pixelgram AI: Gemini se photo banana (APK ke liye). Wahi GEMINI_API_KEY.
 const IMAGE_MODELS = ['gemini-2.5-flash-image', 'gemini-2.0-flash-preview-image-generation'];
 export const MAX_AI_IMAGES = 10;
@@ -543,6 +584,24 @@ export function createMusicApiServer(fetchImpl = globalThis.fetch) {
       if (!messages.length || messages[messages.length - 1].role !== 'user') { sendJson(response, 400, { error: 'No question' }); return; }
       const out = await askGemini(fetchImpl, messages);
       sendJson(response, out.status, out.text ? { text: out.text } : { error: out.error });
+      return;
+    }
+    if (requestUrl.pathname === '/api/ai-voice') {
+      response.setHeader('Access-Control-Allow-Origin', '*');
+      response.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+      response.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+      if (request.method === 'OPTIONS') { response.statusCode = 204; response.end(); return; }
+      if (request.method !== 'POST') { sendJson(response, 405, { error: 'Method not allowed' }); return; }
+      let audio; let history; let hint;
+      try {
+        const body = JSON.parse(await readBody(request, 2_500_000));
+        audio = body?.audio; hint = typeof body?.hint === 'string' ? body.hint : '';
+        history = (Array.isArray(body?.messages) ? body.messages : [])
+          .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim())
+          .slice(-12).map((m) => ({ role: m.role, content: m.content.slice(0, 2000) }));
+      } catch { sendJson(response, 400, { error: 'Bad request' }); return; }
+      const out = await askGeminiVoice(fetchImpl, audio, history, hint);
+      sendJson(response, out.status, out.status === 200 ? { heard: out.heard, reply: out.reply } : { error: out.error });
       return;
     }
     if (requestUrl.pathname === '/api/ai-image') {
