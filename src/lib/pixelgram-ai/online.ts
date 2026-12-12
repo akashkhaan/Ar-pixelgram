@@ -129,22 +129,38 @@ async function shrinkPhoto(file: File, max = 1280): Promise<string> {
   }
 }
 
-export async function editPhoto(file: File, instruction: string): Promise<string | null> {
+export type PhotoEditResult = { image: string | null; reason: "ok" | "network" | "limit" | "blocked" | "server" };
+
+/** Gallery photo edit. Network fail aur server/AI fail alag batata hai (sahi message ke liye). */
+export async function editPhoto(file: File, instruction: string): Promise<PhotoEditResult> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 120_000);
+  let image: string;
   try {
-    const image = await shrinkPhoto(file);
-    const r = await fetch(`${API}/api/ai-photo-edit`, {
+    image = await shrinkPhoto(file);
+  } catch {
+    clearTimeout(timer);
+    return { image: null, reason: "server" };
+  }
+  let r: Response;
+  try {
+    r = await fetch(`${API}/api/ai-photo-edit`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ image, instruction }),
       signal: ctrl.signal,
     });
-    if (!r.ok) return null;
-    const out = ((await r.json()) as { image?: unknown }).image;
-    return typeof out === "string" ? out : null;
   } catch {
-    return null;
+    clearTimeout(timer);
+    return { image: null, reason: "network" };
+  }
+  try {
+    const j = (await r.json().catch(() => ({}))) as { image?: unknown; detail?: unknown };
+    if (r.ok && typeof j.image === "string") return { image: j.image, reason: "ok" };
+    const d = String(j.detail || "");
+    if (/429|quota|billing|free tier|exhausted|limit/i.test(d)) return { image: null, reason: "limit" };
+    if (/SAFETY|PROHIBITED|blocked|IMAGE_OTHER/i.test(d)) return { image: null, reason: "blocked" };
+    return { image: null, reason: "server" };
   } finally {
     clearTimeout(timer);
   }

@@ -10,7 +10,7 @@ import { endTalk, listenForWake, listenOnce, prepareTalk, speak, speechSupported
 import { quietSound, restoreSound } from "@/lib/pixelgram-ai/quietMic";
 import { keepScreenAwake } from "@/lib/pixelgram-ai/screenAwake";
 import { waitForQuestion } from "@/lib/pixelgram-ai/questionListener.js";
-import { askOnline, askVoice, editPhoto, generateImages, realIndiaNow, warmOnline, type ChatMsg } from "@/lib/pixelgram-ai/online";
+import { askOnline, askVoice, editPhoto, generateImages, realIndiaNow, warmOnline, type ChatMsg, type PhotoEditResult } from "@/lib/pixelgram-ai/online";
 import { editedLookSubject, parsePhotoEditRequest } from "@/lib/pixelgram-ai/photoEdit.js";
 import GallerySheet from "@/components/reels/GallerySheet";
 import { canUseInAppGallery, savePhotoToGallery } from "@/services/deviceGallery";
@@ -160,6 +160,11 @@ const PixelgramAssistant: React.FC = () => {
     let q = spoken;
     // ChatGPT voice jaisa: asli awaaz Gemini sunta hai (offline engine Hindi galat sunta hai).
     let voiceReply = "";
+    // "ab ja / band ho / chala ja" — server ka wait kiye bina turant band.
+    if (parseVoiceCommand(spoken, { galleryOpen: galleryOpenRef.current })?.type === "ai-close") {
+      closeRef.current();
+      return;
+    }
     if (!typed) {
       setHeard(spoken);
       setPhase("thinking");
@@ -329,8 +334,10 @@ const PixelgramAssistant: React.FC = () => {
       setGen((g) => (g ? { ...g, pct: Math.max(g.pct, pct) } : g));
     }, 200);
     let out: string | null = null;
+    let why: PhotoEditResult["reason"] = "server";
     try {
-      out = await editPhoto(file, instruction);
+      const res = await editPhoto(file, instruction);
+      out = res.image; why = res.reason;
     } finally {
       window.clearInterval(tick);
       window.setTimeout(() => URL.revokeObjectURL(preview), 1500);
@@ -339,7 +346,11 @@ const PixelgramAssistant: React.FC = () => {
     await new Promise((res) => setTimeout(res, 300));
     setGen(null);
     if (!openRef.current) return;
-    const text = out ? "Ye rahi aapki edit ki hui photo. Download karna ho to boliye — download karo." : "Abhi photo edit nahi ho payi. Internet check karke dobara boliye.";
+    const text = out ? "Ye rahi aapki edit ki hui photo. Download karna ho to boliye — download karo."
+      : why === "network" ? "Server tak photo nahi pahunchi. Thodi der me dobara photo chuniye."
+      : why === "limit" ? "AI photo service ki limit abhi khatam hai, isliye edit nahi ho payi. Ye internet ki problem nahi hai."
+      : why === "blocked" ? "Ye edit AI ne safety ki wajah se mana kar diya. Koi aur edit boliye."
+      : "AI photo service ne abhi edit nahi kiya. Ye internet ki problem nahi hai — thodi der me dobara try kijiye.";
     setReplyText(text);
     setImages(out ? [out] : []);
     setReplyVersion((v) => v + 1);

@@ -491,7 +491,16 @@ export async function askGeminiVoice(fetchImpl, audio, history, hint) {
 }
 
 // Pixelgram AI: Gemini se photo banana (APK ke liye). Wahi GEMINI_API_KEY.
-const IMAGE_MODELS = ['gemini-2.5-flash-image', 'gemini-2.0-flash-preview-image-generation'];
+// gemini-2.5-flash-image Oct 2026 me band ho gaya; ab Nano Banana 2 family.
+const IMAGE_MODELS = (process.env.GEMINI_IMAGE_MODELS || 'gemini-3.1-flash-image,gemini-3.1-flash-lite-image,gemini-3-pro-image')
+  .split(',').map((m) => m.trim()).filter(Boolean);
+let lastImageError = '';
+async function noteImageError(r, model) {
+  let msg = '';
+  try { msg = (await r.json())?.error?.message || ''; } catch { /* body nahi */ }
+  lastImageError = `${model} ${r.status}: ${String(msg).slice(0, 240)}`;
+  console.warn('[ai-image]', lastImageError);
+}
 export const MAX_AI_IMAGES = 10;
 
 async function requestGeminiImage(fetchImpl, key, prompt, model) {
@@ -505,7 +514,7 @@ async function requestGeminiImage(fetchImpl, key, prompt, model) {
       }),
       signal: AbortSignal.timeout(60_000),
     });
-    if (!r.ok) return null;
+    if (!r.ok) { await noteImageError(r, model); return null; }
     const data = await r.json();
     const part = (data?.candidates?.[0]?.content?.parts || []).find((p) => p?.inlineData?.data);
     return part ? `data:${part.inlineData.mimeType || 'image/png'};base64,${part.inlineData.data}` : null;
@@ -527,7 +536,7 @@ export async function generateGeminiImages(fetchImpl, subject, count) {
     return null;
   };
   const images = (await Promise.all(Array.from({ length: n }, (_, i) => one(i)))).filter(Boolean);
-  return images.length ? { status: 200, images } : { status: 502, error: 'AI image busy' };
+  return images.length ? { status: 200, images } : { status: 502, error: 'AI image busy', detail: lastImageError };
 }
 
 // Pixelgram AI: user ki apni photo edit (Gemini image). Chehra/pehchaan wahi rehti hai, kapde/safety bani rehti hai.
@@ -550,13 +559,14 @@ export async function editGeminiPhoto(fetchImpl, image, instruction) {
         }),
         signal: AbortSignal.timeout(75_000),
       });
-      if (!r.ok) continue;
+      if (!r.ok) { await noteImageError(r, model); continue; }
       const data = await r.json();
       const part = (data?.candidates?.[0]?.content?.parts || []).find((p) => p?.inlineData?.data);
       if (part) return { status: 200, image: `data:${part.inlineData.mimeType || 'image/png'};base64,${part.inlineData.data}` };
+      lastImageError = `${model}: no image (${data?.candidates?.[0]?.finishReason || data?.promptFeedback?.blockReason || 'empty'})`;
     } catch { /* agla model */ }
   }
-  return { status: 502, error: 'AI edit busy' };
+  return { status: 502, error: 'AI edit busy', detail: lastImageError };
 }
 
 export function createMusicApiServer(fetchImpl = globalThis.fetch) {
@@ -618,7 +628,7 @@ export function createMusicApiServer(fetchImpl = globalThis.fetch) {
       } catch { sendJson(response, 400, { error: 'Bad request' }); return; }
       if (!subject) { sendJson(response, 400, { error: 'No subject' }); return; }
       const out = await generateGeminiImages(fetchImpl, subject, count);
-      sendJson(response, out.status, out.images ? { images: out.images } : { error: out.error });
+      sendJson(response, out.status, out.images ? { images: out.images } : { error: out.error, detail: out.detail || '' });
       return;
     }
     if (requestUrl.pathname === '/api/ai-photo-edit') {
@@ -633,7 +643,7 @@ export function createMusicApiServer(fetchImpl = globalThis.fetch) {
         image = body?.image; instruction = body?.instruction;
       } catch { sendJson(response, 400, { error: 'Bad request' }); return; }
       const out = await editGeminiPhoto(fetchImpl, image, instruction);
-      sendJson(response, out.status, out.image ? { image: out.image } : { error: out.error });
+      sendJson(response, out.status, out.image ? { image: out.image } : { error: out.error, detail: out.detail || '' });
       return;
     }
     if (requestUrl.pathname === '/api/device-name') {
