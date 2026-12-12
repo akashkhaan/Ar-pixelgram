@@ -34,3 +34,5 @@
 - Keep the native assistant question-listening session quiet across silent retries using QuietMic; restore sound before AI speech and on close/unmount so recognition beeps do not interrupt the conversation or leave device audio muted.
 
 - Keep the replacement mobile sign-in presentation in its own wrapper-scoped stylesheet; reuse existing authentication handlers and contact selection so the HTML reference changes appearance without changing accounts or desktop auth.
+
+- Keep the story viewer account and position in router history; push on open, replace on playback advance, and preserve the entry when opening linked screens so Back retraces the actual visited screens.

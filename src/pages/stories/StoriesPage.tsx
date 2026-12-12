@@ -22,7 +22,7 @@ import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuIte
 import { SHARE_LABEL, sharedStoryPath, type SharedStoryRef } from '@/lib/storyShare';
 import { getSharedStoryVideoUrl } from '@/lib/sharedStoryMedia.mjs';
 import SharedStoryVideo from '@/components/stories/SharedStoryVideo';
-import { getStoryTapDirection } from './storyNavigation';
+import { getStoryTapDirection, getStoryViewerLocation, readStoryViewerLocation, getStoryCloseTarget } from './storyNavigation';
 import { useStatusBarOverlay } from '@/lib/statusBarOverlay';
 import { Plus, X, MoreVertical, Trash2, Loader2, Share2, Heart, Send, Clock, Music2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -61,16 +61,16 @@ const StoriesPage: React.FC = () => {
   const { user } = useAuth();
   const { t } = useLanguage();
   const navigate = useNavigate();
+  const location = useLocation();
+  const { userId: viewerUserId, index: storyIndex } = readStoryViewerLocation(location.search);
   // Pichhli baar ki stories aur post turant dikhao; naye peeche se aakar badal dete hain.
   const [cachedStories] = useState(() => readScreenCache<Story[]>(user ? `stories:${user.id}` : null));
   const [cachedPosts] = useState(() => readScreenCache<Post[]>(user ? `posts:${user.id}` : null));
   const [stories, setStories] = useState<Story[]>(cachedStories ?? []);
   const [loading, setLoading] = useState(!cachedStories);
   const [uploading, setUploading] = useState(false);
-  const [viewerUserId, setViewerUserId] = useState<string | null>(null);
   // Story khuli ho to Android me time wali patti ke peeche tak full screen
   useStatusBarOverlay(!!viewerUserId);
-  const [storyIndex, setStoryIndex] = useState(0);
   // Instagram jaisa auto-advance: story ka progress bar khud bharta hai aur
   // khatam hote hi agla story apne aap chal padta hai.
   const [storyProgress, setStoryProgress] = useState(0);
@@ -195,28 +195,40 @@ const StoriesPage: React.FC = () => {
   const groups = groupStoriesByUser(stories);
   const groupKeys = Object.keys(groups);
 
-  const openViewer = (uid: string) => { setViewerUserId(uid); setStoryIndex(0); setShowReply(false); };
-
-  // Open a specific user's stories when arriving from a notification (/stories?u=<userId>)
-  const location = useLocation();
-  const openedFromQuery = useRef<string | null>(null);
-  useEffect(() => {
-    if (loading) return;
-    const uid = new URLSearchParams(location.search).get('u');
-    if (uid && groups[uid] && openedFromQuery.current !== location.key) {
-      openedFromQuery.current = location.key;
-      openViewer(uid);
-    }
-  }, [loading, stories, location.key]); // eslint-disable-line react-hooks/exhaustive-deps
-  const closeViewer = () => {
-    // Story se back karte hi music aur video dono turant band — background me awaaz nahi aani chahiye
+  // The viewer is a real history step, not local state layered over the feed.
+  const openViewer = (uid: string) => {
+    navigate(getStoryViewerLocation(location, uid, 0));
+  };
+  const setStoryIndex = (index: number) => {
+    if (!viewerUserId) return;
+    navigate(getStoryViewerLocation(location, viewerUserId, index), { replace: true });
+  };
+  const stopViewerMedia = () => {
     storyAudioRef.current?.pause();
     if (storyAudioRef.current) storyAudioRef.current.currentTime = 0;
     videoViewerRef.current?.pause();
-    // Agli baar kholne par progress shuru se chale, adhoora na ho
     progressKeyRef.current = null;
     setStoryProgress(0);
-    setViewerUserId(null); setShowReply(false); setShowViewers(false); };
+    setShowReply(false);
+    setShowViewers(false);
+  };
+  const closeViewer = () => {
+    stopViewerMedia();
+    const target = getStoryCloseTarget(location, window.history.state?.idx ?? 0);
+    if (target === -1) navigate(-1);
+    else navigate(target, { replace: true });
+  };
+  const openFromViewer = (path: string) => {
+    // Keep this story in history so Back from a profile/song/post restores it.
+    stopViewerMedia();
+    navigate(path);
+  };
+  useEffect(() => {
+    setShowReply(false);
+    setShowViewers(false);
+    progressKeyRef.current = null;
+    setStoryProgress(0);
+  }, [location.key]);
 
   const viewerGroup = viewerUserId ? groups[viewerUserId] : null;
   const currentStory = viewerGroup?.stories[storyIndex];
@@ -307,16 +319,19 @@ const StoriesPage: React.FC = () => {
     advanceGuardRef.current = now;
     setShowReply(false);
     if (storyIndex < viewerGroup.stories.length - 1) {
-      setStoryIndex(i => i + 1);
+      setStoryIndex(storyIndex + 1);
     } else {
       const ci = groupKeys.indexOf(viewerUserId);
-      if (ci < groupKeys.length - 1) { setViewerUserId(groupKeys[ci + 1]); setStoryIndex(0); }
+      if (ci < groupKeys.length - 1) {
+        const nextUserId = groupKeys[ci + 1];
+        if (nextUserId) navigate(getStoryViewerLocation(location, nextUserId, 0), { replace: true });
+      }
       else closeViewer();
     }
   };
 
   const prevStory = () => {
-    if (storyIndex > 0) { setStoryIndex(i => i - 1); setShowReply(false); }
+    if (storyIndex > 0) { setStoryIndex(storyIndex - 1); setShowReply(false); }
   };
 
   // Instagram jaisa auto-advance: photo 5 second, video apni length tak;
@@ -590,7 +605,7 @@ const StoriesPage: React.FC = () => {
 
           {/* User info */}
           <div className="absolute top-8 left-4 right-16 flex items-center gap-2 z-10 min-w-0" style={{ top: 'calc(var(--pg-status-bar, 0px) + 2rem)' }} onClick={e => e.stopPropagation()}>
-            <button onClick={() => { closeViewer(); navigate(`/profile/${viewerGroup.profile.user_id}`); }}>
+            <button onClick={() => { openFromViewer(`/profile/${viewerGroup.profile.user_id}`); }}>
               {viewerGroup.profile.avatar_url ? (
                 <img src={viewerGroup.profile.avatar_url} alt="" className="w-9 h-9 rounded-full object-cover ring-2 ring-white" />
               ) : (
@@ -600,7 +615,7 @@ const StoriesPage: React.FC = () => {
               )}
             </button>
             <div className="min-w-0">
-              <button className="max-w-full" onClick={() => { closeViewer(); navigate(`/profile/${viewerGroup.profile.user_id}`); }}>
+              <button className="max-w-full" onClick={() => { openFromViewer(`/profile/${viewerGroup.profile.user_id}`); }}>
                 <p className="text-white font-semibold text-sm truncate">{viewerGroup.profile.username}</p>
               </button>
               {currentStory.music_title ? (
@@ -609,8 +624,7 @@ const StoriesPage: React.FC = () => {
                   type="button"
                   onClick={() => {
                     if (!currentStory.music_track_id) return;
-                    closeViewer();
-                    navigate(`/song/${currentStory.music_track_id}`);
+                    openFromViewer(`/song/${currentStory.music_track_id}`);
                   }}
                   className="flex items-center gap-1.5 text-white/95 text-xs bg-black/30 backdrop-blur-sm px-2 py-0.5 rounded-full mt-0.5 w-fit active:scale-95 transition-transform"
                 >
@@ -698,8 +712,7 @@ const StoriesPage: React.FC = () => {
                 type="button"
                 onClick={e => {
                   e.stopPropagation();
-                  closeViewer();
-                  navigate(sharedStoryPath(currentShared));
+                  openFromViewer(sharedStoryPath(currentShared));
                 }}
                 className="absolute bottom-24 left-4 z-30 flex max-w-[75%] items-center gap-2 rounded-full bg-black/55 px-3 py-1.5 text-white backdrop-blur-sm"
                 aria-label={`${SHARE_LABEL[currentShared.kind]} kholein`}
@@ -718,14 +731,12 @@ const StoriesPage: React.FC = () => {
               tabIndex={0}
               onClick={e => {
                 e.stopPropagation();
-                closeViewer();
-                navigate(sharedStoryPath(currentShared));
+                openFromViewer(sharedStoryPath(currentShared));
               }}
               onKeyDown={e => {
                 if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
                 e.preventDefault();
-                closeViewer();
-                navigate(sharedStoryPath(currentShared));
+                openFromViewer(sharedStoryPath(currentShared));
               }}
               className="absolute left-1/2 top-1/2 z-20 w-[76%] max-w-[320px] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-2xl bg-black/45 shadow-2xl ring-1 ring-white/25 backdrop-blur-sm active:scale-[0.98] transition-transform"
               aria-label={`${SHARE_LABEL[currentShared.kind]} kholein`}
@@ -874,7 +885,7 @@ const StoriesPage: React.FC = () => {
           initialFilter={viewerFilter}
           onSelect={i => setStoryIndex(i)}
           onClose={() => setShowViewers(false)}
-          onOpenProfile={uid => { setShowViewers(false); closeViewer(); navigate(`/profile/${uid}`); }}
+          onOpenProfile={uid => { openFromViewer(`/profile/${uid}`); }}
         />
       )}
 
