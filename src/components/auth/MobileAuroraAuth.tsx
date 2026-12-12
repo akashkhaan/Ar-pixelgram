@@ -262,6 +262,15 @@ export const MobileAuroraAuth: React.FC<MobileAuroraAuthProps> = ({ initialMode 
         return;
       }
 
+      // Supabase pehle se registered email par error nahi deta, sirf khali identities lauta deta hai
+      // aur koi email nahi bhejta. Isliye yahan saaf bata do ki account pehle se hai.
+      if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        setBad(['su_em']);
+        setSuMsg({ text: 'An account with this email already exists. Please sign in.' });
+        setRegLoading(false);
+        return;
+      }
+
       const userId = data.user?.id;
       if (userId) {
         try {
