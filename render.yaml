@@ -11,6 +11,14 @@ services:
         value: https://pixelgram.cv
       - key: GEMINI_API_KEY
         sync: false
+      - key: B2_KEY_ID
+        sync: false
+      - key: B2_APPLICATION_KEY
+        sync: false
+      - key: B2_ENDPOINT
+        sync: false
+      - key: B2_BUCKET_NAME
+        sync: false
   - type: web
     name: ar-pixelgram
     env: static

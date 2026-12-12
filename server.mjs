@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import { createDecipheriv } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
+import { handleB2Route } from './b2Storage.mjs';
 
 const DEFAULT_FRONTEND_ORIGIN = 'https://pixelgram.cv';
 // Share link hamesha isi domain par khulta aur dikhta hai, purane onrender par nahi.
@@ -576,6 +577,16 @@ export function createMusicApiServer(fetchImpl = globalThis.fetch) {
 
     if ((request.method === 'GET' || request.method === 'HEAD') && requestUrl.pathname.startsWith('/s/')) {
       if (await handleShareRoute(fetchImpl, request, response, requestUrl)) return;
+    }
+    if (requestUrl.pathname.startsWith('/api/b2/')) {
+      // Backblaze B2 private bucket: upload aur play ke liye signed URL (website + APK dono).
+      await handleB2Route(fetchImpl, request, response, requestUrl, {
+        sendJson,
+        readBody,
+        supabaseUrl: (process.env.SUPABASE_URL || DEFAULT_SUPABASE_URL).replace(/\/+$/, ''),
+        anonKey: process.env.SUPABASE_ANON_KEY || DEFAULT_SUPABASE_ANON_KEY,
+      });
+      return;
     }
     if (requestUrl.pathname === '/api/ai-chat') {
       // Website aur APK dono se chalna chahiye.
