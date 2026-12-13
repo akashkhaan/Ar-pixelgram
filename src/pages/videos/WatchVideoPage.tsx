@@ -1,6 +1,6 @@
 import useGoBack from '@/hooks/use-go-back';
 import React, { useCallback, useEffect, useRef, useState, useMemo } from 'react';
-import { useNavigate, useParams, Link, useSearchParams } from 'react-router-dom';
+import { useNavigate, useParams, Link, useSearchParams, useLocation } from 'react-router-dom';
 import {
   ArrowLeft,
   ThumbsUp,
@@ -17,7 +17,6 @@ import {
   BookmarkCheck,
   UserPlus,
   UserCheck,
-  ChevronRight,
   X,
   ChevronDown,
   MoreVertical,
@@ -27,6 +26,7 @@ import {
   Volume2,
   VolumeX,
   Maximize,
+  Minimize,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
@@ -161,12 +161,30 @@ function renderDescriptionWithLinks(text?: string | null) {
   );
 }
 
+const VerifiedTick = () => (
+  <svg viewBox="0 0 24 24" aria-label="Verified" className="pgv-tick">
+    <path
+      d="M12 1.8l2.5 1.7 3-.2 1.2 2.8 2.7 1.4-.4 3 1.3 2.7-2 2.3-.3 3-3 .8-1.8 2.4-2.8-1.1-2.8 1.1-1.8-2.4-3-.8-.3-3-2-2.3 1.3-2.7-.4-3 2.7-1.4 1.2-2.8 3 .2z"
+      fill="#2f8bff"
+    />
+    <path d="M7.8 12.3l3 3 5.6-6" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+type FsBridge = { setVideoFullscreen?: (on: boolean) => void };
+const nativeFs = (): FsBridge | undefined =>
+  typeof window !== 'undefined' ? (window as unknown as { AndroidStatusBar?: FsBridge }).AndroidStatusBar : undefined;
+
 const WatchVideoPage: React.FC = () => {
   const { videoId } = useParams<{ videoId: string }>();
   const [videoSearchParams] = useSearchParams();
   const highlightCommentId = videoSearchParams.get('comment');
   const navigate = useNavigate();
+  const location = useLocation();
   const goBack = useGoBack('/videos');
+  // Fullscreen ek history step hai: back dabane par pehle fullscreen band hota hai, page nahi.
+  const isFs = !!(location.state as { pgvFs?: boolean } | null)?.pgvFs;
+  const [fsRotate, setFsRotate] = useState(false);
   const { user } = useAuth();
 
   const [video, setVideo] = useState<AppVideo | null>(null);
@@ -210,6 +228,12 @@ const WatchVideoPage: React.FC = () => {
   const [playerMuted, setPlayerMuted] = useState(false);
   const [playerTime, setPlayerTime] = useState(0);
   const [playerDuration, setPlayerDuration] = useState(0);
+  const [seekFx, setSeekFx] = useState<{ side: -1 | 1; secs: number; key: number } | null>(null);
+  const tapRef = useRef<{ t: number; pending: -1 | 0 | 1; seeking: -1 | 0 | 1; timer?: number; fxTimer?: number }>({
+    t: 0,
+    pending: 0,
+    seeking: 0,
+  });
   const [likeFx, setLikeFx] = useState(0);
   const [dislikeFx, setDislikeFx] = useState(0);
 
@@ -397,6 +421,54 @@ const WatchVideoPage: React.FC = () => {
     }
   };
 
+  // Fullscreen: app me phone landscape me ghoomta hai (YouTube jaisa); website par browser fullscreen + landscape.
+  useEffect(() => {
+    if (!isFs) return;
+    const bridge = nativeFs();
+    let cancelled = false;
+    if (bridge?.setVideoFullscreen) {
+      bridge.setVideoFullscreen(true);
+    } else {
+      const docEl = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => void };
+      const lock = async () => {
+        try {
+          if (!document.fullscreenElement && docEl.requestFullscreen) await docEl.requestFullscreen();
+        } catch { /* ignore */ }
+        try {
+          const o = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
+          if (o?.lock) {
+            await o.lock('landscape');
+            return;
+          }
+        } catch { /* ignore */ }
+        if (!cancelled) setFsRotate(window.innerHeight > window.innerWidth);
+      };
+      void lock();
+    }
+    return () => {
+      cancelled = true;
+      setFsRotate(false);
+      if (bridge?.setVideoFullscreen) {
+        bridge.setVideoFullscreen(false);
+      } else {
+        try { (screen.orientation as ScreenOrientation & { unlock?: () => void })?.unlock?.(); } catch { /* ignore */ }
+        if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+      }
+    };
+  }, [isFs]);
+
+  // Browser ka fullscreen Esc/back se band ho to player bhi chhota ho jaye.
+  useEffect(() => {
+    if (!isFs || nativeFs()?.setVideoFullscreen) return;
+    let wasFs = false;
+    const onChange = () => {
+      if (document.fullscreenElement) wasFs = true;
+      else if (wasFs) navigate(-1);
+    };
+    document.addEventListener('fullscreenchange', onChange);
+    return () => document.removeEventListener('fullscreenchange', onChange);
+  }, [isFs, navigate]);
+
   // Comment submission
   const handleComment = async () => {
     if (!video || !commentText.trim()) return;
@@ -534,13 +606,72 @@ const WatchVideoPage: React.FC = () => {
     setPlayerMuted(el.muted);
   };
 
-  const goFullscreen = () => {
-    const box = playerBoxRef.current as (HTMLDivElement & { webkitRequestFullscreen?: () => void }) | null;
-    const el = videoRef.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null;
-    if (box?.requestFullscreen) void box.requestFullscreen().catch(() => {});
-    else if (box?.webkitRequestFullscreen) box.webkitRequestFullscreen();
-    else el?.webkitEnterFullscreen?.();
+  const toggleFullscreen = () => {
+    if (isFs) navigate(-1);
+    else navigate(`${location.pathname}${location.search}`, { state: { ...((location.state as object) || {}), pgvFs: true } });
   };
+
+  const onPlayerBack = () => {
+    if (isFs) navigate(-1);
+    else goBack();
+  };
+
+  // YouTube jaisa: right side double tap = 10 sec aage, left side = 10 sec peeche. Beech me tap = play/pause.
+  const seekBy = (side: -1 | 1) => {
+    const el = videoRef.current;
+    if (!el) return;
+    const dur = Number.isFinite(el.duration) ? el.duration : playerDuration;
+    el.currentTime = Math.max(0, Math.min(dur || el.currentTime + 10, el.currentTime + side * 10));
+    setSeekFx((prev) => ({ side, secs: prev && prev.side === side ? prev.secs + 10 : 10, key: (prev?.key || 0) + 1 }));
+    const s = tapRef.current;
+    window.clearTimeout(s.fxTimer);
+    s.fxTimer = window.setTimeout(() => setSeekFx(null), 750);
+  };
+
+  const onPlayerTap = (e: React.MouseEvent<HTMLDivElement>) => {
+    const box = e.currentTarget;
+    const x = box.offsetWidth ? e.nativeEvent.offsetX / box.offsetWidth : 0.5;
+    const side: -1 | 0 | 1 = x < 0.38 ? -1 : x > 0.62 ? 1 : 0;
+    const s = tapRef.current;
+    const now = Date.now();
+    if (side && s.seeking === side && now - s.t < 700) {
+      s.t = now;
+      seekBy(side);
+      return;
+    }
+    if (side && s.pending === side && now - s.t < 300) {
+      window.clearTimeout(s.timer);
+      s.pending = 0;
+      s.seeking = side;
+      s.t = now;
+      seekBy(side);
+      return;
+    }
+    window.clearTimeout(s.timer);
+    s.t = now;
+    s.seeking = 0;
+    s.pending = side;
+    if (!side) togglePlay();
+    else s.timer = window.setTimeout(() => { s.pending = 0; togglePlay(); }, 260);
+  };
+
+  const renderTitle = (title: string) =>
+    title.split(/(#[\p{L}\p{M}\p{N}_]+)/u).map((part, i) =>
+      part.startsWith('#') && part.length > 1 ? (
+        <span
+          key={i}
+          className="pgv-tag"
+          onClick={(e) => {
+            e.stopPropagation();
+            navigate(`/videos?q=${encodeURIComponent(part)}`);
+          }}
+        >
+          {part}
+        </span>
+      ) : (
+        <React.Fragment key={i}>{part}</React.Fragment>
+      ),
+    );
 
   const seekTo = (e: React.MouseEvent<HTMLDivElement>) => {
     const el = videoRef.current;
@@ -568,7 +699,7 @@ const WatchVideoPage: React.FC = () => {
   return (
     <div className="pgv fixed inset-0 flex flex-col select-none overflow-hidden">
       {/* 1. VIDEO PLAYER */}
-      <div ref={playerBoxRef} className="pgv-player w-full">
+      <div ref={playerBoxRef} className={`pgv-player w-full ${isFs ? 'pgv-fs' : ''} ${isFs && fsRotate ? 'pgv-fs-rot' : ''}`}>
         <video
           ref={videoRef}
           key={video.id}
@@ -587,10 +718,16 @@ const WatchVideoPage: React.FC = () => {
           }}
           onVolumeChange={(e) => setPlayerMuted(e.currentTarget.muted)}
         />
-        <button onClick={goBack} className="pgv-back pgv-glass" aria-label="वापस">
+        <button onClick={onPlayerBack} className="pgv-back pgv-glass" aria-label="वापस">
           <ArrowLeft className="w-5 h-5" />
         </button>
-        <div className="pgv-tap" onClick={togglePlay} />
+        <div className="pgv-tap" onClick={onPlayerTap} />
+        {seekFx && (
+          <div key={seekFx.key} className={`pgv-seekfx ${seekFx.side < 0 ? 'l' : 'r'}`}>
+            <b>{seekFx.side < 0 ? '◀◀' : '▶▶'}</b>
+            <span>{seekFx.secs} seconds</span>
+          </div>
+        )}
         <div className={`pgv-big pgv-glass ${playing ? 'hide' : ''}`}>
           <Play className="w-7 h-7 fill-white" />
         </div>
@@ -600,8 +737,8 @@ const WatchVideoPage: React.FC = () => {
           <button onClick={toggleMute} aria-label={playerMuted ? 'Unmute' : 'Mute'}>
             {playerMuted ? <VolumeX className="w-[22px] h-[22px]" /> : <Volume2 className="w-[22px] h-[22px]" />}
           </button>
-          <button onClick={goFullscreen} aria-label="Fullscreen">
-            <Maximize className="w-[22px] h-[22px]" />
+          <button onClick={toggleFullscreen} aria-label={isFs ? 'Exit fullscreen' : 'Fullscreen'}>
+            {isFs ? <Minimize className="w-[22px] h-[22px]" /> : <Maximize className="w-[22px] h-[22px]" />}
           </button>
           <button onClick={() => setRecommendedMenuVideo(video)} aria-label="More options">
             <MoreVertical className="w-[22px] h-[22px]" />
@@ -616,8 +753,7 @@ const WatchVideoPage: React.FC = () => {
       <div ref={scrollContainerRef} className="flex-1 overflow-y-auto">
         <div key={video.id} className="pgv-main">
           <div className="pgv-trow" onClick={() => setDescSheetOpen(true)} role="button" tabIndex={0}>
-            <h1>{video.title}</h1>
-            <ChevronRight className="w-[22px] h-[22px] shrink-0" />
+            <h1>{renderTitle(video.title)}</h1>
           </div>
           <div className="pgv-meta">
             <Eye className="w-4 h-4" />
@@ -639,7 +775,10 @@ const WatchVideoPage: React.FC = () => {
             <Link to={`/profile/${video.user_id}`} className="flex items-center gap-3 min-w-0 flex-1">
               <PgAv src={authorAvatar} name={authorName} />
               <div className="pgv-txt">
-                <b>{authorFullName}</b>
+                <b className="pgv-name">
+                  <span>{authorFullName}</span>
+                  {video.profile?.is_verified && <VerifiedTick />}
+                </b>
                 <span>
                   @{authorName}
                   {followersCount > 0 && ` • ${formatVideoViews(followersCount)} followers`}
@@ -826,7 +965,7 @@ const WatchVideoPage: React.FC = () => {
               </button>
             </div>
             <div className="pgv-stg">
-              <div style={{ fontSize: 17, fontWeight: 700 }}>{video.title}</div>
+              <div style={{ fontSize: 17, fontWeight: 700 }}>{renderTitle(video.title)}</div>
               <div className="pgv-tiles">
                 <div className="pgv-tile">
                   <b>{formatVideoViews(video.views_count)}</b>
@@ -845,7 +984,10 @@ const WatchVideoPage: React.FC = () => {
               <Link to={`/profile/${video.user_id}`} onClick={() => setDescSheetOpen(false)} className="pgv-ucard">
                 <PgAv src={authorAvatar} name={authorName} />
                 <div className="pgv-txt">
-                  <b>{authorFullName}</b>
+                  <b className="pgv-name">
+                    <span>{authorFullName}</span>
+                    {video.profile?.is_verified && <VerifiedTick />}
+                  </b>
                   <span>
                     @{authorName} • {formatVideoViews(followersCount)} followers
                   </span>

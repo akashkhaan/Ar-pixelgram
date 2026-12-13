@@ -1,6 +1,6 @@
 import { readScreenCache, writeScreenCache } from '@/lib/screenCache';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import MobileLayout from '@/components/layouts/MobileLayout';
 import GlassSearch from '@/components/common/GlassSearch';
 import { Button } from '@/components/ui/button';
@@ -31,7 +31,9 @@ interface SpeechRecognitionLike {
 /** वीडियो — apne users ke upload kiye gaye video (gaana, comedy, film) search + play. */
 const VideosPage: React.FC = () => {
   const navigate = useNavigate();
-  const [query, setQuery] = useState('');
+  const [searchParams] = useSearchParams();
+  // Video ke title me #hashtag dabane par yahan wahi hashtag search hota hai.
+  const [query, setQuery] = useState(() => searchParams.get('q') || '');
   const debounced = useDebounce(query, 300);
   // Pichhli baar ke video turant dikhao; naye peeche se aakar badal dete hain.
   const [videos, setVideos] = useState<AppVideo[]>(() => readScreenCache<AppVideo[]>('videos') ?? []);

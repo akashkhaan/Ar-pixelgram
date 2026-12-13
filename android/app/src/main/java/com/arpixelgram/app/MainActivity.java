@@ -407,6 +407,38 @@ public class MainActivity extends BridgeActivity {
 
     /** Web page status bar ke peeche tak content dikha sake (profile cover photo). */
     public class NativeStatusBarBridge {
+        private int savedOrientation = Integer.MIN_VALUE;
+        private int savedUiFlags = 0;
+
+        /** Video fullscreen: YouTube jaisa phone landscape me ghoomta hai aur status/navigation bar chhup jaate hain. */
+        @JavascriptInterface
+        public void setVideoFullscreen(final boolean on) {
+            runOnUiThread(() -> {
+                try {
+                    android.view.Window w = getWindow();
+                    android.view.View decor = w.getDecorView();
+                    if (on) {
+                        if (savedOrientation == Integer.MIN_VALUE) {
+                            savedOrientation = getRequestedOrientation();
+                            savedUiFlags = decor.getSystemUiVisibility();
+                        }
+                        setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+                        decor.setSystemUiVisibility(savedUiFlags
+                            | android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                            | android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                            | android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                            | android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                            | android.view.View.SYSTEM_UI_FLAG_FULLSCREEN
+                            | android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+                    } else if (savedOrientation != Integer.MIN_VALUE) {
+                        setRequestedOrientation(savedOrientation);
+                        decor.setSystemUiVisibility(savedUiFlags);
+                        savedOrientation = Integer.MIN_VALUE;
+                    }
+                } catch (Exception ignored) {}
+            });
+        }
+
         @JavascriptInterface
         public int getHeightDp() {
             try {
