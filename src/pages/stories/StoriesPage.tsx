@@ -32,7 +32,7 @@ import MusicTrimmer from '@/components/reels/MusicTrimmer';
 import type { MusicTrack } from '@/services/music';
 import { composeMediaWithMusic } from '@/services/mediaComposer';
 import { uploadMediaWithProgress } from '@/services/mediaUpload';
-import { finishUpload, startUpload, updateUpload } from '@/services/uploadManager';
+import { finishUpload, startUpload, subscribeToUploads, updateUpload, type UploadJob } from '@/services/uploadManager';
 import StoryViewersSheet, { EyeIcon, HeartIcon, type ViewerFilter } from './StoryViewersSheet';
 import StoryEditor from '@/components/stories/StoryEditor';
 import StoryTextLayer from '@/components/stories/StoryTextLayer';
@@ -88,6 +88,11 @@ const StoriesPage: React.FC = () => {
   const [trimTrack, setTrimTrack] = useState<MusicTrack | null>(null);
   const [storyTrack, setStoryTrack] = useState<MusicTrack | null>(null);
   const [musicStartMs, setMusicStartMs] = useState(0);
+  // Instagram jaisa: upload chalte waqt + ke bagal me story ka gol bubble progress ke saath
+  const [storyUploadJobs, setStoryUploadJobs] = useState<UploadJob[]>([]);
+  useEffect(() => subscribeToUploads((jobs) => {
+    setStoryUploadJobs(jobs.filter((j) => j.kind === 'story' && j.status === 'uploading'));
+  }), []);
   // Trimmer me chuni hui gaane ki length (15/30/60 sec) — story utni der chalegi
   const [musicClipMs, setMusicClipMs] = useState(0);
   // Jis story ka photo/video sach me dikhne laga — tabhi timer chalu hota hai (black screen nahi)
@@ -563,6 +568,38 @@ const StoriesPage: React.FC = () => {
               </div>
               <span>{t('newStory')}</span>
             </button>
+
+            {storyUploadJobs.map((job) => {
+              const pct = Math.min(100, Math.max(0, Math.round(job.progress || 0)));
+              const C = 2 * Math.PI * 26;
+              return (
+                <div key={job.id} className="pgf-ns own" aria-label={`Story uploading ${pct}%`}>
+                  <div className="relative w-[50px] h-[50px] flex-none rounded-full overflow-visible">
+                    <div className="absolute inset-0 rounded-full overflow-hidden bg-muted">
+                      {job.thumbnailUrl ? (
+                        job.thumbnailType === 'video' ? (
+                          <video src={job.thumbnailUrl} muted playsInline preload="metadata" className="w-full h-full object-cover" />
+                        ) : (
+                          <img src={job.thumbnailUrl} alt="" className="w-full h-full object-cover" />
+                        )
+                      ) : null}
+                      <div className="absolute inset-0 bg-black/45 flex items-center justify-center">
+                        <span className="text-white text-[11px] font-bold tabular-nums">{pct}%</span>
+                      </div>
+                    </div>
+                    <svg viewBox="0 0 56 56" className="absolute -inset-[3px] w-[56px] h-[56px] -rotate-90 pointer-events-none">
+                      <circle cx="28" cy="28" r="26" fill="none" stroke="currentColor" strokeOpacity="0.2" strokeWidth="2.5" />
+                      <circle
+                        cx="28" cy="28" r="26" fill="none" stroke="var(--g1, #7c3aed)" strokeWidth="2.5" strokeLinecap="round"
+                        strokeDasharray={C} strokeDashoffset={C * (1 - pct / 100)}
+                        style={{ transition: 'stroke-dashoffset .3s ease' }}
+                      />
+                    </svg>
+                  </div>
+                  <span>Uploading…</span>
+                </div>
+              );
+            })}
 
             {loading ? (
               <div className="flex items-center justify-center h-[50px] px-2">
