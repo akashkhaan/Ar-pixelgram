@@ -864,9 +864,9 @@ const WatchVideoPage: React.FC = () => {
           <Play className="w-7 h-7 fill-white" />
         </div>
         <div className="pgv-ctl">
-          <span>
+          <span className="pgv-time">
             {formatDuration(Math.floor(scrubPct !== null ? (scrubPct / 100) * playerDuration : playerTime)) || '0:00'}
-            {isFs && playerDuration > 0 && <em className="pgv-dur"> / {formatDuration(Math.floor(playerDuration))}</em>}
+            {isFs && playerDuration > 0 ? ` / ${formatDuration(Math.floor(playerDuration))}` : ''}
           </span>
           <span className="sp" />
           <button onClick={toggleMute} aria-label={playerMuted ? 'Unmute' : 'Mute'}>
@@ -887,12 +887,11 @@ const WatchVideoPage: React.FC = () => {
           onPointerCancel={onScrubUp}
           onClick={(e) => e.stopPropagation()}
         >
-          <i className="bar">
-            <b style={{ width: `${scrubPct ?? progressPct}%` }} />
-          </i>
-          <span className="knob" style={{ left: `${scrubPct ?? progressPct}%` }} />
+          <div className="pgv-trkbar">
+            <div className="pgv-trkfill" style={{ width: `${scrubPct ?? progressPct}%` }} />
+          </div>
           {scrubPct !== null && playerDuration > 0 && (
-            <span className="tip" style={{ left: `${scrubPct}%` }}>
+            <span className="pgv-trktip" style={{ left: `${scrubPct}%` }}>
               {formatDuration(Math.floor((scrubPct / 100) * playerDuration)) || '0:00'}
             </span>
           )}

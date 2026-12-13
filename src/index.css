@@ -2669,14 +2669,11 @@
 .pgv-ctl{position:absolute;z-index:5;left:16px;right:12px;bottom:20px;display:flex;align-items:center;gap:14px;font-size:13px;font-weight:700;color:#fff}
 .pgv-ctl .sp{flex:1}.pgv-ctl button{color:#fff;display:grid;place-items:center;width:28px;height:28px}
 .pgv-trk{position:absolute;z-index:6;left:16px;right:16px;bottom:0;height:24px;touch-action:none;cursor:pointer;transition:opacity .25s}
-.pgv-trk .bar{position:absolute;left:0;right:0;top:50%;height:5px;margin-top:-2.5px;border-radius:5px;background:rgba(255,255,255,.3);overflow:hidden;transition:height .15s,margin .15s}
-.pgv-trk .bar b{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--g3),var(--g2))}
-.pgv-trk .knob{position:absolute;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:#fff;box-shadow:0 0 0 3px rgba(168,85,247,.45);pointer-events:none;transform:scale(.75);transition:transform .15s}
-.pgv-trk.drag .bar{height:7px;margin-top:-3.5px}
-.pgv-trk.drag .knob{transform:scale(1.3)}
-.pgv-trk .tip{position:absolute;bottom:26px;transform:translateX(-50%);padding:4px 10px;border-radius:10px;background:rgba(0,0,0,.72);color:#fff;font-size:13px;font-weight:700;white-space:nowrap;pointer-events:none}
+.pgv-trkbar{position:absolute;left:0;right:0;bottom:10px;height:5px;border-radius:5px;background:rgba(255,255,255,.3);overflow:hidden}
+.pgv-trkfill{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--g3),var(--g2))}
+.pgv-trktip{position:absolute;bottom:26px;transform:translateX(-50%);padding:4px 10px;border-radius:10px;background:rgba(0,0,0,.72);color:#fff;font-size:13px;font-weight:700;white-space:nowrap;pointer-events:none}
 .pgv-ctl{transition:opacity .25s}
-.pgv-ctl .pgv-dur{font-style:normal;opacity:.75;font-weight:600}
+.pgv-ctl .pgv-time{flex:none;white-space:nowrap}
 .pgv-player::after{transition:opacity .25s}
 .pgv-player.pgv-hidectl::after,.pgv-player.pgv-hidectl .pgv-ctl,.pgv-player.pgv-hidectl .pgv-trk{opacity:0;pointer-events:none}
 .pgv-player.pgv-fs .pgv-tap{touch-action:none}
