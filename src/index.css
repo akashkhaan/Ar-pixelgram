@@ -2668,8 +2668,21 @@
 .pgv-big.hide{opacity:0;transform:scale(1.5)}
 .pgv-ctl{position:absolute;z-index:5;left:16px;right:12px;bottom:20px;display:flex;align-items:center;gap:14px;font-size:13px;font-weight:700;color:#fff}
 .pgv-ctl .sp{flex:1}.pgv-ctl button{color:#fff;display:grid;place-items:center;width:28px;height:28px}
-.pgv-trk{position:absolute;z-index:5;left:16px;right:16px;bottom:10px;height:5px;border-radius:5px;background:rgba(255,255,255,.3);overflow:hidden}
-.pgv-trk b{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--g3),var(--g2))}
+.pgv-trk{position:absolute;z-index:6;left:16px;right:16px;bottom:0;height:24px;touch-action:none;cursor:pointer;transition:opacity .25s}
+.pgv-trk .bar{position:absolute;left:0;right:0;top:50%;height:5px;margin-top:-2.5px;border-radius:5px;background:rgba(255,255,255,.3);overflow:hidden;transition:height .15s,margin .15s}
+.pgv-trk .bar b{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--g3),var(--g2))}
+.pgv-trk .knob{position:absolute;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:#fff;box-shadow:0 0 0 3px rgba(168,85,247,.45);pointer-events:none;transform:scale(.75);transition:transform .15s}
+.pgv-trk.drag .bar{height:7px;margin-top:-3.5px}
+.pgv-trk.drag .knob{transform:scale(1.3)}
+.pgv-trk .tip{position:absolute;bottom:26px;transform:translateX(-50%);padding:4px 10px;border-radius:10px;background:rgba(0,0,0,.72);color:#fff;font-size:13px;font-weight:700;white-space:nowrap;pointer-events:none}
+.pgv-ctl{transition:opacity .25s}
+.pgv-ctl .pgv-dur{font-style:normal;opacity:.75;font-weight:600}
+.pgv-player::after{transition:opacity .25s}
+.pgv-player.pgv-hidectl::after,.pgv-player.pgv-hidectl .pgv-ctl,.pgv-player.pgv-hidectl .pgv-trk{opacity:0;pointer-events:none}
+.pgv-player.pgv-fs .pgv-tap{touch-action:none}
+.pgv-player.pgv-fill video{object-fit:cover}
+.pgv-fillhint{position:absolute;z-index:7;left:50%;top:18%;transform:translateX(-50%);padding:7px 14px;border-radius:14px;background:rgba(0,0,0,.65);color:#fff;font-size:13px;font-weight:700;pointer-events:none;animation:pgvHint 1.1s ease forwards}
+@keyframes pgvHint{0%{opacity:0;transform:translate(-50%,6px)}15%,75%{opacity:1;transform:translate(-50%,0)}100%{opacity:0}}
 .pgv-main{padding:18px 16px 40px;animation:pgvUp .6s cubic-bezier(.2,.9,.2,1)}
 @keyframes pgvUp{from{opacity:0;transform:translateY(30px)}}
 .pgv-trow{display:flex;align-items:center;gap:10px;cursor:pointer}

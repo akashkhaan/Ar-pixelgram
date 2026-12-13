@@ -234,6 +234,16 @@ const WatchVideoPage: React.FC = () => {
     pending: 0,
     seeking: 0,
   });
+  // YouTube jaisa: fullscreen me controls 2 sec baad chhup jaate hain, tap se wapas.
+  const [ctlVisible, setCtlVisible] = useState(true);
+  const [ctlPoke, setCtlPoke] = useState(0);
+  // Progress bar ko ungli se aage/peeche ghasitna (scrub)
+  const [scrubPct, setScrubPct] = useState<number | null>(null);
+  const scrubRef = useRef<{ wasPlaying: boolean; raf: number; target: number }>({ wasPlaying: false, raf: 0, target: 0 });
+  // Fullscreen me do ungli failane par video poori screen bhar de (zoom to fill)
+  const [fsFill, setFsFill] = useState(false);
+  const [fillHint, setFillHint] = useState<{ text: string; key: number } | null>(null);
+  const pinchRef = useRef<{ d0: number; done: boolean; until: number; hintTimer?: number }>({ d0: 0, done: false, until: 0 });
   const [likeFx, setLikeFx] = useState(0);
   const [dislikeFx, setDislikeFx] = useState(0);
 
@@ -457,6 +467,20 @@ const WatchVideoPage: React.FC = () => {
     };
   }, [isFs]);
 
+  // Fullscreen badalte hi controls dikhao; bahar aate hi zoom reset.
+  useEffect(() => {
+    setCtlVisible(true);
+    setCtlPoke((n) => n + 1);
+    if (!isFs) setFsFill(false);
+  }, [isFs]);
+
+  // Fullscreen me video chal raha ho to 2 sec baad controls gayab.
+  useEffect(() => {
+    if (!isFs || !playing || !ctlVisible || scrubPct !== null) return;
+    const t = window.setTimeout(() => setCtlVisible(false), 2000);
+    return () => window.clearTimeout(t);
+  }, [isFs, playing, ctlVisible, scrubPct, ctlPoke]);
+
   // Browser ka fullscreen Esc/back se band ho to player bhi chhota ho jaye.
   useEffect(() => {
     if (!isFs || nativeFs()?.setVideoFullscreen) return;
@@ -611,9 +635,19 @@ const WatchVideoPage: React.FC = () => {
     else navigate(`${location.pathname}${location.search}`, { state: { ...((location.state as object) || {}), pgvFs: true } });
   };
 
-  const onPlayerBack = () => {
-    if (isFs) navigate(-1);
-    else goBack();
+  const pokeControls = () => {
+    setCtlVisible(true);
+    setCtlPoke((n) => n + 1);
+  };
+
+  // Single tap: fullscreen me controls chhupe hon to sirf dikhao, warna play/pause.
+  const singleTap = () => {
+    if (isFs && !ctlVisible) {
+      pokeControls();
+      return;
+    }
+    togglePlay();
+    pokeControls();
   };
 
   // YouTube jaisa: right side double tap = 10 sec aage, left side = 10 sec peeche. Beech me tap = play/pause.
@@ -629,6 +663,7 @@ const WatchVideoPage: React.FC = () => {
   };
 
   const onPlayerTap = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (Date.now() < pinchRef.current.until) return;
     const box = e.currentTarget;
     const x = box.offsetWidth ? e.nativeEvent.offsetX / box.offsetWidth : 0.5;
     const side: -1 | 0 | 1 = x < 0.38 ? -1 : x > 0.62 ? 1 : 0;
@@ -651,8 +686,37 @@ const WatchVideoPage: React.FC = () => {
     s.t = now;
     s.seeking = 0;
     s.pending = side;
-    if (!side) togglePlay();
-    else s.timer = window.setTimeout(() => { s.pending = 0; togglePlay(); }, 260);
+    if (!side) singleTap();
+    else s.timer = window.setTimeout(() => { s.pending = 0; singleTap(); }, 260);
+  };
+
+  const touchDist = (t: React.TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+
+  const onPinchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (!isFs || e.touches.length !== 2) return;
+    pinchRef.current.d0 = touchDist(e.touches);
+    pinchRef.current.done = false;
+    pinchRef.current.until = Date.now() + 600;
+  };
+
+  const onPinchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    const p = pinchRef.current;
+    if (!isFs || e.touches.length !== 2 || !p.d0 || p.done) return;
+    p.until = Date.now() + 600;
+    const ratio = touchDist(e.touches) / p.d0;
+    let next: boolean | null = null;
+    if (ratio > 1.12) next = true;
+    else if (ratio < 0.88) next = false;
+    if (next === null) return;
+    p.done = true;
+    setFsFill(next);
+    setFillHint((prev) => ({ text: next ? 'Zoomed to fill' : 'Original', key: (prev?.key || 0) + 1 }));
+    window.clearTimeout(p.hintTimer);
+    p.hintTimer = window.setTimeout(() => setFillHint(null), 1100);
+  };
+
+  const onPinchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length < 2) pinchRef.current.d0 = 0;
   };
 
   const renderTitle = (title: string) =>
@@ -673,11 +737,67 @@ const WatchVideoPage: React.FC = () => {
       ),
     );
 
-  const seekTo = (e: React.MouseEvent<HTMLDivElement>) => {
+  // Progress bar par ungli rakh ke ghasito: video ka scene saath-saath badalta hai.
+  const scrubFrac = (e: React.PointerEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    // Rotated fullscreen (90deg) me bar screen par upar-neeche hota hai.
+    const f = isFs && fsRotate ? (e.clientY - r.top) / r.height : (e.clientX - r.left) / r.width;
+    return Math.max(0, Math.min(1, f));
+  };
+
+  const scrubSeek = (frac: number) => {
+    const el = videoRef.current;
+    const dur = el && Number.isFinite(el.duration) ? el.duration : playerDuration;
+    if (!el || !dur) return;
+    const sc = scrubRef.current;
+    sc.target = frac * dur;
+    if (sc.raf) return;
+    sc.raf = window.requestAnimationFrame(() => {
+      sc.raf = 0;
+      const v = videoRef.current;
+      if (!v) return;
+      const fast = (v as HTMLVideoElement & { fastSeek?: (t: number) => void }).fastSeek;
+      if (typeof fast === 'function') fast.call(v, sc.target);
+      else v.currentTime = sc.target;
+    });
+  };
+
+  const onScrubDown = (e: React.PointerEvent<HTMLDivElement>) => {
     const el = videoRef.current;
     if (!el || !playerDuration) return;
-    const r = e.currentTarget.getBoundingClientRect();
-    el.currentTime = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * playerDuration;
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    scrubRef.current.wasPlaying = !el.paused;
+    el.pause();
+    const f = scrubFrac(e);
+    setScrubPct(f * 100);
+    scrubSeek(f);
+    pokeControls();
+  };
+
+  const onScrubMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (scrubPct === null) return;
+    const f = scrubFrac(e);
+    setScrubPct(f * 100);
+    scrubSeek(f);
+  };
+
+  const onScrubUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (scrubPct === null) return;
+    const el = videoRef.current;
+    const sc = scrubRef.current;
+    if (sc.raf) {
+      window.cancelAnimationFrame(sc.raf);
+      sc.raf = 0;
+    }
+    const f = e.type === 'pointercancel' ? scrubPct / 100 : scrubFrac(e);
+    if (el && playerDuration) {
+      el.currentTime = f * playerDuration;
+      setPlayerTime(el.currentTime);
+      if (sc.wasPlaying) void el.play().catch(() => {});
+    }
+    setScrubPct(null);
+    pokeControls();
   };
 
   const onLikeClick = () => {
@@ -699,7 +819,10 @@ const WatchVideoPage: React.FC = () => {
   return (
     <div className="pgv fixed inset-0 flex flex-col select-none overflow-hidden">
       {/* 1. VIDEO PLAYER */}
-      <div ref={playerBoxRef} className={`pgv-player w-full ${isFs ? 'pgv-fs' : ''} ${isFs && fsRotate ? 'pgv-fs-rot' : ''}`}>
+      <div
+        ref={playerBoxRef}
+        className={`pgv-player w-full ${isFs ? 'pgv-fs' : ''} ${isFs && fsRotate ? 'pgv-fs-rot' : ''} ${isFs && fsFill ? 'pgv-fill' : ''} ${isFs && !ctlVisible && scrubPct === null ? 'pgv-hidectl' : ''}`}
+      >
         <video
           ref={videoRef}
           key={video.id}
@@ -718,10 +841,19 @@ const WatchVideoPage: React.FC = () => {
           }}
           onVolumeChange={(e) => setPlayerMuted(e.currentTarget.muted)}
         />
-        <button onClick={onPlayerBack} className="pgv-back pgv-glass" aria-label="वापस">
-          <ArrowLeft className="w-5 h-5" />
-        </button>
-        <div className="pgv-tap" onClick={onPlayerTap} />
+        <div
+          className="pgv-tap"
+          onClick={onPlayerTap}
+          onTouchStart={onPinchStart}
+          onTouchMove={onPinchMove}
+          onTouchEnd={onPinchEnd}
+          onTouchCancel={onPinchEnd}
+        />
+        {fillHint && (
+          <div key={fillHint.key} className="pgv-fillhint">
+            {fillHint.text}
+          </div>
+        )}
         {seekFx && (
           <div key={seekFx.key} className={`pgv-seekfx ${seekFx.side < 0 ? 'l' : 'r'}`}>
             <b>{seekFx.side < 0 ? '◀◀' : '▶▶'}</b>
@@ -732,7 +864,10 @@ const WatchVideoPage: React.FC = () => {
           <Play className="w-7 h-7 fill-white" />
         </div>
         <div className="pgv-ctl">
-          <span>{formatDuration(Math.floor(playerTime)) || '0:00'}</span>
+          <span>
+            {formatDuration(Math.floor(scrubPct !== null ? (scrubPct / 100) * playerDuration : playerTime)) || '0:00'}
+            {isFs && playerDuration > 0 && <em className="pgv-dur"> / {formatDuration(Math.floor(playerDuration))}</em>}
+          </span>
           <span className="sp" />
           <button onClick={toggleMute} aria-label={playerMuted ? 'Unmute' : 'Mute'}>
             {playerMuted ? <VolumeX className="w-[22px] h-[22px]" /> : <Volume2 className="w-[22px] h-[22px]" />}
@@ -744,8 +879,23 @@ const WatchVideoPage: React.FC = () => {
             <MoreVertical className="w-[22px] h-[22px]" />
           </button>
         </div>
-        <div className="pgv-trk" onClick={seekTo}>
-          <b style={{ width: `${progressPct}%` }} />
+        <div
+          className={`pgv-trk ${scrubPct !== null ? 'drag' : ''}`}
+          onPointerDown={onScrubDown}
+          onPointerMove={onScrubMove}
+          onPointerUp={onScrubUp}
+          onPointerCancel={onScrubUp}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <i className="bar">
+            <b style={{ width: `${scrubPct ?? progressPct}%` }} />
+          </i>
+          <span className="knob" style={{ left: `${scrubPct ?? progressPct}%` }} />
+          {scrubPct !== null && playerDuration > 0 && (
+            <span className="tip" style={{ left: `${scrubPct}%` }}>
+              {formatDuration(Math.floor((scrubPct / 100) * playerDuration)) || '0:00'}
+            </span>
+          )}
         </div>
       </div>
 
