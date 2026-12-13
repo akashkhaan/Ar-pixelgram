@@ -88,6 +88,11 @@ const StoriesPage: React.FC = () => {
   const [trimTrack, setTrimTrack] = useState<MusicTrack | null>(null);
   const [storyTrack, setStoryTrack] = useState<MusicTrack | null>(null);
   const [musicStartMs, setMusicStartMs] = useState(0);
+  // Trimmer me chuni hui gaane ki length (15/30/60 sec) — story utni der chalegi
+  const [musicClipMs, setMusicClipMs] = useState(0);
+  // Jis story ka photo/video sach me dikhne laga — tabhi timer chalu hota hai (black screen nahi)
+  const [readyStoryId, setReadyStoryId] = useState<string | null>(null);
+  const progressReadyKeyRef = useRef<string | null>(null);
   const [muteOriginal, setMuteOriginal] = useState(true);
   const [likedMap, setLikedMap] = useState<Record<string, boolean>>({});
   const [replyText, setReplyText] = useState('');
@@ -342,6 +347,7 @@ const StoriesPage: React.FC = () => {
     if (progressKeyRef.current !== key) {
       progressKeyRef.current = key;
       progressStartRef.current = performance.now();
+      progressReadyKeyRef.current = null;
       advanceGuardRef.current = 0;
       setVideoDurationMs(0);
       setStoryProgress(0);
@@ -352,7 +358,16 @@ const StoriesPage: React.FC = () => {
       (currentStory as Story & { media_type?: string }).media_type === 'video' ||
       !!currentStory.image_url?.match(/\.(mp4|mov|webm|avi)(\?|$)/i)
     ));
-    const duration = isVideo ? (videoDurationMs > 0 ? videoDurationMs : 15000) : 5000;
+    // Photo/video load hone se pehle timer na chalao — warna story black me hi nikal jati hai.
+    if (currentStory.image_url && readyStoryId !== currentStory.id) return;
+    if (progressReadyKeyRef.current !== key) {
+      progressReadyKeyRef.current = key;
+      progressStartRef.current = performance.now();
+    }
+    // Gaane wali photo story utni der chale jitna gaana chuna gaya (15/30/60 sec).
+    const musicMs = currentStory.music_preview_url ? Number(currentStory.music_duration_ms) || 0 : 0;
+    const photoDuration = musicMs > 0 ? Math.min(60000, Math.max(5000, musicMs)) : 5000;
+    const duration = isVideo ? (videoDurationMs > 0 ? videoDurationMs : 15000) : photoDuration;
     let frame = 0;
     const tick = () => {
       const elapsed = performance.now() - progressStartRef.current;
@@ -363,7 +378,24 @@ const StoriesPage: React.FC = () => {
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [viewerUserId, storyIndex, currentStory?.id, currentShared, currentSharedVideoUrl, videoDurationMs]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [viewerUserId, storyIndex, currentStory?.id, currentShared, currentSharedVideoUrl, videoDurationMs, readyStoryId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Media kabhi load hi na ho (net/kharab file) to story atke nahi — 10 sec baad timer chala do.
+  useEffect(() => {
+    const id = currentStory?.id;
+    if (!viewerUserId || !id || readyStoryId === id) return;
+    const t = window.setTimeout(() => setReadyStoryId(id), 10000);
+    return () => window.clearTimeout(t);
+  }, [viewerUserId, currentStory?.id, readyStoryId]);
+
+  // Stories ke photo pehle se download kar lo taaki kholte hi turant dikhe.
+  useEffect(() => {
+    const isVid = (u?: string | null) => !!u?.match(/\.(mp4|mov|webm|avi)(\?|$)/i);
+    const urls: string[] = [];
+    if (viewerGroup) viewerGroup.stories.forEach(st => { if (st.image_url && !isVid(st.image_url)) urls.push(st.image_url); });
+    else groupKeys.slice(0, 8).forEach(k => { const u = groups[k]?.stories[0]?.image_url; if (u && !isVid(u)) urls.push(u); });
+    urls.forEach(u => { const im = new Image(); im.decoding = 'async'; im.src = u; });
+  }, [stories.length, viewerUserId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleLike = async (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -442,7 +474,7 @@ const StoriesPage: React.FC = () => {
           artwork_url: storyTrack.artwork,
           preview_url: storyTrack.previewUrl,
           start_ms: musicStartMs,
-          duration_ms: storyTrack.durationMs,
+          duration_ms: musicClipMs || storyTrack.durationMs,
           mute_original: muteOriginal,
         }
       : null;
@@ -650,8 +682,8 @@ const StoriesPage: React.FC = () => {
           <div className="absolute top-8 right-4 z-10" style={{ top: 'calc(var(--pg-status-bar, 0px) + 2rem)' }} onClick={e => e.stopPropagation()}>
             <DropdownMenu key={currentStory.id}>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" aria-label="Story options" className="h-10 w-10 rounded-full">
-                  <MoreVertical className="w-5 h-5" />
+                <Button variant="ghost" size="icon" aria-label="Story options" className="h-10 w-10 rounded-full bg-black/40 text-white backdrop-blur-sm ring-1 ring-white/30 hover:bg-black/50 hover:text-white">
+                  <MoreVertical className="w-5 h-5 drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="z-[110]" onClick={e => e.stopPropagation()}>
@@ -687,12 +719,30 @@ const StoriesPage: React.FC = () => {
               className="absolute inset-0 w-full h-full object-cover"
               autoPlay
               playsInline
+              preload="auto"
               muted={!!currentStory.music_preview_url && !!currentStory.mute_original}
               onLoadedMetadata={e => setVideoDurationMs((e.currentTarget.duration || 0) * 1000)}
+              onLoadedData={() => setReadyStoryId(currentStory.id)}
+              onPlaying={() => setReadyStoryId(currentStory.id)}
+              onError={() => setReadyStoryId(currentStory.id)}
+              onCanPlay={e => {
+                // Kai phone awaaz ke saath autoplay rok dete hain — tab bina awaaz ke chala do, black na rahe
+                const v = e.currentTarget;
+                if (v.paused) v.play().catch(() => { v.muted = true; v.play().catch(() => {}); });
+              }}
               onEnded={nextStory}
             />
           ) : (
-            <img src={currentStory.image_url} alt="" className="absolute inset-0 w-full h-full object-cover" />
+            <img
+              key={currentStory.id}
+              src={currentStory.image_url}
+              alt=""
+              decoding="async"
+              ref={el => { if (el?.complete && el.naturalWidth > 0) setReadyStoryId(currentStory.id); }}
+              onLoad={() => setReadyStoryId(currentStory.id)}
+              onError={() => setReadyStoryId(currentStory.id)}
+              className="absolute inset-0 w-full h-full object-cover"
+            />
           )}
           <StoryTextLayer overlays={currentStory.text_overlays} />
 
@@ -920,9 +970,10 @@ const StoriesPage: React.FC = () => {
           initialStartMs={trimTrack.id === storyTrack?.id ? musicStartMs : 0}
           initialMuteOriginal={muteOriginal}
           onBack={() => setTrimTrack(null)}
-          onDone={({ startMs, muteOriginal: nextMuteOriginal }) => {
+          onDone={({ startMs, clipMs, muteOriginal: nextMuteOriginal }) => {
             setStoryTrack(trimTrack);
             setMusicStartMs(startMs);
+            setMusicClipMs(clipMs);
             setMuteOriginal(nextMuteOriginal);
             setTrimTrack(null);
             toast.success('Story music set ho gaya 🎵');
