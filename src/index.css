@@ -2780,8 +2780,6 @@
 .pgv-lthumb::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.08) 30%,rgba(0,0,0,.6))}
 .pgv-lthumb::before{content:"";position:absolute;top:0;bottom:0;left:-60%;width:40%;z-index:3;background:linear-gradient(100deg,transparent,rgba(255,255,255,.28),transparent);transform:skewX(-20deg);animation:pgvShine 1.3s .35s ease-out}
 @keyframes pgvShine{to{left:130%}}
-.pgv-lplay{position:absolute;left:50%;top:50%;width:62px;height:62px;margin:-31px;border-radius:50%;background:rgba(255,255,255,.2);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.4);display:grid;place-items:center;z-index:2;animation:pgvPulse 2.2s infinite}
-@keyframes pgvPulse{0%{box-shadow:0 0 0 0 rgba(255,255,255,.4)}100%{box-shadow:0 0 0 20px rgba(255,255,255,0)}}
 .pgv-linfo{display:flex;gap:12px;align-items:flex-start;padding:16px 4px 0}
 .pgv-linfo .t{font-weight:700;font-size:17px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .pgv-linfo .u{color:var(--sub);font-size:14px;margin-top:3px}

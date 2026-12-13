@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import MobileLayout from '@/components/layouts/MobileLayout';
 import GlassSearch from '@/components/common/GlassSearch';
 import { Button } from '@/components/ui/button';
-import { Mic, Loader2, Lock, Eye, Share2, Play } from 'lucide-react';
+import { Mic, Loader2, Lock, Eye, Share2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useDebounce } from '@/hooks/useDebounce';
 import InstagramShareSheet from '@/components/common/InstagramShareSheet';
@@ -151,9 +151,6 @@ const VideosPage: React.FC = () => {
                   ) : (
                     <video src={v.video_url} muted playsInline preload="metadata" />
                   )}
-                  <div className="pgv-lplay">
-                    <Play className="w-7 h-7 fill-white text-white" />
-                  </div>
                   {formatDuration(v.duration_sec) && <div className="pgv-dur">{formatDuration(v.duration_sec)}</div>}
                   {v.visibility === 'private' && (
                     <div className="pgv-priv">

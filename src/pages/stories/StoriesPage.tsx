@@ -548,7 +548,7 @@ const StoriesPage: React.FC = () => {
                       p.username[0]?.toUpperCase()
                     )}
                   </div>
-                  <span>{p.username}</span>
+                  <span>{uid === user?.id ? 'You' : p.username}</span>
                 </button>
               );
             })}
