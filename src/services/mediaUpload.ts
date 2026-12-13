@@ -16,6 +16,24 @@ export async function uploadMediaWithProgress(
   onProgress?: (percent: number) => void,
   customPath?: string,
 ): Promise<string> {
+  // Reels/posts/stories media lives on Backblaze B2; Supabase storage is only a fallback.
+  try {
+    const { uploadToB2 } = await import('./b2Upload');
+    return await uploadToB2(bucket, file, userId, onProgress, customPath);
+  } catch (error) {
+    console.warn('B2 upload failed, using Supabase storage:', error);
+    onProgress?.(0);
+  }
+  return uploadToSupabaseResumable(bucket, file, userId, onProgress, customPath);
+}
+
+async function uploadToSupabaseResumable(
+  bucket: MediaBucket,
+  file: File,
+  userId: string,
+  onProgress?: (percent: number) => void,
+  customPath?: string,
+): Promise<string> {
   const { data, error } = await supabase.auth.getSession();
   if (error || !data.session?.access_token) {
     throw new Error('Login session expire ho gaya — dobara login karke try karein');

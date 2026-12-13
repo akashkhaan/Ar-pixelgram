@@ -33,3 +33,6 @@ verify_jwt = false
 
 [functions.signup-phone-confirm]
 verify_jwt = false
+
+[functions.b2-media]
+verify_jwt = false

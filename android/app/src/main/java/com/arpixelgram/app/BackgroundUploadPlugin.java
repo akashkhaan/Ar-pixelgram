@@ -33,6 +33,17 @@ public class BackgroundUploadPlugin extends Plugin {
             String expected = "story".equals(kind) ? "stories" : "reel".equals(kind) ? "reels" : "post".equals(kind) ? "posts" : "video".equals(kind) ? "videos" : "";
             if (expected.isEmpty() || !expected.equals(job.getString("bucket")) || !expected.equals(job.getString("table")))
                 throw new IllegalArgumentException("Invalid upload kind");
+            // B2 media: object keys are <bucket>/<userId>/<file>; the Supabase b2-media function signs every part.
+            if (job.has("b2Key")) {
+                String owner = "/" + job.getString("userId") + "/";
+                String key = job.getString("b2Key");
+                if (!key.startsWith(expected + owner) || key.contains("..")) throw new IllegalArgumentException("Invalid storage path");
+                if (job.optLong("coverSize") > 0) {
+                    String cover = job.getString("b2CoverKey");
+                    String coverKind = "video".equals(kind) ? "videos" : "posts";
+                    if (!cover.startsWith(coverKind + owner) || cover.contains("..")) throw new IllegalArgumentException("Invalid storage path");
+                }
+            }
             job.put("base", "https://" + base.getHost());
             job.put("status", "staging"); job.put("progress", 0); job.put("createdAt", System.currentTimeMillis());
             if (NativeUploadStore.part(getContext(), id, "media").exists()) throw new IllegalArgumentException("Upload already exists");

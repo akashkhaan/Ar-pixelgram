@@ -61,9 +61,14 @@ public class BackgroundUploadService extends Service {
             last = job;
             try {
                 job.put("status", "uploading"); NativeUploadStore.write(this, job);
-                transfer(job, "media", job.getString("bucket"), job.getString("path"), job.getString("contentType"));
+                boolean b2 = job.has("b2Key");
+                if (b2) b2Transfer(job, "media", job.getString("b2Key"), job.getString("contentType"));
+                else transfer(job, "media", job.getString("bucket"), job.getString("path"), job.getString("contentType"));
                 if (job.optLong("coverSize") > 0) {
-                    try { transfer(job, "cover", job.getString("coverBucket"), job.getString("coverPath"), "image/jpeg"); }
+                    try {
+                        if (b2) b2Transfer(job, "cover", job.getString("b2CoverKey"), "image/jpeg");
+                        else transfer(job, "cover", job.getString("coverBucket"), job.getString("coverPath"), "image/jpeg");
+                    }
                     catch (Exception e) {
                         job.getJSONObject("row").put("thumbnail_url", JSONObject.NULL);
                         job.getJSONObject("fallback").put("thumbnail_url", JSONObject.NULL);
@@ -183,6 +188,84 @@ public class BackgroundUploadService extends Service {
             }
         }
         throw new InterruptedException();
+    }
+    private static final long B2_PART = 8L * 1024 * 1024;
+    /** Backblaze B2 multipart upload: finished parts are remembered, so a restart continues from the next part. */
+    private void b2Transfer(JSONObject job, String part, String key, String type) throws Exception {
+        if (job.optBoolean(part + "Done")) return;
+        File file = NativeUploadStore.part(this, job.getString("id"), part);
+        String fn = job.getString("base") + "/functions/v1/b2-media";
+        long length = file.length();
+        int total = (int)Math.max(1, (length + B2_PART - 1) / B2_PART);
+        int failures = 0;
+        while (!stopped) {
+            try {
+                String uploadId = job.optString(part + "B2Upload");
+                if (uploadId.isEmpty()) {
+                    Reply r = request(job, "POST", fn, new JSONObject().put("action", "create").put("key", key).put("contentType", type)
+                        .toString().getBytes(StandardCharsets.UTF_8), "application/json", null);
+                    if (r.code != 200) throw new IOException("Storage [" + r.code + "]: " + r.body);
+                    uploadId = new JSONObject(r.body).getString("uploadId");
+                    job.put(part + "B2Upload", uploadId); job.put(part + "B2Etags", new JSONObject()); NativeUploadStore.write(this, job);
+                }
+                JSONObject etags = job.optJSONObject(part + "B2Etags");
+                if (etags == null) { etags = new JSONObject(); job.put(part + "B2Etags", etags); }
+                try (RandomAccessFile in = new RandomAccessFile(file, "r")) {
+                    for (int start = 1; start <= total && !stopped; start += 10) {
+                        JSONArray need = new JSONArray();
+                        for (int n = start; n <= Math.min(total, start + 9); n++) if (!etags.has(String.valueOf(n))) need.put(n);
+                        if (need.length() == 0) continue;
+                        Reply s = request(job, "POST", fn, new JSONObject().put("action", "sign").put("key", key).put("uploadId", uploadId)
+                            .put("parts", need).toString().getBytes(StandardCharsets.UTF_8), "application/json", null);
+                        if (s.code != 200) throw new IOException("Storage [" + s.code + "]: " + s.body);
+                        JSONObject urls = new JSONObject(s.body).getJSONObject("urls");
+                        for (int i = 0; i < need.length() && !stopped; i++) {
+                            int n = need.getInt(i);
+                            long offset = (n - 1) * B2_PART;
+                            int size = (int)Math.max(0, Math.min(B2_PART, length - offset));
+                            byte[] bytes = new byte[size]; in.seek(offset); in.readFully(bytes);
+                            etags.put(String.valueOf(n), putB2Part(urls.getString(String.valueOf(n)), bytes));
+                            NativeUploadStore.write(this, job); failures = 0;
+                            if ("media".equals(part)) progress(job, (int)Math.min(98, Math.min(length, etags.length() * B2_PART) * 98 / Math.max(1, length)));
+                        }
+                    }
+                }
+                if (stopped) throw new InterruptedException();
+                JSONArray parts = new JSONArray();
+                for (int n = 1; n <= total; n++) parts.put(new JSONObject().put("n", n).put("etag", etags.getString(String.valueOf(n))));
+                Reply c = request(job, "POST", fn, new JSONObject().put("action", "complete").put("key", key).put("uploadId", uploadId)
+                    .put("parts", parts).toString().getBytes(StandardCharsets.UTF_8), "application/json", null);
+                if (c.code != 200) {
+                    if (c.body != null && (c.body.contains("NoSuchUpload") || c.body.contains("InvalidPart"))) {
+                        job.remove(part + "B2Upload"); job.remove(part + "B2Etags"); NativeUploadStore.write(this, job);
+                    }
+                    throw new IOException("Storage [" + c.code + "]: " + c.body);
+                }
+                job.put(part + "Done", true); NativeUploadStore.write(this, job); return;
+            } catch (Exception e) {
+                if (stopped || ++failures > 5) throw e;
+                Thread.sleep(Math.min(10000, failures * 2000L));
+            }
+        }
+        throw new InterruptedException();
+    }
+    private String putB2Part(String address, byte[] bytes) throws Exception {
+        URL url = new URL(address);
+        if (!"https".equals(url.getProtocol()) || !url.getHost().endsWith(".backblazeb2.com")) throw new IOException("Invalid upload host");
+        HttpURLConnection c = (HttpURLConnection)url.openConnection();
+        c.setInstanceFollowRedirects(false); c.setRequestMethod("PUT"); c.setConnectTimeout(20000); c.setReadTimeout(120000);
+        c.setDoOutput(true); c.setFixedLengthStreamingMode(bytes.length);
+        try {
+            try (OutputStream out = c.getOutputStream()) { out.write(bytes); }
+            int code = c.getResponseCode();
+            String etag = c.getHeaderField("ETag");
+            if (code != 200 || etag == null) {
+                InputStream err = c.getErrorStream(); String body = "";
+                if (err != null) try (InputStream e = err) { byte[] b = new byte[2048]; int n = e.read(b); if (n > 0) body = new String(b, 0, n, StandardCharsets.UTF_8); }
+                throw new IOException("Storage [" + code + "]: " + body);
+            }
+            return etag.replace("\"", "");
+        } finally { c.disconnect(); }
     }
     private void publish(JSONObject job) throws Exception {
         String endpoint = job.getString("base") + "/rest/v1/" + job.getString("table");

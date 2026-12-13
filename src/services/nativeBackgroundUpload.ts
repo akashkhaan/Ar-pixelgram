@@ -4,6 +4,7 @@ import type { PersistentUploadJob } from './persistentUploadQueue';
 import { nativeUploadPayload } from './nativeUploadPayload';
 import { doneUrlFor, startUpload, updateUpload, finishUpload } from './uploadManager';
 import { notifyFollowersOfNewContent } from './api';
+import { b2MediaUrl, makeB2Key } from './b2Upload';
 
 interface NativeState {
   id: string; persistentJobId: string; userId: string; kind: PersistentUploadJob['kind']; label: string;
@@ -52,14 +53,17 @@ export async function startNativeBackgroundUpload(job: PersistentUploadJob, exis
   const bucket = job.kind === 'story' ? 'stories' : job.kind === 'reel' ? 'reels' : job.kind === 'post' ? 'posts' : 'videos';
   const coverBucket = job.kind === 'video' ? 'videos' : 'posts';
   const coverPath = `${job.userId}/cover_${id}.jpg`;
-  const publicUrl = `${base}/storage/v1/object/public/${bucket}/${path}`;
-  const coverUrl = job.coverBlob ? `${base}/storage/v1/object/public/${coverBucket}/${coverPath}` : null;
+  // Media goes to Backblaze B2 (Android signs each part through the b2-media function).
+  const b2Key = makeB2Key(bucket, job.userId, job.fileBlob, path);
+  const b2CoverKey = makeB2Key(coverBucket, job.userId, job.coverBlob || job.fileBlob, coverPath);
+  const publicUrl = b2MediaUrl(b2Key);
+  const coverUrl = job.coverBlob ? b2MediaUrl(b2CoverKey) : null;
   const recordId = crypto.randomUUID();
   const publishing = nativeUploadPayload(job, publicUrl, coverUrl, recordId);
   await NativeUpload.prepare({ id, persistentJobId: job.id, userId: job.userId, kind: job.kind,
     label: job.label, base, apikey: import.meta.env.VITE_SUPABASE_ANON_KEY,
     accessToken: session.access_token, refreshToken: session.refresh_token,
-    bucket, path, contentType: job.fileType || 'application/octet-stream', size: job.fileBlob.size,
+    bucket, path, b2Key, b2CoverKey, contentType: job.fileType || 'application/octet-stream', size: job.fileBlob.size,
     coverBucket, coverPath, coverSize: job.coverBlob?.size || 0, recordId, ...publishing,
     caption: job.caption || '', visibility: job.videoVisibility || 'public' });
   try {

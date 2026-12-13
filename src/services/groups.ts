@@ -443,10 +443,20 @@ export async function sendGroupFileMessage(groupId: string, file: File, onProgre
   // Photo/video: 1-100% progress ke saath (WhatsApp jaisa count)
   if (onProgress && (file.type.startsWith('image/') || file.type.startsWith('video/'))) {
     try {
-      const { uploadMediaWithProgress } = await import('./mediaUpload');
-      const path = `groups/${groupId}/${fileName}`;
-      publicUrl = await uploadMediaWithProgress('posts', file, auth.user.id, onProgress, path);
-      storagePath = path;
+      const { uploadToB2, makeB2Key } = await import('./b2Upload');
+      publicUrl = await uploadToB2('chat', file, auth.user.id, onProgress, fileName);
+      storagePath = makeB2Key('chat', auth.user.id, file, fileName);
+    } catch (e) {
+      lastError = e;
+      publicUrl = '';
+    }
+  }
+
+  if (!publicUrl) {
+    try {
+      const { uploadToB2, makeB2Key } = await import('./b2Upload');
+      publicUrl = await uploadToB2('chat', file, auth.user.id, onProgress, fileName);
+      storagePath = makeB2Key('chat', auth.user.id, file, fileName);
     } catch (e) {
       lastError = e;
       publicUrl = '';

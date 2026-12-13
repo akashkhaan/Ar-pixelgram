@@ -224,6 +224,15 @@ export async function uploadVideoFile(
   const ext = (file.name.split('.').pop() || 'mp4').toLowerCase();
   const path = customPath || `${userId}/${Date.now()}.${ext}`;
 
+  // Long videos live on Backblaze B2; Supabase storage is only a fallback.
+  try {
+    const { uploadToB2 } = await import('./b2Upload');
+    return await uploadToB2('videos', file, userId, onProgress, path);
+  } catch (error) {
+    console.warn('B2 video upload failed, using Supabase storage:', error);
+    onProgress?.(0);
+  }
+
   const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
   if (sessionError || !sessionData.session?.access_token) {
     throw new Error('Session expire ho gaya — login karke dobara try karein');
@@ -256,6 +265,13 @@ export async function uploadVideoFile(
 
 export async function uploadVideoThumbnail(blob: Blob, userId: string): Promise<string> {
   const path = `${userId}/thumb_${Date.now()}.jpg`;
+  try {
+    const { uploadToB2 } = await import('./b2Upload');
+    const typed = blob.type ? blob : new Blob([blob], { type: 'image/jpeg' });
+    return await uploadToB2('videos', typed, userId, undefined, path);
+  } catch (error) {
+    console.warn('B2 thumbnail upload failed, using Supabase storage:', error);
+  }
   const { data, error } = await supabase.storage
     .from(BUCKET)
     .upload(path, blob, { contentType: blob.type || 'image/jpeg', upsert: true });

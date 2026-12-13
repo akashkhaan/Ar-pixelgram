@@ -1596,6 +1596,10 @@ export async function removeAdmin(userId: string): Promise<void> {
 
 // ===================== STORAGE UPLOAD =====================
 export async function uploadImage(bucket: 'avatars' | 'posts' | 'stories', file: File, userId: string): Promise<string> {
+  if (bucket !== 'avatars') {
+    try { const { uploadToB2 } = await import('./b2Upload'); return await uploadToB2(bucket, file, userId); }
+    catch (error) { console.warn('B2 upload failed, using Supabase storage:', error); }
+  }
   const ext = file.name.split('.').pop() || 'jpg';
   const filename = `${userId}/${Date.now()}.${ext}`;
   const { data, error } = await supabase.storage.from(bucket).upload(filename, file, { contentType: file.type, upsert: true });
@@ -1605,6 +1609,8 @@ export async function uploadImage(bucket: 'avatars' | 'posts' | 'stories', file:
 }
 
 export async function uploadVideo(bucket: 'stories' | 'reels', file: File, userId: string): Promise<string> {
+  try { const { uploadToB2 } = await import('./b2Upload'); return await uploadToB2(bucket, file, userId); }
+  catch (error) { console.warn('B2 upload failed, using Supabase storage:', error); }
   const ext = file.name.split('.').pop() || 'mp4';
   const filename = `${userId}/video_${Date.now()}.${ext}`;
   const { data, error } = await supabase.storage.from(bucket).upload(filename, file, { contentType: file.type, upsert: true });
@@ -1965,8 +1971,8 @@ export async function uploadChatMediaWithProgress(
   const ext = (file.name.split('.').pop() || (isVideo ? 'mp4' : 'jpg')).toLowerCase().replace(/[^a-z0-9]/g, '') || (isVideo ? 'mp4' : 'jpg');
   const path = `${pathPrefix || userId}/chat_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.${ext}`;
   try {
-    const { uploadMediaWithProgress } = await import('./mediaUpload');
-    return await uploadMediaWithProgress(isVideo ? 'reels' : 'posts', file, userId, onProgress, path);
+    const { uploadToB2 } = await import('./b2Upload');
+    return await uploadToB2('chat', file, userId, onProgress, path);
   } catch (err) {
     console.warn('Resumable chat upload failed, falling back:', err);
     const url = await uploadChatMedia(file, userId, file.name);
@@ -1980,6 +1986,14 @@ export async function uploadChatMedia(file: File | Blob, userId: string, origina
   const isAudio = file.type.startsWith('audio/');
   const ext = originalName ? originalName.split('.').pop() || '' : (isAudio ? 'webm' : isVideo ? 'mp4' : 'jpg');
   const filename = `${userId}/chat_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.${ext || (isAudio ? 'webm' : isVideo ? 'mp4' : 'jpg')}`;
+
+  try {
+    const { uploadToB2 } = await import('./b2Upload');
+    const typed = file.type ? file : new Blob([file], { type: isAudio ? 'audio/webm' : isVideo ? 'video/mp4' : 'image/jpeg' });
+    return await uploadToB2('chat', typed, userId, undefined, filename);
+  } catch (error) {
+    console.warn('B2 chat upload failed, using Supabase storage:', error);
+  }
 
   const preferredBucket = isVideo ? 'reels' : isAudio ? 'posts' : 'posts';
   const candidateBuckets = [preferredBucket, 'posts', 'stories', 'avatars', 'group-media'];
