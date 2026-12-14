@@ -105,7 +105,8 @@ test('share link gives WhatsApp the video thumbnail and sends people to the vide
   const res = await fetch(`http://127.0.0.1:${port}/s/video/${id}`);
   const html = await res.text();
   assert.equal(res.status, 200);
-  assert.match(html, /<meta property="og:image" content="https:\/\/img\.example\/thumb\.jpg">/);
+  assert.match(html, /<meta property="og:image" content="https:\/\/wsrv\.nl\/\?url=https%3A%2F%2Fimg\.example%2Fthumb\.jpg&amp;w=960&amp;h=540&amp;fit=cover&amp;output=jpg[^"]*">/);
+  assert.match(html, /og:image:width" content="960"/);
   assert.match(html, /<meta property="og:title" content="My &lt;Video&gt;">/);
   assert.match(html, new RegExp(`url=https://pixelgram\\.cv/videos/${id}`));
   assert.doesNotMatch(html, /onrender/);
@@ -128,7 +129,7 @@ test('share link for a reel without a cover falls back to the creator photo, nev
   const { port } = server.address();
   const id = 'd8ead5b2-dd7d-421d-ba8a-d22294e1da43';
   const html = await (await fetch(`http://127.0.0.1:${port}/s/reel/${id}`)).text();
-  assert.match(html, /og:image" content="https:\/\/img\.example\/me\.jpg"/);
+  assert.match(html, /og:image" content="https:\/\/wsrv\.nl\/\?url=https%3A%2F%2Fimg\.example%2Fme\.jpg&amp;w=800/);
   assert.match(html, new RegExp(`/reels\\?r=${id}`));
 });
 

@@ -146,6 +146,11 @@ export function whatsappSafeImage(url) {
   return `https://wsrv.nl/?url=${encodeURIComponent(url)}&w=400&h=400&fit=cover&output=jpg&q=82`;
 }
 
+// Telegram / Instagram ke liye: photo seedha 200 JPG (bina redirect, bina expire hone wale link), sahi size me.
+export function previewImage(url, w, h) {
+  return `https://wsrv.nl/?url=${encodeURIComponent(url)}&w=${w}&h=${h}&fit=cover&output=jpg&q=80`;
+}
+
 export function appPathForShare(type, id) {
   if (type === 'video') return `/videos/${id}`;
   if (type === 'post') return `/post/${id}`;
@@ -192,7 +197,8 @@ export async function buildSharePreview(fetchImpl, type, id, frontendOrigin) {
     if (row) {
       preview.title = clip(row.title || 'Video on Pixelgram', 90);
       preview.description = clip(row.description || `Video by ${by(profile)} on Pixelgram`, 180);
-      preview.image = isImageUrl(row.thumbnail_url) ? row.thumbnail_url : (isImageUrl(profile?.avatar_url) ? profile.avatar_url : fallbackImage);
+      const src = isImageUrl(row.thumbnail_url) ? row.thumbnail_url : (isImageUrl(profile?.avatar_url) ? profile.avatar_url : null);
+      if (src) Object.assign(preview, { image: previewImage(src, 960, 540), imageWidth: 960, imageHeight: 540 });
       preview.ogType = 'video.other';
     }
   } else if (type === 'post') {
@@ -201,7 +207,8 @@ export async function buildSharePreview(fetchImpl, type, id, frontendOrigin) {
     if (row) {
       preview.title = `Post by ${by(profile)} on Pixelgram`;
       preview.description = clip(String(row.caption || '').replace(/<!--pixelgram_music:[\s\S]*?-->/g, '') || 'Pixelgram par ye post dekho', 180);
-      preview.image = isImageUrl(row.image_url) ? row.image_url : (isImageUrl(profile?.avatar_url) ? profile.avatar_url : fallbackImage);
+      const src = isImageUrl(row.image_url) ? row.image_url : (isImageUrl(profile?.avatar_url) ? profile.avatar_url : null);
+      if (src) Object.assign(preview, { image: previewImage(src, 800, 800), imageWidth: 800, imageHeight: 800 });
       preview.ogType = 'article';
     }
   } else if (type === 'reel') {
@@ -210,7 +217,8 @@ export async function buildSharePreview(fetchImpl, type, id, frontendOrigin) {
     if (row) {
       preview.title = `Reel by ${by(profile)} on Pixelgram`;
       preview.description = clip(String(row.caption || '').replace(/<!--pixelgram_music:[\s\S]*?-->/g, '') || 'Pixelgram par ye reel dekho', 180);
-      preview.image = isImageUrl(row.thumbnail_url) ? row.thumbnail_url : (isImageUrl(profile?.avatar_url) ? profile.avatar_url : fallbackImage);
+      const src = isImageUrl(row.thumbnail_url) ? row.thumbnail_url : (isImageUrl(profile?.avatar_url) ? profile.avatar_url : null);
+      if (src) Object.assign(preview, { image: previewImage(src, 800, 800), imageWidth: 800, imageHeight: 800 });
       preview.ogType = 'video.other';
     }
   } else if (type === 'group') {
@@ -231,7 +239,7 @@ export async function buildSharePreview(fetchImpl, type, id, frontendOrigin) {
         preview.title = clip(`Join "${g.name}" on Pixelgram`, 90);
         const count = Number(g.member_count) || 0;
         preview.description = clip(g.description || `${count ? `${count} members · ` : ''}Tap to join this group`, 180);
-        if (isImageUrl(g.avatar_url)) preview.image = whatsappSafeImage(g.avatar_url);
+        if (isImageUrl(g.avatar_url)) Object.assign(preview, { image: whatsappSafeImage(g.avatar_url), imageWidth: 400, imageHeight: 400 });
       }
     } catch {
       /* generic preview */
@@ -243,7 +251,7 @@ export async function buildSharePreview(fetchImpl, type, id, frontendOrigin) {
       preview.title = profile.username ? `${name} (@${profile.username}) • Pixelgram` : `${name} • Pixelgram`;
       preview.description = clip(profile.bio || `${name} ki Pixelgram profile dekho`, 180);
       // WhatsApp .webp aur badi (1MB+) photo nahi dikhata, isliye DP ko chhoti JPG bana ke dete hain
-      preview.image = isImageUrl(profile.avatar_url) ? whatsappSafeImage(profile.avatar_url) : fallbackImage;
+      if (isImageUrl(profile.avatar_url)) Object.assign(preview, { image: whatsappSafeImage(profile.avatar_url), imageWidth: 400, imageHeight: 400 });
       preview.ogType = 'profile';
     }
   }
@@ -267,7 +275,10 @@ export function renderShareHtml(preview, targetUrl, shareUrl) {
 <meta property="og:description" content="${d}">
 <meta property="og:image" content="${img}">
 <meta property="og:image:secure_url" content="${img}">
-<meta property="og:image:alt" content="${t}">
+<meta property="og:image:type" content="image/${/\.png(\?|$)/i.test(preview.image) ? 'png' : 'jpeg'}">
+${preview.imageWidth ? `<meta property="og:image:width" content="${preview.imageWidth}">
+<meta property="og:image:height" content="${preview.imageHeight}">
+` : ''}<meta property="og:image:alt" content="${t}">
 <meta property="og:url" content="${escapeHtml(shareUrl)}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${t}">

@@ -1,0 +1,16 @@
+name: Keep link preview server awake
+
+# Render free server 15 min baad so jata hai. Soye server ko jagne me ~50s lagte hain,
+# aur Telegram/Instagram itna wait nahi karte — isliye link photo ke bina jata tha.
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Ping server
+        run: curl -fsS --max-time 90 https://ar-pixelgram-music-api.onrender.com/healthz || true
