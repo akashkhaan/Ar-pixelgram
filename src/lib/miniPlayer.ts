@@ -2,28 +2,79 @@ import { useSyncExternalStore } from 'react';
 import type { AppVideo } from '@/services/videos';
 
 /**
- * YouTube jaisa mini player: watch page se bahar jaane par chalta video
- * neeche chhote box me chalta rehta hai. Tap karo to wahi se poora khulta hai.
+ * YouTube jaisa mini player: watch page chhodne par WAHI chalta hua <video> element
+ * neeche chhote box me shift ho jata hai — na rukta hai, na shuru se chalta hai.
  */
-export type MiniPlayerState = { video: AppVideo; time: number; key: number } | null;
+export type MiniPlayerState = { video: AppVideo; el: HTMLVideoElement; key: number } | null;
 
 let state: MiniPlayerState = null;
+let host: HTMLDivElement | null = null;
+let overlay: HTMLDivElement | null = null;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
+
+function ensureHost() {
+  if (host) return host;
+  host = document.createElement('div');
+  host.className = 'pgv-mini';
+  host.style.display = 'none';
+  overlay = document.createElement('div');
+  overlay.className = 'pgv-mini-ui';
+  host.appendChild(overlay);
+  document.body.appendChild(host);
+  return host;
+}
+
+/** React UI (buttons) isme portal hota hai. */
+export function getMiniOverlay(): HTMLDivElement {
+  ensureHost();
+  return overlay as HTMLDivElement;
+}
 
 export function getMiniPlayer(): MiniPlayerState {
   return state;
 }
 
-export function openMiniPlayer(video: AppVideo, time: number) {
-  state = { video, time, key: (state?.key || 0) + 1 };
+/** Watch page band hote hi chalta video element yahan shift — usi pal, bina ruke. */
+export function openMiniPlayer(video: AppVideo, el: HTMLVideoElement) {
+  const h = ensureHost();
+  if (state && state.el !== el) disposeEl(state.el);
+  // Purane page ke React handlers is element se alag karo (warna band page ke handlers chalte).
+  for (const k of Object.keys(el)) if (k.startsWith('__react')) delete (el as unknown as Record<string, unknown>)[k];
+  el.removeAttribute('class');
+  el.removeAttribute('style');
+  el.controls = false;
+  el.playsInline = true;
+  h.insertBefore(el, h.firstChild); // isi task me dobara lagaya, isliye browser video pause nahi karta
+  h.style.display = '';
+  h.style.visibility = '';
+  if (el.paused && !el.ended) void el.play().catch(() => {});
+  state = { video, el, key: (state?.key || 0) + 1 };
   emit();
+}
+
+function disposeEl(el: HTMLVideoElement) {
+  try {
+    el.pause();
+    el.removeAttribute('src');
+    el.load();
+  } catch {
+    /* ignore */
+  }
+  el.remove();
 }
 
 export function closeMiniPlayer() {
   if (!state) return;
+  disposeEl(state.el);
   state = null;
+  if (host) host.style.display = 'none';
   emit();
+}
+
+/** Watch page par wahi video khul raha ho to box chhupa do, awaz tab tak chalti rahe. */
+export function setMiniHidden(hidden: boolean) {
+  if (host && state) host.style.visibility = hidden ? 'hidden' : '';
 }
 
 function subscribe(l: () => void) {
@@ -37,7 +88,7 @@ export function useMiniPlayer(): MiniPlayerState {
   return useSyncExternalStore(subscribe, getMiniPlayer, getMiniPlayer);
 }
 
-/** Reels / posts / watch page / create screens par mini player nahi dikhta. */
+/** Reels / posts / stories / create screens par mini player band. */
 export function isMiniPlayerBlockedPath(pathname: string): boolean {
   if (['/', '/home', '/reels', '/stories', '/create', '/create-reel', '/upload-video', '/login', '/register'].includes(pathname))
     return true;

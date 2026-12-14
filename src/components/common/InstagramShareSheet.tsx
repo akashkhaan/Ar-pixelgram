@@ -857,7 +857,7 @@ const SHARE_CSS = `
 .pgs-u{display:flex;flex-direction:column;align-items:center;gap:6px;padding:4px 2px;text-align:center;min-width:0;animation:pgsflt 3.4s ease-in-out infinite;animation-delay:calc(var(--i,0) * -.7s)}
 @keyframes pgsflt{50%{transform:translateY(-4px)}}
 .pgs-ava{position:relative;width:62px;height:62px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:23px;color:#fff;background:linear-gradient(140deg,hsl(var(--h) 85% 62%),hsl(calc(var(--h) + 40) 80% 50%));box-shadow:0 0 0 2.5px #fff,0 0 0 4.5px hsl(var(--h) 85% 84%);transition:transform .2s}
-.pgs-ava img{width:100%;height:100%;border-radius:50%;object-fit:cover}
+.pgs-ava img{position:absolute;inset:0;width:100%;height:100%;max-width:none;border-radius:50%;object-fit:cover;display:block}
 .pgs-u:active .pgs-ava{transform:scale(.92)}
 .pgs-ck{position:absolute;right:-4px;bottom:-4px;width:24px;height:24px;border-radius:50%;background:#27c97a;color:#fff;display:grid;place-items:center;box-shadow:0 0 0 2.5px #fff;transform:scale(0)}
 .pgs-ck svg{width:13px;height:13px;stroke:#fff!important;fill:none!important}

@@ -54,7 +54,7 @@ import {
   getFollowersCount,
   createNotification,
 } from '@/services/api';
-import { openMiniPlayer, closeMiniPlayer } from '@/lib/miniPlayer';
+import { openMiniPlayer, closeMiniPlayer, getMiniPlayer } from '@/lib/miniPlayer';
 import InstagramShareSheet from '@/components/common/InstagramShareSheet';
 import { getCommentLikeStates, toggleCommentLike, type CommentLikeState } from '@/services/commentLikes';
 import { notifyMentions } from '@/lib/mentions';
@@ -313,9 +313,11 @@ const WatchVideoPage: React.FC = () => {
   videoDataRef.current = video;
 
   // Watch page khulte hi mini player band (wahi video yahan bada chalega).
+  // Doosra video chal raha ho to mini band; wahi video ho to bada player chalu hote hi band hoga.
   useEffect(() => {
-    closeMiniPlayer();
-  }, []);
+    const m = getMiniPlayer();
+    if (m && m.video.id !== videoId) closeMiniPlayer();
+  }, [videoId]);
 
   // YouTube jaisa: chalte video ke saath page chhoda to video neeche mini player me chalta rahe.
   useLayoutEffect(() => {
@@ -323,7 +325,7 @@ const WatchVideoPage: React.FC = () => {
       const el = keepElRef.current;
       const v = videoDataRef.current;
       if (!el || !v || el.paused || el.ended) return;
-      openMiniPlayer(v, el.currentTime || 0);
+      openMiniPlayer(v, el);
     };
   }, []);
 
@@ -929,6 +931,10 @@ const WatchVideoPage: React.FC = () => {
           playsInline
           preload="auto"
           onPlay={() => setPlaying(true)}
+          onPlaying={() => {
+            const m = getMiniPlayer();
+            if (m && m.video.id === video.id) closeMiniPlayer();
+          }}
           onPause={() => setPlaying(false)}
           onEnded={() => setPlaying(false)}
           onTimeUpdate={(e) => setPlayerTime(e.currentTarget.currentTime)}
@@ -936,7 +942,12 @@ const WatchVideoPage: React.FC = () => {
             const el = e.currentTarget;
             setPlayerDuration(el.duration || 0);
             setPlayerMuted(el.muted);
-            // Mini player se khula ho to wahi second se chalu.
+            // Mini player se khula ho to usi pal ke second se chalu.
+            const m = getMiniPlayer();
+            if (m && m.video.id === video.id && m.el.currentTime > 0) {
+              startAtAppliedRef.current = video.id;
+              el.currentTime = m.el.currentTime + 0.25;
+            }
             const startAt = (location.state as { startAt?: number } | null)?.startAt;
             if (startAt && startAtAppliedRef.current !== video.id && Number.isFinite(el.duration) && startAt < el.duration) {
               startAtAppliedRef.current = video.id;
