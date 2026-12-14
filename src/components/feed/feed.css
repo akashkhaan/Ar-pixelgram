@@ -131,3 +131,8 @@
 .pgf-toast i{width:24px;height:24px;border-radius:50%;background:linear-gradient(135deg,var(--g1),var(--g2));display:grid;place-items:center}
 .pgf-toast.show i svg{stroke-dasharray:24;animation:pgf-dr .5s .2s both}
 @keyframes pgf-dr{from{stroke-dashoffset:24}to{stroke-dashoffset:0}}
+
+/* Smooth scroll: chalte cards ke andar har button par backdrop blur har frame dobara banta tha (atakta tha). */
+.pgf .pgf-mus,.pgf .pgf-ab{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(0,0,0,.3)}
+.pgf-ring,.pgf .pgf-more button{-webkit-backdrop-filter:none;backdrop-filter:none}
+.pgf-post{will-change:transform}

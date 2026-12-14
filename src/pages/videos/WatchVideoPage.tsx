@@ -1,5 +1,6 @@
 import useGoBack from '@/hooks/use-go-back';
-import React, { useCallback, useEffect, useRef, useState, useMemo } from 'react';
+import LazyVideoThumb from '@/components/videos/LazyVideoThumb';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo } from 'react';
 import { useNavigate, useParams, Link, useSearchParams, useLocation } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -33,6 +34,8 @@ import { useAuth } from '@/contexts/AuthContext';
 import {
   getVideoById,
   getVideosFeed,
+  peekVideo,
+  peekVideosFeed,
   getVideoComments,
   addVideoComment,
   toggleVideoLike,
@@ -51,7 +54,7 @@ import {
   getFollowersCount,
   createNotification,
 } from '@/services/api';
-import { firstFrameSrc } from '@/lib/mediaUrl';
+import { openMiniPlayer, closeMiniPlayer } from '@/lib/miniPlayer';
 import InstagramShareSheet from '@/components/common/InstagramShareSheet';
 import { getCommentLikeStates, toggleCommentLike, type CommentLikeState } from '@/services/commentLikes';
 import { notifyMentions } from '@/lib/mentions';
@@ -187,9 +190,10 @@ const WatchVideoPage: React.FC = () => {
   const [fsRotate, setFsRotate] = useState(false);
   const { user } = useAuth();
 
-  const [video, setVideo] = useState<AppVideo | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [related, setRelated] = useState<AppVideo[]>([]);
+  // List se aaya video cache me hota hai -> page turant khulta hai, data peeche se refresh.
+  const [video, setVideo] = useState<AppVideo | null>(() => peekVideo(videoId));
+  const [loading, setLoading] = useState(() => !peekVideo(videoId));
+  const [related, setRelated] = useState<AppVideo[]>(() => peekVideosFeed().filter((r) => r.id !== videoId));
   const [comments, setComments] = useState<AppVideoComment[]>([]);
   const [commentText, setCommentText] = useState('');
   const [posting, setPosting] = useState(false);
@@ -219,6 +223,12 @@ const WatchVideoPage: React.FC = () => {
   const [recommendedMenuVideo, setRecommendedMenuVideo] = useState<AppVideo | null>(null);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  // Mini player handoff ke liye: page band hote waqt bhi video element aur data mile.
+  const keepElRef = useRef<HTMLVideoElement | null>(null);
+  const videoDataRef = useRef<AppVideo | null>(null);
+  const startAtAppliedRef = useRef<string | null>(null);
+  const swipeRef = useRef<{ x0: number; y0: number; dy: number; active: boolean; on: boolean }>({ x0: 0, y0: 0, dy: 0, active: false, on: false });
   const viewCountedRef = useRef<string | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const playerBoxRef = useRef<HTMLDivElement | null>(null);
@@ -249,9 +259,21 @@ const WatchVideoPage: React.FC = () => {
 
   const load = useCallback(async () => {
     if (!videoId) return;
-    setLoading(true);
+    const cached = peekVideo(videoId);
+    if (cached) {
+      setVideo(cached);
+      setLiked(!!cached.is_liked);
+      setLikesCount(cached.likes_count || 0);
+      setIsSaved(isVideoSavedLocal(cached.id));
+      const feedNow = peekVideosFeed();
+      if (feedNow.length) setRelated(feedNow.filter((r) => r.id !== cached.id));
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     try {
-      const v = await getVideoById(videoId);
+      const fresh = await getVideoById(videoId);
+      const v = fresh;
       setVideo(v);
 
       if (v) {
@@ -287,6 +309,23 @@ const WatchVideoPage: React.FC = () => {
       scrollContainerRef.current.scrollTo({ top: 0, behavior: 'smooth' });
     }
   }, [load]);
+
+  videoDataRef.current = video;
+
+  // Watch page khulte hi mini player band (wahi video yahan bada chalega).
+  useEffect(() => {
+    closeMiniPlayer();
+  }, []);
+
+  // YouTube jaisa: chalte video ke saath page chhoda to video neeche mini player me chalta rahe.
+  useLayoutEffect(() => {
+    return () => {
+      const el = keepElRef.current;
+      const v = videoDataRef.current;
+      if (!el || !v || el.paused || el.ended) return;
+      openMiniPlayer(v, el.currentTime || 0);
+    };
+  }, []);
 
   // View count once after brief watching
   useEffect(() => {
@@ -715,6 +754,61 @@ const WatchVideoPage: React.FC = () => {
     p.hintTimer = window.setTimeout(() => setFillHint(null), 1100);
   };
 
+  // Player ko ungli se neeche khinchne par page chhota hokar mini player ban jata hai.
+  const onSwipeStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    const sw = swipeRef.current;
+    sw.active = !isFs && e.touches.length === 1;
+    sw.on = false;
+    sw.dy = 0;
+    if (!sw.active) return;
+    sw.x0 = e.touches[0].clientX;
+    sw.y0 = e.touches[0].clientY;
+  };
+
+  const onSwipeMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    const sw = swipeRef.current;
+    if (!sw.active || e.touches.length !== 1) return;
+    const dx = e.touches[0].clientX - sw.x0;
+    const dy = e.touches[0].clientY - sw.y0;
+    if (!sw.on) {
+      if (Math.abs(dy) < 10) return;
+      if (dy < 0 || Math.abs(dx) > Math.abs(dy)) {
+        sw.active = false;
+        return;
+      }
+      sw.on = true;
+    }
+    sw.dy = Math.max(0, dy);
+    pinchRef.current.until = Date.now() + 500;
+    const root = rootRef.current;
+    if (root) {
+      root.classList.remove('pgv-swipe');
+      root.style.transform = `translate3d(0,${sw.dy}px,0) scale(${1 - Math.min(0.15, sw.dy / 2400)})`;
+      root.style.opacity = `${1 - Math.min(0.5, sw.dy / 900)}`;
+    }
+  };
+
+  const onSwipeEnd = () => {
+    const sw = swipeRef.current;
+    if (!sw.on) {
+      sw.active = false;
+      return;
+    }
+    sw.on = false;
+    sw.active = false;
+    const root = rootRef.current;
+    if (!root) return;
+    root.classList.add('pgv-swipe');
+    if (sw.dy > 110) {
+      root.style.transform = 'translate3d(0,70vh,0) scale(.6)';
+      root.style.opacity = '0';
+      window.setTimeout(() => goBack(), 180);
+    } else {
+      root.style.transform = '';
+      root.style.opacity = '';
+    }
+  };
+
   const onPinchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
     if (e.touches.length < 2) pinchRef.current.d0 = 0;
   };
@@ -817,14 +911,17 @@ const WatchVideoPage: React.FC = () => {
   );
 
   return (
-    <div className="pgv fixed inset-0 flex flex-col select-none overflow-hidden">
+    <div ref={rootRef} className="pgv fixed inset-0 flex flex-col select-none overflow-hidden">
       {/* 1. VIDEO PLAYER */}
       <div
         ref={playerBoxRef}
         className={`pgv-player w-full ${isFs ? 'pgv-fs' : ''} ${isFs && fsRotate ? 'pgv-fs-rot' : ''} ${isFs && fsFill ? 'pgv-fill' : ''} ${isFs && !ctlVisible && scrubPct === null ? 'pgv-hidectl' : ''}`}
       >
         <video
-          ref={videoRef}
+          ref={(el) => {
+            videoRef.current = el;
+            if (el) keepElRef.current = el;
+          }}
           key={video.id}
           src={video.video_url}
           poster={video.thumbnail_url || undefined}
@@ -836,18 +933,37 @@ const WatchVideoPage: React.FC = () => {
           onEnded={() => setPlaying(false)}
           onTimeUpdate={(e) => setPlayerTime(e.currentTarget.currentTime)}
           onLoadedMetadata={(e) => {
-            setPlayerDuration(e.currentTarget.duration || 0);
-            setPlayerMuted(e.currentTarget.muted);
+            const el = e.currentTarget;
+            setPlayerDuration(el.duration || 0);
+            setPlayerMuted(el.muted);
+            // Mini player se khula ho to wahi second se chalu.
+            const startAt = (location.state as { startAt?: number } | null)?.startAt;
+            if (startAt && startAtAppliedRef.current !== video.id && Number.isFinite(el.duration) && startAt < el.duration) {
+              startAtAppliedRef.current = video.id;
+              el.currentTime = startAt;
+            }
           }}
           onVolumeChange={(e) => setPlayerMuted(e.currentTarget.muted)}
         />
         <div
           className="pgv-tap"
           onClick={onPlayerTap}
-          onTouchStart={onPinchStart}
-          onTouchMove={onPinchMove}
-          onTouchEnd={onPinchEnd}
-          onTouchCancel={onPinchEnd}
+          onTouchStart={(e) => {
+            onPinchStart(e);
+            onSwipeStart(e);
+          }}
+          onTouchMove={(e) => {
+            onPinchMove(e);
+            onSwipeMove(e);
+          }}
+          onTouchEnd={(e) => {
+            onPinchEnd(e);
+            onSwipeEnd();
+          }}
+          onTouchCancel={(e) => {
+            onPinchEnd(e);
+            onSwipeEnd();
+          }}
         />
         {fillHint && (
           <div key={fillHint.key} className="pgv-fillhint">
@@ -1061,7 +1177,7 @@ const WatchVideoPage: React.FC = () => {
                     {r.thumbnail_url ? (
                       <img src={r.thumbnail_url} alt={r.title} loading="lazy" />
                     ) : (
-                      <video src={firstFrameSrc(r.video_url)} className="pointer-events-none" muted playsInline preload="metadata" />
+                      <LazyVideoThumb url={r.video_url} alt={r.title} />
                     )}
                     <div className="pgv-pl">
                       <Play className="w-6 h-6 fill-white text-white" />

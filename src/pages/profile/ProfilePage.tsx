@@ -1,4 +1,5 @@
 import { ProfileBioLinksSheet } from "@/components/profile/ProfileBioLinksSheet";
+import LazyVideoThumb from '@/components/videos/LazyVideoThumb';
 import { isAccountRestricted } from "@/lib/accountStatus";
 import { subscribeToUploads, type UploadJob } from "@/services/uploadManager";
 import { ProfileCoverHeader } from "@/components/profile/ProfileCoverHeader";
@@ -21,7 +22,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { supabase } from '@/db/supabase';
 import useGoBack from '@/hooks/use-go-back';
-import { isLegacyMediaUrl, firstFrameSrc } from '@/lib/mediaUrl';
+import { isLegacyMediaUrl } from '@/lib/mediaUrl';
 import { withTimeout } from '@/lib/withTimeout';
 import type { Reel } from '@/services/api';
 import {createNotification, followUser, getFollowersCount, cleanDisplayCaption,
@@ -858,7 +859,7 @@ const ProfilePage: React.FC = () => {
                         />
                       ) : null}
                       <div className="relative z-10 w-full flex justify-between items-center">
-                        <span className="text-[9px] font-bold text-white bg-black/60 backdrop-blur-xs px-2 py-0.5 rounded-full flex items-center gap-1 border border-white/20">
+                        <span className="text-[9px] font-bold text-white bg-black/60 px-2 py-0.5 rounded-full flex items-center gap-1 border border-white/20">
                           <Film className="w-2.5 h-2.5 text-primary" />
                           Reel
                         </span>
@@ -922,9 +923,9 @@ const ProfilePage: React.FC = () => {
                         </div>
                       ) : (
                         <div className="relative w-full h-full flex flex-col justify-between p-2 bg-gradient-to-tr from-indigo-950/60 via-zinc-900/80 to-purple-950/50">
-                          <video src={firstFrameSrc(reel.video_url)} className="absolute inset-0 w-full h-full object-cover opacity-85" muted playsInline preload="metadata" />
+                          <LazyVideoThumb url={reel.video_url} className="absolute inset-0 w-full h-full object-cover opacity-85" />
                           <div className="relative z-10 flex justify-end">
-                            <span className="text-[9px] font-bold text-white/80 bg-black/45 backdrop-blur-xs px-1.5 py-0.5 rounded-full">Reel</span>
+                            <span className="text-[9px] font-bold text-white/80 bg-black/45 px-1.5 py-0.5 rounded-full">Reel</span>
                           </div>
                           {reel.caption && (
                             <p className="relative z-10 text-[10px] text-white/90 font-medium line-clamp-2 leading-tight drop-shadow-sm">
@@ -937,7 +938,7 @@ const ProfilePage: React.FC = () => {
                     <div className="absolute inset-0 bg-black/15 group-hover:bg-black/5 transition-colors flex items-center justify-center pointer-events-none">
                       <Play className="w-6 h-6 text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.8)]" fill="white" />
                     </div>
-                    <div className="absolute bottom-1 right-1.5 flex items-center gap-1 bg-black/60 backdrop-blur-xs rounded-full px-1.5 py-0.5 shadow-sm pointer-events-none">
+                    <div className="absolute bottom-1 right-1.5 flex items-center gap-1 bg-black/60 rounded-full px-1.5 py-0.5 shadow-sm pointer-events-none">
                       <Play className="w-2.5 h-2.5 text-white" fill="white" />
                       <span className="text-white text-[10px] font-semibold">{reel.views_count || 0}</span>
                     </div>
@@ -1045,7 +1046,7 @@ const ProfilePage: React.FC = () => {
                       {v.thumbnail_url ? (
                         <img src={v.thumbnail_url} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-cover" />
                       ) : (
-                        <video src={firstFrameSrc(v.video_url)} className="absolute inset-0 w-full h-full object-cover" muted playsInline preload="metadata" />
+                        <LazyVideoThumb url={v.video_url} className="absolute inset-0 w-full h-full object-cover" />
                       )}
                       {formatDuration(v.duration_sec) && (
                         <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-black/80 text-white text-[10px] font-semibold">

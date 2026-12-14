@@ -23,32 +23,44 @@ const PostFeed: React.FC<PostFeedProps> = ({ posts }) => {
     const root = list.closest<HTMLElement>('.pgf');
     let ticking = false;
 
-    const update = () => {
-      ticking = false;
-      const doc = document.documentElement;
-      const max = doc.scrollHeight - window.innerHeight;
-      if (progRef.current) progRef.current.style.width = `${max > 0 ? Math.min(100, (window.scrollY / max) * 100) : 0}%`;
-
-      // Upar wale app header + story bar ki height -> cards usi ke neeche chipakte hain.
+    // Header/story bar ki height sirf resize par naapo (har scroll frame par layout padhna lag deta tha).
+    let hd = 0;
+    let st = 0;
+    const measure = () => {
       const header = root?.closest('.max-w-lg')?.querySelector<HTMLElement>(':scope > header');
-      const hd = header ? header.offsetHeight : 0;
+      hd = header ? header.offsetHeight : 0;
       const bar = root?.querySelector<HTMLElement>('.pgf-stories');
-      const st = hd + (bar ? bar.offsetHeight : 0);
+      st = hd + (bar ? bar.offsetHeight : 0);
       if (root) {
         root.style.setProperty('--pgf-hd', `${hd}px`);
         root.style.setProperty('--pgf-st', `${st}px`);
       }
+    };
 
+    const update = () => {
+      ticking = false;
+      const vh = window.innerHeight;
+      const doc = document.documentElement;
+      const max = doc.scrollHeight - vh;
+      if (progRef.current) progRef.current.style.width = `${max > 0 ? Math.min(100, (window.scrollY / max) * 100) : 0}%`;
+
+      // Pehle saare reads (rect/height), phir saare writes — layout baar-baar nahi banta.
       const cards = Array.from(list.querySelectorAll<HTMLElement>('.pgf-post'));
       const rects = cards.map(c => c.getBoundingClientRect());
+      const heights = cards.map(c => c.offsetHeight);
       cards.forEach((c, i) => {
         const r = rects[i];
+        // Screen se bahut door wale cards ko chhodo.
+        if (r.bottom < -vh || r.top > vh * 2) return;
         const art = c.querySelector<HTMLElement>('.pgf-art');
-        if (art) art.style.transform = `translate3d(0,${(r.top + r.height / 2 - window.innerHeight / 2) * -0.06}px,0)`;
+        if (art) art.style.transform = `translate3d(0,${(r.top + r.height / 2 - vh / 2) * -0.06}px,0)`;
         const next = rects[i + 1];
-        const p = next ? Math.min(1, Math.max(0, 1 - (next.top - st) / c.offsetHeight)) : 0;
-        c.style.transform = p > 0 ? `scale(${1 - 0.14 * p}) translateY(${-18 * p}px)` : '';
-        c.style.filter = p > 0 ? `brightness(${1 - 0.6 * p}) blur(${p * 3}px)` : '';
+        const p = next ? Math.min(1, Math.max(0, 1 - (next.top - st) / (heights[i] || 1))) : 0;
+        const tf = p > 0 ? `translate3d(0,${-18 * p}px,0) scale(${1 - 0.14 * p})` : '';
+        if (c.style.transform !== tf) c.style.transform = tf;
+        // Blur filter har frame bahut bhaari tha — sirf halka andhera (brightness) rakha.
+        const fl = p > 0 ? `brightness(${(1 - 0.6 * p).toFixed(3)})` : '';
+        if (c.style.filter !== fl) c.style.filter = fl;
         const covered = p > 0.6 ? '1' : '0';
         if (c.dataset.covered !== covered) {
           c.dataset.covered = covered;
@@ -63,14 +75,19 @@ const PostFeed: React.FC<PostFeedProps> = ({ posts }) => {
       requestAnimationFrame(update);
     };
 
+    const onResize = () => {
+      measure();
+      onScroll();
+    };
+    measure();
     update();
     window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', onScroll);
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(onScroll) : null;
+    window.addEventListener('resize', onResize);
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(onResize) : null;
     if (ro && root) ro.observe(root);
     return () => {
       window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('resize', onScroll);
+      window.removeEventListener('resize', onResize);
       ro?.disconnect();
     };
   }, [posts.length]);

@@ -1,4 +1,5 @@
 import { readScreenCache, writeScreenCache } from '@/lib/screenCache';
+import LazyVideoThumb from '@/components/videos/LazyVideoThumb';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import MobileLayout from '@/components/layouts/MobileLayout';
@@ -10,6 +11,7 @@ import { useDebounce } from '@/hooks/useDebounce';
 import InstagramShareSheet from '@/components/common/InstagramShareSheet';
 import {
   getVideosFeed,
+  primeVideo,
   searchVideos,
   formatVideoViews,
   formatDuration,
@@ -144,14 +146,17 @@ const VideosPage: React.FC = () => {
                 key={v.id}
                 role="button"
                 tabIndex={0}
-                onClick={() => navigate(`/videos/${v.id}`)}
+                onClick={() => {
+                  primeVideo(v);
+                  navigate(`/videos/${v.id}`);
+                }}
                 className="pgv-lcard"
               >
                 <div className="pgv-lthumb">
                   {v.thumbnail_url ? (
                     <img src={v.thumbnail_url} alt={v.title} loading="lazy" />
                   ) : (
-                    <video src={v.video_url} muted playsInline preload="metadata" />
+                    <LazyVideoThumb url={v.video_url} alt={v.title} />
                   )}
                   {formatDuration(v.duration_sec) && <div className="pgv-dur">{formatDuration(v.duration_sec)}</div>}
                   {v.visibility === 'private' && (

@@ -74,11 +74,32 @@ async function attachVideoMeta(rows: AppVideo[], viewerId?: string): Promise<App
   }));
 }
 
+// Memory cache: video kholte hi turant dikhe (YouTube jaisa), fresh data peeche se aata hai.
+const videoCache = new Map<string, AppVideo>();
+let lastFeed: AppVideo[] = [];
+
+/** Pehle se load hua video (list/feed se) — watch page bina wait ke khul jata hai. */
+export function peekVideo(videoId?: string | null): AppVideo | null {
+  return videoId ? videoCache.get(videoId) || null : null;
+}
+
+/** List me dikh raha video cache me daalo, taaki tap karte hi watch page turant khule. */
+export function primeVideo(video: AppVideo | null | undefined) {
+  if (video?.id && !videoCache.has(video.id)) videoCache.set(video.id, video);
+}
+
+/** Aakhri feed list — watch page ke "Up next" turant bharne ke liye. */
+export function peekVideosFeed(): AppVideo[] {
+  return lastFeed;
+}
+
 async function decorate(rows: AppVideo[], viewerId?: string): Promise<AppVideo[]> {
   const withProfiles = await attachVideoProfiles(rows);
   // Suspended/locked/disabled account ke videos feed me nahi dikhte
   const visible = dropRestrictedRows(withProfiles);
-  return attachVideoMeta(visible, viewerId);
+  const out = await attachVideoMeta(visible, viewerId);
+  out.forEach((v) => videoCache.set(v.id, v));
+  return out;
 }
 
 async function currentUserId(): Promise<string | undefined> {
@@ -326,7 +347,9 @@ export async function getVideosFeed(limit = 24, offset = 0): Promise<AppVideo[]>
   const rows = ((data || []) as AppVideo[]).filter(
     (v) => v.visibility === 'public' || v.user_id === viewerId,
   );
-  return decorate(rows, viewerId);
+  const out = await decorate(rows, viewerId);
+  if (offset === 0) lastFeed = out;
+  return out;
 }
 
 /** YouTube jaisa search — title + description + uploader ke naam par. */
