@@ -9,6 +9,7 @@ import { Mic, Loader2, Lock, Eye, Share2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useDebounce } from '@/hooks/useDebounce';
 import InstagramShareSheet from '@/components/common/InstagramShareSheet';
+import PullToRefresh from '@/components/common/PullToRefresh';
 import {
   getVideosFeed,
   primeVideo,
@@ -127,6 +128,7 @@ const VideosPage: React.FC = () => {
         />
       }
     >
+      <PullToRefresh onRefresh={() => load(debounced)}>
       <div className="pgv min-h-screen pb-4 page-transition">
         {loading ? (
           <div className="flex items-center justify-center py-16 gap-2">
@@ -216,6 +218,7 @@ const VideosPage: React.FC = () => {
           />
         )}
       </div>
+      </PullToRefresh>
     </MobileLayout>
   );
 };

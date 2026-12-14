@@ -9,6 +9,7 @@ import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import GlassSearch from '@/components/common/GlassSearch';
 import { readScreenCache, writeScreenCache } from '@/lib/screenCache';
+import PullToRefresh from '@/components/common/PullToRefresh';
 
 const VerifiedIcon: React.FC = () => (
   <svg
@@ -419,6 +420,7 @@ const PeoplePage: React.FC = () => {
         }
       `}</style>
 
+      <PullToRefresh onRefresh={load}>
       <div className="people-accounts">
         {loading ? (
           <div className="flex flex-col items-center justify-center py-24 gap-3">
@@ -504,6 +506,7 @@ const PeoplePage: React.FC = () => {
           </main>
         )}
       </div>
+      </PullToRefresh>
     </MobileLayout>
   );
 };
