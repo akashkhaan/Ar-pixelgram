@@ -10,10 +10,10 @@ import "./uploadCard.css";
 
 const UploadProgressOverlay: React.FC = () => {
   const navigate = useNavigate();
-  const [jobs, setJobs] = useState<UploadJob[]>(getUploadJobs());
+  const [jobs, setJobs] = useState<UploadJob[]>(() => getUploadJobs().filter((job) => job.kind !== "story"));
   const [now, setNow] = useState(Date.now());
 
-  useEffect(() => subscribeToUploads(setJobs), []);
+  useEffect(() => subscribeToUploads((current) => setJobs(current.filter((job) => job.kind !== "story"))), []);
 
   // Timer tick every 200ms to smoothly transition at exactly 10s
   useEffect(() => {

@@ -38,3 +38,5 @@
 - Keep the story viewer account and position in router history; push on open, replace on playback advance, and preserve the entry when opening linked screens so Back retraces the actual visited screens.
 
 - Reels, posts, stories, videos and chat media upload to the private Backblaze B2 bucket through the Supabase b2-media function (services/b2Upload; Android BackgroundUpload signs multipart parts the same way); saved URLs are <SUPABASE_URL>/functions/v1/b2-media/<key>, which redirect to short-lived signed links. Accounts, profiles and avatars stay in Supabase; Supabase storage is only an upload fallback.
+
+- Story uploads show progress only in StoryUploadBubbles beside the story plus; animate toward reported progress and allow 100 only after publishing succeeds, so fast uploads remain visible without delaying the upload. Other upload kinds retain their floating banner.
