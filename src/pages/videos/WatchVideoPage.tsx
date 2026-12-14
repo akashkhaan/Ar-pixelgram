@@ -54,7 +54,7 @@ import {
   getFollowersCount,
   createNotification,
 } from '@/services/api';
-import { openMiniPlayer, closeMiniPlayer, getMiniPlayer } from '@/lib/miniPlayer';
+import { openMiniPlayer, closeMiniPlayer, getMiniPlayer, takeMiniElement, disposeVideoElement } from '@/lib/miniPlayer';
 import InstagramShareSheet from '@/components/common/InstagramShareSheet';
 import { getCommentLikeStates, toggleCommentLike, type CommentLikeState } from '@/services/commentLikes';
 import { notifyMentions } from '@/lib/mentions';
@@ -191,8 +191,15 @@ const WatchVideoPage: React.FC = () => {
   const { user } = useAuth();
 
   // List se aaya video cache me hota hai -> page turant khulta hai, data peeche se refresh.
-  const [video, setVideo] = useState<AppVideo | null>(() => peekVideo(videoId));
-  const [loading, setLoading] = useState(() => !peekVideo(videoId));
+  // Mini box se khula ho to wahi chalta video element yahan aata hai — bina ruke.
+  const [adoptFrom] = useState(() => {
+    const m = getMiniPlayer();
+    return m && m.video.id === videoId ? m.video : null;
+  });
+  const [video, setVideo] = useState<AppVideo | null>(() => adoptFrom || peekVideo(videoId));
+  const [loading, setLoading] = useState(() => !adoptFrom && !peekVideo(videoId));
+  const slotRef = useRef<HTMLDivElement | null>(null);
+  const adoptedElRef = useRef<HTMLVideoElement | null>(null);
   const [related, setRelated] = useState<AppVideo[]>(() => peekVideosFeed().filter((r) => r.id !== videoId));
   const [comments, setComments] = useState<AppVideoComment[]>([]);
   const [commentText, setCommentText] = useState('');
@@ -318,6 +325,57 @@ const WatchVideoPage: React.FC = () => {
     const m = getMiniPlayer();
     if (m && m.video.id !== videoId) closeMiniPlayer();
   }, [videoId]);
+
+  // Mini box ka chalta element isi pal player me lagao (same task => browser pause nahi karta).
+  useLayoutEffect(() => {
+    if (!adoptFrom) return;
+    const slot = slotRef.current;
+    const el = slot ? takeMiniElement(adoptFrom.id) : null;
+    if (!slot || !el) return;
+    slot.appendChild(el);
+    adoptedElRef.current = el;
+    videoRef.current = el;
+    keepElRef.current = el;
+    if (el.paused && !el.ended) void el.play().catch(() => {});
+    const onPlay = () => setPlaying(true);
+    const onStop = () => setPlaying(false);
+    const onTime = () => setPlayerTime(el.currentTime);
+    const onMeta = () => setPlayerDuration(el.duration || 0);
+    const onVol = () => setPlayerMuted(el.muted);
+    setPlaying(!el.paused && !el.ended);
+    setPlayerTime(el.currentTime);
+    setPlayerDuration(el.duration || 0);
+    setPlayerMuted(el.muted);
+    el.addEventListener('play', onPlay);
+    el.addEventListener('playing', onPlay);
+    el.addEventListener('pause', onStop);
+    el.addEventListener('ended', onStop);
+    el.addEventListener('timeupdate', onTime);
+    el.addEventListener('loadedmetadata', onMeta);
+    el.addEventListener('durationchange', onMeta);
+    el.addEventListener('volumechange', onVol);
+    return () => {
+      el.removeEventListener('play', onPlay);
+      el.removeEventListener('playing', onPlay);
+      el.removeEventListener('pause', onStop);
+      el.removeEventListener('ended', onStop);
+      el.removeEventListener('timeupdate', onTime);
+      el.removeEventListener('loadedmetadata', onMeta);
+      el.removeEventListener('durationchange', onMeta);
+      el.removeEventListener('volumechange', onVol);
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Page par hi doosra video khola to purana (mini se aaya) element band.
+  const useAdopted = !!adoptFrom && video?.id === adoptFrom.id && !!(adoptedElRef.current || getMiniPlayer());
+  useEffect(() => {
+    const el = adoptedElRef.current;
+    if (el && adoptFrom && videoId !== adoptFrom.id) {
+      adoptedElRef.current = null;
+      if (keepElRef.current === el) keepElRef.current = null;
+      disposeVideoElement(el);
+    }
+  }, [videoId, adoptFrom]);
 
   // YouTube jaisa: chalte video ke saath page chhoda to video neeche mini player me chalta rahe.
   useLayoutEffect(() => {
@@ -919,6 +977,9 @@ const WatchVideoPage: React.FC = () => {
         ref={playerBoxRef}
         className={`pgv-player w-full ${isFs ? 'pgv-fs' : ''} ${isFs && fsRotate ? 'pgv-fs-rot' : ''} ${isFs && fsFill ? 'pgv-fill' : ''} ${isFs && !ctlVisible && scrubPct === null ? 'pgv-hidectl' : ''}`}
       >
+        {useAdopted ? (
+          <div ref={slotRef} style={{ display: 'contents' }} />
+        ) : (
         <video
           ref={(el) => {
             videoRef.current = el;
@@ -956,6 +1017,7 @@ const WatchVideoPage: React.FC = () => {
           }}
           onVolumeChange={(e) => setPlayerMuted(e.currentTarget.muted)}
         />
+        )}
         <div
           className="pgv-tap"
           onClick={onPlayerTap}

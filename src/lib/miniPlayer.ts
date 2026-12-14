@@ -72,6 +72,24 @@ export function closeMiniPlayer() {
   emit();
 }
 
+/**
+ * Bada player khulte hi WAHI chalta element mini box se nikaal kar de do (bina ruke).
+ * Caller ko isi task me use DOM me lagana hai, warna browser video pause kar deta hai.
+ */
+export function takeMiniElement(videoId: string | undefined): HTMLVideoElement | null {
+  if (!state || !videoId || state.video.id !== videoId) return null;
+  const el = state.el;
+  state = null;
+  if (host) host.style.display = 'none';
+  emit();
+  return el;
+}
+
+/** Bada player se nikla element band karna ho (doosra video khula) */
+export function disposeVideoElement(el: HTMLVideoElement) {
+  disposeEl(el);
+}
+
 /** Watch page par wahi video khul raha ho to box chhupa do, awaz tab tak chalti rahe. */
 export function setMiniHidden(hidden: boolean) {
   if (host && state) host.style.visibility = hidden ? 'hidden' : '';
