@@ -86,32 +86,16 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon
 
-      # Play Store ke liye AAB (same version + same signing key). APK upar wala
-      # pehle jaisa banta hai, taaki purane users ko in-app update milta rahe.
-      - name: Build signed release AAB
-        working-directory: android
-        env:
-          JAVA_HOME: /usr/lib/jvm/temurin-21-jdk-amd64
-          APP_BUILD: ${{ env.APP_BUILD }}
-        run: ./gradlew bundleRelease --no-daemon
-
       - name: Rename APK
         run: |
           mkdir -p out
           cp android/app/build/outputs/apk/release/*.apk out/ar-pixelgram.apk
-          cp android/app/build/outputs/bundle/release/*.aab out/ar-pixelgram.aab
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: ar-pixelgram-apk
           path: out/ar-pixelgram.apk
-
-      - name: Upload AAB artifact (Play Store)
-        uses: actions/upload-artifact@v4
-        with:
-          name: ar-pixelgram-aab
-          path: out/ar-pixelgram.aab
 
       # Public "pixelgram-updates" repo me APK + version.json. Installed app yahin se
       # update check karta hai, isliye ye repo private ho tab bhi update aata hai.
@@ -142,9 +126,7 @@ jobs:
           body: |
             Latest AR Pixelgram Android build (signed release APK).
             Download `ar-pixelgram.apk` below and install it on your phone.
-          files: |
-            out/ar-pixelgram.apk
-            out/ar-pixelgram.aab
+          files: out/ar-pixelgram.apk
           make_latest: true
         continue-on-error: true
         env:
