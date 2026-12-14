@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Camera, Check, ImagePlus, Link2, Loader2, Settings, TrendingUp } from 'lucide-react';
+import { Camera, Check, ImagePlus, Link2, Loader2, Settings, Share2, TrendingUp } from 'lucide-react';
 import type { User } from '@supabase/supabase-js';
 import type { Profile } from '@/types/types';
 import { useHasStory } from '@/hooks/useStoryUsers';
@@ -309,6 +309,17 @@ export const ProfileCoverHeader: React.FC<ProfileCoverHeaderProps> = ({
               <button type="button" className={pillBtn} onClick={() => navigate(`/chat/${profile.user_id}`)}>
                 Message
               </button>
+              {/* Follow karne ke baad hi profile share ka option */}
+              {followStatus === 'accepted' && (
+                <button
+                  type="button"
+                  onClick={onShareProfile}
+                  className="h-8 w-10 shrink-0 rounded-xl bg-muted text-foreground border border-border/60 flex items-center justify-center active:scale-95 transition-transform"
+                  aria-label="Share profile"
+                >
+                  <Share2 className="w-4 h-4" />
+                </button>
+              )}
             </>
           )}
         </div>
