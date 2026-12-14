@@ -32,6 +32,7 @@ import MusicTrimmer from '@/components/reels/MusicTrimmer';
 import type { MusicTrack } from '@/services/music';
 import { composeMediaWithMusic } from '@/services/mediaComposer';
 import { uploadMediaWithProgress } from '@/services/mediaUpload';
+import { compressStoryVideo, supportsStoryVideoCompress } from '@/services/storyVideoCompress';
 import { finishUpload, startUpload, updateUpload } from '@/services/uploadManager';
 import StoryViewersSheet, { EyeIcon, HeartIcon, type ViewerFilter } from './StoryViewersSheet';
 import StoryEditor from '@/components/stories/StoryEditor';
@@ -398,6 +399,21 @@ const StoriesPage: React.FC = () => {
     urls.forEach(u => { const im = new Image(); im.decoding = 'async'; im.src = u; });
   }, [stories.length, viewerUserId]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Agli story video ki shuruaat pehle se load, taaki tap karte hi chal jaye.
+  useEffect(() => {
+    if (!viewerGroup || !currentStory) return;
+    const isVid = (u?: string | null) => !!u?.match(/\.(mp4|mov|webm|avi)(\?|$)/i);
+    const idx = viewerGroup.stories.findIndex(st => st.id === currentStory.id);
+    const next = viewerGroup.stories[idx + 1]?.image_url;
+    if (!next || !isVid(next)) return;
+    const v = document.createElement('video');
+    v.preload = 'auto';
+    v.muted = true;
+    v.src = next;
+    v.load();
+    return () => { v.removeAttribute('src'); v.load(); };
+  }, [viewerUserId, viewerGroup?.stories.length, currentStory?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const handleLike = async (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!user || !currentStory) return;
@@ -440,7 +456,9 @@ const StoriesPage: React.FC = () => {
     if (!file) return;
     const type: 'image' | 'video' = file.type.startsWith('video') || /\.(mp4|mov|webm|mkv|3gp|avi)$/i.test(file.name) ? 'video' : 'image';
     if (type === 'image' && file.size > 10 * 1024 * 1024) { toast.error('Image must be under 10MB'); return; }
-    if (type === 'video' && file.size > 100 * 1024 * 1024) { toast.error('Video must be under 100MB'); return; }
+    // App me video pehle chhota hota hai, isliye 1GB tak chalega; browser me purani 100MB limit
+    const maxVideo = supportsStoryVideoCompress() ? 1024 * 1024 * 1024 : 100 * 1024 * 1024;
+    if (type === 'video' && file.size > maxVideo) { toast.error(supportsStoryVideoCompress() ? 'Video must be under 1GB' : 'Video must be under 100MB'); return; }
     setMediaFile(file);
     setMediaType(type);
     setMediaPreview(URL.createObjectURL(file));
@@ -479,9 +497,19 @@ const StoriesPage: React.FC = () => {
           mute_original: muteOriginal,
         }
       : null;
+    // WhatsApp jaisa: video pehle phone par H.264 720p me chhoti, taaki sabke phone par turant chale
+    let sourceFile: File = mediaFile;
+    if (mediaType === 'video') {
+      try {
+        sourceFile = await compressStoryVideo(mediaFile, p => updateUpload(uploadId, p * 0.3));
+      } catch {
+        sourceFile = mediaFile;
+      }
+    }
+    const uploadOffset = sourceFile !== mediaFile ? 30 : 0;
         // Refresh-proof: consistent storage path taaki refresh par 50% se aage resume ho, 1% se nahi
     const persistentJobId = `upload_story_${Date.now()}`;
-    const extension = (mediaFile.name.split(".").pop() || (mediaFile.type.includes("image") ? "jpg" : "webm")).toLowerCase();
+    const extension = (sourceFile.name.split(".").pop() || (sourceFile.type.includes("image") ? "jpg" : "webm")).toLowerCase();
     const storagePath = `${user.id}/stories_${persistentJobId}.${extension}`;
     markJobActive(persistentJobId);
     markUploadActiveInSession(persistentJobId);
@@ -489,9 +517,9 @@ const StoriesPage: React.FC = () => {
       id: persistentJobId,
       kind: "story",
       label: "Story Upload",
-      fileBlob: mediaFile,
-      fileName: mediaFile.name,
-      fileType: mediaFile.type,
+      fileBlob: sourceFile,
+      fileName: sourceFile.name,
+      fileType: sourceFile.type,
       storagePath,
       userId: user.id,
       caption: captionText.trim() || null,
@@ -502,9 +530,9 @@ const StoriesPage: React.FC = () => {
     });
 
     try {
-      let fileToUpload = mediaFile;
+      let fileToUpload = sourceFile;
       const url = await uploadMediaWithProgress("stories", fileToUpload, user.id, (progress) => {
-        updateUpload(uploadId, progress);
+        updateUpload(uploadId, uploadOffset + progress * (100 - uploadOffset) / 100);
         void updatePersistentJobProgress(persistentJobId, progress);
       }, storagePath);
       await createStory(url, captionText.trim() || null, musicPayload);

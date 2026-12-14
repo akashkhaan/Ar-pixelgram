@@ -198,6 +198,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(QuietMicPlugin.class);
         registerPlugin(WakeWordPlugin.class);
         registerPlugin(ScreenAwakePlugin.class);
+        registerPlugin(StoryVideoPlugin.class);
         isWebReady = false;
         super.onCreate(savedInstanceState);
         final long appBootTime = System.currentTimeMillis();
