@@ -21,7 +21,7 @@ export function b2MediaUrl(key: string): string {
 }
 
 export function isB2MediaUrl(url: string | null | undefined): boolean {
-  return !!url && url.includes('/functions/v1/b2-media/');
+  return !!url && (url.includes('/functions/v1/b2-media/') || url.startsWith('https://media.pixelgram.cv/'));
 }
 
 function extensionFor(file: Blob & { name?: string }): string {
