@@ -10,3 +10,7 @@
 
 - [x] Remove the white startup transition and reduce reel startup/swipe delays; four focused tests and web bundle pass.
 - [ ] Verify startup and reel playback on a signed-in Android phone (requires the user’s phone/session).
+
+- [x] Compact video list/watch corners, title, actions and comments without changing playback or assistant behavior.
+- [x] Verify focused tests/mobile layout (12 tests and production build passed) and save video layout to GitHub main.
+- [ ] Verify updated video layout on the user’s APK (requires their phone).

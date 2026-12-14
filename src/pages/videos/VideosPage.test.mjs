@@ -27,7 +27,7 @@ let recognition;
 const row = { id: 'video-one', title: 'Na mohabbat na dosti ke liye', video_url: '', duration_sec: 23, visibility: 'public', views_count: 27, created_at: '2026-11-01', profile: { username: 'akash_57' } };
 const passthrough = ({ children, headerAction }) => React.createElement('div', null, headerAction, children);
 const mocks = {
-  'react-router-dom': { useNavigate: () => () => {} },
+  'react-router-dom': { useNavigate: () => () => {}, useSearchParams: () => [new URLSearchParams(window.location.search)] },
   '@/components/layouts/MobileLayout': { __esModule: true, default: passthrough },
   '@/components/common/InstagramShareSheet': { __esModule: true, default: () => null },
   '@/components/ui/avatar': { Avatar: passthrough, AvatarFallback: passthrough, AvatarImage: () => null },
