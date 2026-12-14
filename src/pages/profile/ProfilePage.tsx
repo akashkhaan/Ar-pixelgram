@@ -710,7 +710,7 @@ const ProfilePage: React.FC = () => {
                 <p className="text-xs text-muted-foreground mt-1">No posts matching "{searchQuery}"</p>
               </div>
             ) : (
-              <div className="grid grid-cols-3 gap-[1px] bg-border">
+              <div className="grid grid-cols-3 gap-[1px]">
                 {/* 1. YouTube-style Active Uploading Posts */}
                 {activePostUploads.map((job) => {
                   const p = Math.max(0, Math.min(100, Math.round(job.progress)));
@@ -833,7 +833,7 @@ const ProfilePage: React.FC = () => {
                 )}
               </div>
             ) : (
-              <div className="grid grid-cols-3 gap-[2px] bg-border/40">
+              <div className="grid grid-cols-3 gap-[2px]">
                 {/* 1. YouTube-style Active Uploading Reels */}
                 {activeReelUploads.map((job) => {
                   const p = Math.max(0, Math.min(100, Math.round(job.progress)));

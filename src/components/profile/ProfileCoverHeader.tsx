@@ -9,6 +9,9 @@ import { openInAppBrowser } from '@/components/common/InAppBrowserModal';
 import { getProfileLinks } from '@/components/profile/ProfileLinks';
 import { formatCompact } from '@/lib/profile/professionalStats';
 import CoverPhotoCropper from '@/components/profile/CoverPhotoCropper';
+import ProfilePhotoCropper from '@/components/profile/ProfilePhotoCropper';
+import GallerySheet from '@/components/reels/GallerySheet';
+import { canUseInAppGallery } from '@/services/deviceGallery';
 
 interface ProfileCoverHeaderProps {
   profile: Profile;
@@ -78,6 +81,18 @@ export const ProfileCoverHeader: React.FC<ProfileCoverHeaderProps> = ({
   const [viewer, setViewer] = useState<string | null>(null);
   // Cover pick karne ke baad pehle adjust (crop) karte hain, phir upload
   const [coverDraft, setCoverDraft] = useState<File | null>(null);
+  // Profile photo bhi pehle Instagram jaisa move/zoom karke set, phir upload
+  const [avatarDraft, setAvatarDraft] = useState<File | null>(null);
+  // App me apni gallery (phone ka safed system picker nahi)
+  const [galleryFor, setGalleryFor] = useState<'avatar' | 'cover' | null>(null);
+  const openPicker = (kind: 'avatar' | 'cover', e?: React.MouseEvent) => {
+    if (canUseInAppGallery()) {
+      e?.preventDefault();
+      setGalleryFor(kind);
+      return true;
+    }
+    return false;
+  };
   // Toota hua profile photo link ho to naam ka pehla akshar dikhao
   const [brokenAvatar, setBrokenAvatar] = useState<string | null>(null);
   const avatarOk = Boolean(profile.avatar_url) && brokenAvatar !== profile.avatar_url;
@@ -106,7 +121,7 @@ export const ProfileCoverHeader: React.FC<ProfileCoverHeaderProps> = ({
       setViewer(profile.avatar_url);
       return;
     }
-    if (isOwnProfile) avatarInputRef.current?.click();
+    if (isOwnProfile && !openPicker('avatar')) avatarInputRef.current?.click();
   };
 
   const handleCoverTap = () => {
@@ -152,6 +167,7 @@ export const ProfileCoverHeader: React.FC<ProfileCoverHeaderProps> = ({
           <label
             className="absolute right-3 bottom-3 z-20 h-9 px-2.5 rounded-full bg-black/60 text-white text-xs font-semibold flex items-center gap-1.5 backdrop-blur-sm active:scale-95 transition-transform touch-manipulation cursor-pointer after:content-[''] after:absolute after:-inset-3"
             aria-label="Cover photo badlein"
+            onClick={e => openPicker('cover', e)}
           >
             {coverUploading ? <Loader2 className="w-4 h-4 animate-spin" /> : coverOk ? <Camera className="w-4 h-4" /> : <ImagePlus className="w-4 h-4" />}
             {!coverOk && !coverUploading && <span>Cover add karein</span>}
@@ -207,6 +223,7 @@ export const ProfileCoverHeader: React.FC<ProfileCoverHeaderProps> = ({
             <label
               className="absolute bottom-0 right-0 w-8 h-8 rounded-full bg-primary text-primary-foreground flex items-center justify-center border-2 border-background shadow-lg active:scale-95 touch-manipulation cursor-pointer after:content-[''] after:absolute after:-inset-2"
               aria-label="Profile photo badlein"
+              onClick={e => openPicker('avatar', e)}
             >
               <Camera className="w-3.5 h-3.5" />
               <input
@@ -214,7 +231,7 @@ export const ProfileCoverHeader: React.FC<ProfileCoverHeaderProps> = ({
                 type="file"
                 accept="image/*"
                 aria-label="Profile photo chuno"
-                onChange={pickFile(onAvatarUpload)}
+                onChange={pickFile(f => setAvatarDraft(f))}
                 className="sr-only"
               />
             </label>
@@ -366,6 +383,37 @@ export const ProfileCoverHeader: React.FC<ProfileCoverHeaderProps> = ({
           onDone={(cropped) => {
             setCoverDraft(null);
             onCoverUpload?.(cropped);
+          }}
+        />
+      )}
+
+      {avatarDraft && (
+        <ProfilePhotoCropper
+          file={avatarDraft}
+          onCancel={() => setAvatarDraft(null)}
+          onDone={(cropped) => {
+            setAvatarDraft(null);
+            onAvatarUpload?.(cropped);
+          }}
+        />
+      )}
+
+      {isOwnProfile && (
+        <GallerySheet
+          open={galleryFor !== null}
+          only="image"
+          onClose={() => setGalleryFor(null)}
+          onPick={(f, type) => {
+            const kind = galleryFor;
+            setGalleryFor(null);
+            if (type !== 'image') return;
+            if (kind === 'cover') setCoverDraft(f);
+            else setAvatarDraft(f);
+          }}
+          onBrowseFiles={() => {
+            const kind = galleryFor;
+            setGalleryFor(null);
+            (kind === 'cover' ? coverInputRef : avatarInputRef).current?.click();
           }}
         />
       )}

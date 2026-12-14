@@ -1,4 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
+import ProfilePhotoCropper from '@/components/profile/ProfilePhotoCropper';
+import GallerySheet from '@/components/reels/GallerySheet';
+import { canUseInAppGallery } from '@/services/deviceGallery';
 import { proDashboardEnabled } from '@/lib/profile/professionalStats';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
@@ -90,15 +93,25 @@ const EditProfilePage: React.FC = () => {
     return () => clearTimeout(t);
   }, [form.username, profile?.username, user]);
 
+  // Photo chuno -> pehle Instagram jaisa move/zoom screen -> phir yahan lagti hai
+  const [avatarDraft, setAvatarDraft] = useState<File | null>(null);
+  const [galleryOpen, setGalleryOpen] = useState(false);
+  const openAvatarPicker = () => {
+    if (canUseInAppGallery()) setGalleryOpen(true);
+    else fileRef.current?.click();
+  };
   const handleAvatarSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
+    e.target.value = '';
+    if (file) setAvatarDraft(file);
+  };
+  const applyCroppedAvatar = (file: File) => {
     const av = avRef.current;
-    if (file.size > 2 * 1024 * 1024) { if (av) { av.classList.remove('shake'); void av.offsetWidth; av.classList.add('shake'); } buzz([30, 30, 30]); e.target.value = ''; toast.error('Avatar must be under 2MB'); return; }
+    if (file.size > 2 * 1024 * 1024) { if (av) { av.classList.remove('shake'); void av.offsetWidth; av.classList.add('shake'); } buzz([30, 30, 30]); toast.error('Avatar must be under 2MB'); return; }
     setAvatarFile(file);
     setAvatarPreview(URL.createObjectURL(file));
     if (av) { av.animate([{ transform: 'scale(1)' }, { transform: 'scale(.82) rotate(-8deg)', offset: .3 }, { transform: 'scale(1.14) rotate(4deg)', offset: .65 }, { transform: 'scale(1)' }], { duration: 650, easing: 'cubic-bezier(.34,1.7,.5,1)' }); const r = av.getBoundingClientRect(); sparks(r.left + r.width / 2, r.top + r.height / 2, 280, 18); }
-    buzz([10, 30, 16]); tone([[660, 0], [990, .08]]); e.target.value = '';
+    buzz([10, 30, 16]); tone([[660, 0], [990, .08]]);
   };
 
   // Open links modal with fresh form data
@@ -305,12 +318,26 @@ const EditProfilePage: React.FC = () => {
         <h1>Edit Profile</h1>
 
         <div className="avw">
-          <button className="av" ref={avRef} type="button" aria-label="Change photo" onClick={() => fileRef.current?.click()}>
+          <button className="av" ref={avRef} type="button" aria-label="Change photo" onClick={openAvatarPicker}>
             {avatarPreview ? <img src={avatarPreview} alt="" /> : (profile?.username?.[0]?.toUpperCase() || 'P')}
             <span className="cam"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z" /><circle cx="12" cy="13" r="3.5" /></svg></span>
           </button>
           <small>Tap to change photo (max 2MB)</small>
           <input ref={fileRef} type="file" accept="image/*" hidden onChange={handleAvatarSelect} />
+          {avatarDraft && (
+            <ProfilePhotoCropper
+              file={avatarDraft}
+              onCancel={() => setAvatarDraft(null)}
+              onDone={(cropped) => { setAvatarDraft(null); applyCroppedAvatar(cropped); }}
+            />
+          )}
+          <GallerySheet
+            open={galleryOpen}
+            only="image"
+            onClose={() => setGalleryOpen(false)}
+            onPick={(f, type) => { setGalleryOpen(false); if (type === 'image') setAvatarDraft(f); }}
+            onBrowseFiles={() => { setGalleryOpen(false); fileRef.current?.click(); }}
+          />
         </div>
 
         <div className="rv"><label className="fl"><span className="t">Full Name</span><div className="in"><input id="full_name" type="text" value={form.full_name} onChange={e => setForm(p => ({ ...p, full_name: e.target.value }))} placeholder="Your full name" maxLength={50} /></div></label></div>
