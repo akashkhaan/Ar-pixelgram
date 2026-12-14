@@ -59,6 +59,9 @@ function groupStoriesByUser(stories: Story[]): Record<string, { profile: Profile
   return groups;
 }
 
+// Pehle se load ki gayi story videos (GC na ho isliye yahan rakhi hain)
+let storyVideoWarm: HTMLVideoElement[] = [];
+
 const StoriesPage: React.FC = () => {
   const { user } = useAuth();
   const { t } = useLanguage();
@@ -397,6 +400,18 @@ const StoriesPage: React.FC = () => {
     if (viewerGroup) viewerGroup.stories.forEach(st => { if (st.image_url && !isVid(st.image_url)) urls.push(st.image_url); });
     else groupKeys.slice(0, 8).forEach(k => { const u = groups[k]?.stories[0]?.image_url; if (u && !isVid(u)) urls.push(u); });
     urls.forEach(u => { const im = new Image(); im.decoding = 'async'; im.src = u; });
+    // List par: pehle 3 logon ki pehli story video pehle se load, taaki ring dabate hi chale
+    if (!viewerGroup) {
+      storyVideoWarm.forEach(v => { v.removeAttribute('src'); v.load(); });
+      storyVideoWarm = [];
+      groupKeys.slice(0, 3).forEach(k => {
+        const u = groups[k]?.stories[0]?.image_url;
+        if (!u || !isVid(u)) return;
+        const v = document.createElement('video');
+        v.preload = 'auto'; v.muted = true; v.src = u; v.load();
+        storyVideoWarm.push(v);
+      });
+    }
   }, [stories.length, viewerUserId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Agli story video ki shuruaat pehle se load, taaki tap karte hi chal jaye.
@@ -741,6 +756,12 @@ const StoriesPage: React.FC = () => {
               backgroundImage: `url(${currentStory.image_url || ''})`,
             }}
           />
+          {/* Video chalu hone tak loader (khaali black nahi) */}
+          {currentIsVideo && readyStoryId !== currentStory.id && (
+            <div className="absolute inset-0 z-[5] flex items-center justify-center pointer-events-none">
+              <Loader2 className="w-10 h-10 animate-spin text-white/80" />
+            </div>
+          )}
           {/* Story media — image or video */}
           {currentIsVideo ? (
             <video
@@ -753,7 +774,6 @@ const StoriesPage: React.FC = () => {
               preload="auto"
               muted={!!currentStory.music_preview_url && !!currentStory.mute_original}
               onLoadedMetadata={e => setVideoDurationMs((e.currentTarget.duration || 0) * 1000)}
-              onLoadedData={() => setReadyStoryId(currentStory.id)}
               onPlaying={() => setReadyStoryId(currentStory.id)}
               onError={() => setReadyStoryId(currentStory.id)}
               onCanPlay={e => {

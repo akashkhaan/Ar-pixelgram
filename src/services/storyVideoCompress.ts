@@ -1,4 +1,5 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
+import { faststartMp4 } from './mp4Faststart';
 
 // WhatsApp jaisa: story video upload se pehle phone par hi H.264 720p me chhota ho jata hai,
 // taaki dekhne wale ke phone par tap karte hi turant chale (black screen nahi).
@@ -40,12 +41,12 @@ export async function compressStoryVideo(file: File, onProgress?: (p: number) =>
       if (e.id === id) onProgress?.(30 + Math.min(100, Math.max(0, e.progress)) * 0.7);
     });
     const res = await StoryVideo.compress({ id });
-    if (res.skipped || !res.path) return file;
+    if (res.skipped || !res.path) return /\.mp4$/i.test(file.name) || file.type === 'video/mp4' ? await faststartMp4(file) : file;
     const blob = await (await fetch(Capacitor.convertFileSrc(res.path))).blob();
     if (!blob.size) return file;
     const name = (file.name.replace(/\.[^.]+$/, '') || 'story') + '.mp4';
     onProgress?.(100);
-    return new File([blob], name, { type: 'video/mp4' });
+    return await faststartMp4(new File([blob], name, { type: 'video/mp4' }));
   } catch {
     return file;
   } finally {

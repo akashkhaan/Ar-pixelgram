@@ -41,7 +41,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 @CapacitorPlugin(name = "StoryVideo")
 public class StoryVideoPlugin extends Plugin {
     private static final int TARGET_SHORT_SIDE = 720;
-    private static final int TARGET_BITRATE = 2_500_000;
+    private static final int TARGET_BITRATE = 1_800_000;
     private static final long TIMEOUT_MS = 15 * 60_000L;
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
