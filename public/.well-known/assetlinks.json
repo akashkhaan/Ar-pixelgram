@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.arpixelgram.app",
+      "sha256_cert_fingerprints": [
+        "A8:2E:DC:BC:38:5F:02:69:AB:68:98:41:9D:1B:C3:51:B8:0C:E8:8E:65:1B:9D:4F:60:03:16:EF:76:DE:F8:A1"
+      ]
+    }
+  }
+]

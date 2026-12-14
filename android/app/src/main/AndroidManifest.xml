@@ -25,6 +25,24 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- pixelgram.cv ka reel / post / video / profile link: app phone me ho to
+                 seedha app me wahi cheez khule, warna browser me (assetlinks.json se verify). -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="pixelgram.cv" />
+                <data android:pathPrefix="/s/" />
+                <data android:pathPrefix="/reels" />
+                <data android:pathPrefix="/reel/" />
+                <data android:pathPrefix="/post/" />
+                <data android:pathPrefix="/posts/" />
+                <data android:pathPrefix="/videos/" />
+                <data android:pathPrefix="/video/" />
+                <data android:pathPrefix="/profile/" />
+            </intent-filter>
+
         </activity>
 
         <service

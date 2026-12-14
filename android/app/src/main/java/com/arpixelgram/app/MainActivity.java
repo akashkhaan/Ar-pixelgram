@@ -139,11 +139,33 @@ public class MainActivity extends BridgeActivity {
         runOnUiThread(this::flushPendingWebEvents);
     }
 
+    /**
+     * pixelgram.cv ka link (WhatsApp / Facebook / Instagram se) app me khula:
+     * notification tap jaisa hi "open" event bhejte hain, web wahi page khol deta hai.
+     */
+    private void handleLinkIntent(Intent intent) {
+        if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction())) return;
+        Uri data = intent.getData();
+        if (data == null || !"pixelgram.cv".equalsIgnoreCase(data.getHost())) return;
+        String path = data.getEncodedPath();
+        if (path == null || !path.startsWith("/")) return;
+        String query = data.getEncodedQuery();
+        String url = query != null && !query.isEmpty() ? path + "?" + query : path;
+        pendingNotificationAction = "{"
+            + "\"action\":\"open\","
+            + "\"url\":" + jsString(url) + ","
+            + "\"ts\":" + System.currentTimeMillis()
+            + "}";
+        lastNotificationAction = pendingNotificationAction;
+        runOnUiThread(this::flushPendingWebEvents);
+    }
+
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
         handleNotificationIntent(intent);
+        handleLinkIntent(intent);
     }
 
     @Override
@@ -233,6 +255,7 @@ public class MainActivity extends BridgeActivity {
         ensureRuntimePermissions();
         initFirebaseMessaging();
         handleNotificationIntent(getIntent());
+        handleLinkIntent(getIntent());
     }
 
     @Override
