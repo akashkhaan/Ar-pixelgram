@@ -24,8 +24,6 @@ import {
   Play,
   Scissors,
   Flag,
-  Volume2,
-  VolumeX,
   Maximize,
   Minimize,
 } from 'lucide-react';
@@ -242,7 +240,6 @@ const WatchVideoPage: React.FC = () => {
 
   // Custom player controls (new design)
   const [playing, setPlaying] = useState(false);
-  const [playerMuted, setPlayerMuted] = useState(false);
   const [playerTime, setPlayerTime] = useState(0);
   const [playerDuration, setPlayerDuration] = useState(0);
   const [seekFx, setSeekFx] = useState<{ side: -1 | 1; secs: number; key: number } | null>(null);
@@ -575,10 +572,10 @@ const WatchVideoPage: React.FC = () => {
 
   // Fullscreen me video chal raha ho to 2 sec baad controls gayab.
   useEffect(() => {
-    if (!isFs || !playing || !ctlVisible || scrubPct !== null) return;
+    if (!playing || !ctlVisible || scrubPct !== null) return;
     const t = window.setTimeout(() => setCtlVisible(false), 2000);
     return () => window.clearTimeout(t);
-  }, [isFs, playing, ctlVisible, scrubPct, ctlPoke]);
+  }, [playing, ctlVisible, scrubPct, ctlPoke]);
 
   // Browser ka fullscreen Esc/back se band ho to player bhi chhota ho jaye.
   useEffect(() => {
@@ -722,13 +719,6 @@ const WatchVideoPage: React.FC = () => {
     else el.pause();
   };
 
-  const toggleMute = () => {
-    const el = videoRef.current;
-    if (!el) return;
-    el.muted = !el.muted;
-    setPlayerMuted(el.muted);
-  };
-
   const toggleFullscreen = () => {
     if (isFs) navigate(-1);
     else navigate(`${location.pathname}${location.search}`, { state: { ...((location.state as object) || {}), pgvFs: true } });
@@ -741,7 +731,7 @@ const WatchVideoPage: React.FC = () => {
 
   // Single tap: fullscreen me controls chhupe hon to sirf dikhao, warna play/pause.
   const singleTap = () => {
-    if (isFs && !ctlVisible) {
+    if (!ctlVisible) {
       pokeControls();
       return;
     }
@@ -975,7 +965,7 @@ const WatchVideoPage: React.FC = () => {
       {/* 1. VIDEO PLAYER */}
       <div
         ref={playerBoxRef}
-        className={`pgv-player w-full ${isFs ? 'pgv-fs' : ''} ${isFs && fsRotate ? 'pgv-fs-rot' : ''} ${isFs && fsFill ? 'pgv-fill' : ''} ${isFs && !ctlVisible && scrubPct === null ? 'pgv-hidectl' : ''}`}
+        className={`pgv-player w-full ${isFs ? 'pgv-fs' : ''} ${isFs && fsRotate ? 'pgv-fs-rot' : ''} ${isFs && fsFill ? 'pgv-fill' : ''} ${!ctlVisible && scrubPct === null ? 'pgv-hidectl' : ''}`}
       >
         {useAdopted ? (
           <div ref={slotRef} style={{ display: 'contents' }} />
@@ -1002,7 +992,6 @@ const WatchVideoPage: React.FC = () => {
           onLoadedMetadata={(e) => {
             const el = e.currentTarget;
             setPlayerDuration(el.duration || 0);
-            setPlayerMuted(el.muted);
             // Mini player se khula ho to usi pal ke second se chalu.
             const m = getMiniPlayer();
             if (m && m.video.id === video.id && m.el.currentTime > 0) {
@@ -1014,8 +1003,11 @@ const WatchVideoPage: React.FC = () => {
               startAtAppliedRef.current = video.id;
               el.currentTime = startAt;
             }
+            // Doosri video khulte hi apne aap chalu.
+            if (el.paused) void el.play().catch(() => {});
+            setCtlVisible(true);
+            setCtlPoke((n) => n + 1);
           }}
-          onVolumeChange={(e) => setPlayerMuted(e.currentTarget.muted)}
         />
         )}
         <div
@@ -1058,9 +1050,6 @@ const WatchVideoPage: React.FC = () => {
             {isFs && playerDuration > 0 ? ` / ${formatDuration(Math.floor(playerDuration))}` : ''}
           </span>
           <span className="sp" />
-          <button onClick={toggleMute} aria-label={playerMuted ? 'Unmute' : 'Mute'}>
-            {playerMuted ? <VolumeX className="w-[22px] h-[22px]" /> : <Volume2 className="w-[22px] h-[22px]" />}
-          </button>
           <button onClick={toggleFullscreen} aria-label={isFs ? 'Exit fullscreen' : 'Fullscreen'}>
             {isFs ? <Minimize className="w-[22px] h-[22px]" /> : <Maximize className="w-[22px] h-[22px]" />}
           </button>
@@ -1252,9 +1241,6 @@ const WatchVideoPage: React.FC = () => {
                     ) : (
                       <LazyVideoThumb url={r.video_url} alt={r.title} />
                     )}
-                    <div className="pgv-pl">
-                      <Play className="w-6 h-6 fill-white text-white" />
-                    </div>
                     {r.duration_sec && <div className="pgv-dur">{formatDuration(r.duration_sec)}</div>}
                     {r.visibility === 'private' && (
                       <div className="pgv-priv">

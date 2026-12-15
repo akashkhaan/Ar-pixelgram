@@ -2668,14 +2668,14 @@
 .pgv-big.hide{opacity:0;transform:scale(1.5)}
 .pgv-ctl{position:absolute;z-index:5;left:16px;right:12px;bottom:20px;display:flex;align-items:center;gap:14px;font-size:13px;font-weight:700;color:#fff}
 .pgv-ctl .sp{flex:1}.pgv-ctl button{color:#fff;display:grid;place-items:center;width:28px;height:28px}
-.pgv-trk{position:absolute;z-index:6;left:16px;right:16px;bottom:0;height:24px;touch-action:none;cursor:pointer;transition:opacity .25s}
-.pgv-trkbar{position:absolute;left:0;right:0;bottom:10px;height:5px;border-radius:5px;background:rgba(255,255,255,.3);overflow:hidden}
+.pgv-trk{position:absolute;z-index:6;left:0;right:0;bottom:0;height:16px;touch-action:none;cursor:pointer;transition:opacity .25s}
+.pgv-trkbar{position:absolute;left:0;right:0;bottom:0;height:3px;border-radius:0;background:rgba(255,255,255,.3);overflow:hidden}
 .pgv-trkfill{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--g3),var(--g2))}
 .pgv-trktip{position:absolute;bottom:26px;transform:translateX(-50%);padding:4px 10px;border-radius:10px;background:rgba(0,0,0,.72);color:#fff;font-size:13px;font-weight:700;white-space:nowrap;pointer-events:none}
 .pgv-ctl{transition:opacity .25s}
 .pgv-ctl .pgv-time{flex:none;white-space:nowrap}
 .pgv-player::after{transition:opacity .25s}
-.pgv-player.pgv-hidectl::after,.pgv-player.pgv-hidectl .pgv-ctl,.pgv-player.pgv-hidectl .pgv-trk{opacity:0;pointer-events:none}
+.pgv-player.pgv-hidectl::after,.pgv-player.pgv-hidectl .pgv-ctl{opacity:0;pointer-events:none}
 .pgv-player.pgv-fs .pgv-tap{touch-action:none}
 .pgv-player.pgv-fill video{object-fit:cover}
 .pgv-fillhint{position:absolute;z-index:7;left:50%;top:18%;transform:translateX(-50%);padding:7px 14px;border-radius:14px;background:rgba(0,0,0,.65);color:#fff;font-size:13px;font-weight:700;pointer-events:none;animation:pgvHint 1.1s ease forwards}
@@ -2739,7 +2739,6 @@
 .pgv-th img,.pgv-th video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .pgv-rc:active .pgv-th{transform:scale(.96)}
 .pgv-th::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 40%,rgba(0,0,0,.6))}
-.pgv-pl{position:absolute;z-index:2;left:50%;top:50%;width:54px;height:54px;margin:-27px;border-radius:50%;background:rgba(255,255,255,.2);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.4);display:grid;place-items:center}
 .pgv-dur{position:absolute;right:12px;bottom:12px;z-index:3;background:rgba(0,0,0,.72);padding:5px 10px;border-radius:10px;font-weight:700;font-size:13px;color:#fff}
 .pgv-priv{position:absolute;left:12px;top:12px;z-index:3;display:flex;align-items:center;gap:4px;background:rgba(0,0,0,.72);padding:4px 9px;border-radius:10px;font-weight:700;font-size:12px;color:#fff}
 .pgv-ri{display:flex;gap:12px;align-items:flex-start;padding:12px 12px 0}
@@ -2822,7 +2821,6 @@
 @keyframes pgvMiniIn{from{opacity:0;transform:translateY(40px) scale(.9)}to{opacity:1;transform:none}}
 .pgv-swipe{transition:transform .22s cubic-bezier(.2,.9,.2,1),opacity .22s}
 /* Smooth scroll: list cards ka play button bina blur, door wale cards render skip */
-.pgv-pl{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgba(0,0,0,.35)}
 .pgv-lcard{content-visibility:auto;contain-intrinsic-size:auto 330px}
 .pgv-mini-ui,.pgv-mini-tap{position:absolute;inset:0}
 .pgv-mini-tap{cursor:pointer}
