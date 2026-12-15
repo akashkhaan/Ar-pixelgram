@@ -219,7 +219,7 @@ const FeedPostCard: React.FC<FeedPostCardProps> = ({ post }) => {
         className={`pgf-post${seen ? ' in' : ''}`}
         onClick={handleCardClick}
       >
-        <div className="pgf-art">
+        <div className={`pgf-art${isVideo ? ' pgf-art-video' : ''}`}>
           {isVideo ? (
             <video
               ref={videoRef}

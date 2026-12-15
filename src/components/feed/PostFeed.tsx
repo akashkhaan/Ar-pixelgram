@@ -53,7 +53,7 @@ const PostFeed: React.FC<PostFeedProps> = ({ posts }) => {
         // Screen se bahut door wale cards ko chhodo.
         if (r.bottom < -vh || r.top > vh * 2) return;
         const art = c.querySelector<HTMLElement>('.pgf-art');
-        if (art) art.style.transform = `translate3d(0,${(r.top + r.height / 2 - vh / 2) * -0.06}px,0)`;
+        if (art && !art.classList.contains('pgf-art-video')) art.style.transform = `translate3d(0,${(r.top + r.height / 2 - vh / 2) * -0.06}px,0)`;
         const next = rects[i + 1];
         const p = next ? Math.min(1, Math.max(0, 1 - (next.top - st) / (heights[i] || 1))) : 0;
         const tf = p > 0 ? `translate3d(0,${-18 * p}px,0) scale(${1 - 0.14 * p})` : '';
