@@ -27,6 +27,10 @@ const REGION = (ENDPOINT.match(/^s3\.([a-z0-9-]+)\.backblazeb2\.com$/i) || [])[1
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
 const CLEANUP_TOKEN = (Deno.env.get('B2_CLEANUP_TOKEN') ?? '').trim();
+// Cloudflare media cache (media.pixelgram.cv). Sirf ye Worker (secret header ke saath) signed B2 link pata hai;
+// baaki sab (purane APK, web, link previews) ko Cloudflare par bhej dete hain, taaki B2 ki daily limit na khatam ho.
+const EDGE_TOKEN = (Deno.env.get('MEDIA_EDGE_TOKEN') ?? '').trim();
+const MEDIA_CDN = 'https://media.pixelgram.cv/';
 
 const PLAY_TTL = 6 * 60 * 60;
 const UPLOAD_TTL = 6 * 60 * 60;
@@ -94,6 +98,13 @@ Deno.serve(async (req) => {
   if ((req.method === 'GET' || req.method === 'HEAD') && rest) {
     const key = decodeURIComponent(rest);
     if (!KEY_RE.test(key)) return json({ error: 'Not found' }, 404);
+    const fromEdge = EDGE_TOKEN.length >= 32 && req.headers.get('x-pixelgram-edge') === EDGE_TOKEN;
+    if (!fromEdge && EDGE_TOKEN.length >= 32) {
+      return new Response(null, {
+        status: 302,
+        headers: { ...cors, Location: MEDIA_CDN + key, 'Cache-Control': 'public, max-age=86400' },
+      });
+    }
     return new Response(null, {
       status: 302,
       headers: { ...cors, Location: await presign('GET', key, PLAY_TTL), 'Cache-Control': 'public, max-age=18000' },
