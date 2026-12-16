@@ -1220,7 +1220,7 @@ const CreateReelPage: React.FC = () => {
               <video
                 ref={editVideoRef}
                 src={mediaPreview}
-                className="h-full w-full object-contain bg-black"
+                className="h-full w-full object-cover bg-black"
                 autoPlay
                 playsInline
                 loop

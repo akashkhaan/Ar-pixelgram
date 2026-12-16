@@ -42,5 +42,3 @@
 - Story uploads show progress only in StoryUploadBubbles beside the story plus; animate toward reported progress and allow 100 only after publishing succeeds, so fast uploads remain visible without delaying the upload. Other upload kinds retain their floating banner.
 
 - Keep video presentation refinements scoped to pgv styles and list spacing; preserve existing playback, action handlers and assistant behavior.
-
-- Show the full original video frame in reel playback and upload previews; video post artwork stays inside its card without photo parallax, and mini playback uses contain. Preserve photo styling and explicit fullscreen fill controls.

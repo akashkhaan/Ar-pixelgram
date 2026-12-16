@@ -2812,7 +2812,7 @@
 
 /* ── YouTube jaisa mini player (app me kahin bhi video chalta rahe) ── */
 .pgv-mini{position:fixed;z-index:70;right:12px;bottom:calc(84px + env(safe-area-inset-bottom,0px));width:min(46vw,230px);aspect-ratio:16/9;border-radius:14px;overflow:hidden;background:#000;box-shadow:0 12px 30px rgba(0,0,0,.45),0 0 0 1px rgba(255,255,255,.12);animation:pgvMiniIn .28s cubic-bezier(.2,.9,.2,1) both;-webkit-tap-highlight-color:transparent;transform:translateZ(0)}
-.pgv-mini video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}
+.pgv-mini video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
 .pgv-mini-shade{position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.45),transparent 45%)}
 .pgv-mini-btn{position:absolute;top:6px;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;color:#fff;background:rgba(0,0,0,.5)}
 .pgv-mini-btn.l{left:6px}.pgv-mini-btn.r{right:6px}
