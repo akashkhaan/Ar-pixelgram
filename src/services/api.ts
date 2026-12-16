@@ -1872,6 +1872,22 @@ export async function reportPost(post: { id: string; user_id: string }, reason: 
   if (error) throw error;
 }
 
+export const VIDEO_REPORT_REASONS = REEL_REPORT_REASONS.map(r => r.replace(/reel/gi, 'video'));
+
+export async function reportVideo(video: { id: string; user_id: string }, reason: string): Promise<void> {
+  const { data: { session } } = await supabase.auth.getSession();
+  const { error } = await supabase.from('reports').insert({
+    reporter_id: session?.user?.id,
+    reported_user_id: video.user_id,
+    report_type: 'post',
+    target_id: video.id,
+    reason: `Video report: ${reason}`,
+    description: `video_id: ${video.id}`,
+    status: 'pending',
+  });
+  if (error) throw error;
+}
+
 // ===================== REEL COMMENTS =====================
 export interface ReelComment {
   id: string;

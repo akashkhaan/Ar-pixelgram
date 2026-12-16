@@ -51,7 +51,11 @@ import {
   getFollowStatus,
   getFollowersCount,
   createNotification,
+  reportVideo,
+  VIDEO_REPORT_REASONS,
 } from '@/services/api';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
 import { openMiniPlayer, closeMiniPlayer, getMiniPlayer, takeMiniElement, disposeVideoElement, skipNextMiniAnim } from '@/lib/miniPlayer';
 import InstagramShareSheet from '@/components/common/InstagramShareSheet';
 import { getCommentLikeStates, toggleCommentLike, type CommentLikeState } from '@/services/commentLikes';
@@ -209,6 +213,10 @@ const WatchVideoPage: React.FC = () => {
   const [disliked, setDisliked] = useState(false);
   const [likesCount, setLikesCount] = useState(0);
   const [isSaved, setIsSaved] = useState(false);
+  // Report — reels/post jaisa: problem chuno, phir bhejo
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportReason, setReportReason] = useState('');
+  const [reporting, setReporting] = useState(false);
   const [downloading, setDownloading] = useState(false);
 
   // Channel & follow state (real Follow system linked to Supabase follows table)
@@ -1261,7 +1269,11 @@ const WatchVideoPage: React.FC = () => {
             </button>
 
             <button
-              onClick={() => toast.success('Video report ho gaya. Review team ise check karegi.')}
+              onClick={() => {
+                if (!user) { toast.error('Report karne ke liye login karein'); return; }
+                setReportReason('');
+                setReportOpen(true);
+              }}
               className="pgv-btn"
             >
               <Flag className="w-[18px] h-[18px]" />
@@ -1523,6 +1535,50 @@ const WatchVideoPage: React.FC = () => {
           </div>
         </>
       )}
+
+      <Dialog open={reportOpen} onOpenChange={setReportOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Report video</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">Is video me kya problem hai?</p>
+          <div className="flex flex-col gap-2">
+            {VIDEO_REPORT_REASONS.map(reason => (
+              <button
+                key={reason}
+                type="button"
+                onClick={() => setReportReason(reason)}
+                className={`rounded-xl border px-3 py-2.5 text-left text-sm transition-colors ${reportReason === reason ? 'border-destructive bg-destructive/10 text-destructive font-semibold' : 'border-border hover:bg-muted'}`}
+              >
+                {reason}
+              </button>
+            ))}
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setReportOpen(false)}>Cancel</Button>
+            <Button
+              variant="destructive"
+              disabled={!reportReason || reporting}
+              onClick={async () => {
+                if (!reportReason || !video) return;
+                setReporting(true);
+                try {
+                  await reportVideo(video, reportReason);
+                  toast.success('Report bhej di gayi. Shukriya!');
+                  setReportOpen(false);
+                  setReportReason('');
+                } catch {
+                  toast.error('Report nahi bheji ja saki');
+                } finally {
+                  setReporting(false);
+                }
+              }}
+            >
+              {reporting ? 'Sending...' : 'Report'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* 10. REELS-STYLE INSTAGRAM SHARE SHEET (for Videos!) */}
       <InstagramShareSheet

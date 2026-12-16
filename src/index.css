@@ -2839,5 +2839,6 @@
 /* Poore app me: button/link dabate hi turant chale (double-tap zoom ka intezaar nahi), aur scroll smooth */
 a,button,[role="button"],label,summary,input,select,textarea{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 html,body{-webkit-tap-highlight-color:transparent}
-main.overflow-y-auto{-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain}
+/* overscroll-behavior:contain yahan mat lagana — People jaise pages ka scroll band ho jata tha */
+main.overflow-y-auto{-webkit-overflow-scrolling:touch}
 img{-webkit-user-drag:none}
