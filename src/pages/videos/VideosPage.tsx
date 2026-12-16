@@ -1,7 +1,7 @@
 import { readScreenCache, writeScreenCache } from '@/lib/screenCache';
 import LazyVideoThumb from '@/components/videos/LazyVideoThumb';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import MobileLayout from '@/components/layouts/MobileLayout';
 import GlassSearch from '@/components/common/GlassSearch';
 import { Button } from '@/components/ui/button';
@@ -34,6 +34,8 @@ interface SpeechRecognitionLike {
 /** वीडियो — apne users ke upload kiye gaye video (gaana, comedy, film) search + play. */
 const VideosPage: React.FC = () => {
   const navigate = useNavigate();
+  // List peeche bani rehti hai; video khula ho to time wali patti ke peeche mat jao.
+  const onList = useLocation().pathname.replace(/\/+$/, '') === '/videos';
   const [searchParams] = useSearchParams();
   // Video ke title me #hashtag dabane par yahan wahi hashtag search hota hai.
   const [query, setQuery] = useState(() => searchParams.get('q') || '');
@@ -102,7 +104,7 @@ const VideosPage: React.FC = () => {
   return (
     <MobileLayout
       autoHideNav
-      statusBarOverlay
+      statusBarOverlay={onList}
       headerAction={
         <GlassSearch
           placeholder="गाना, film, comedy — कुछ भी खोजें…"

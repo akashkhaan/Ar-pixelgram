@@ -58,9 +58,9 @@ const PostFeed: React.FC<PostFeedProps> = ({ posts }) => {
         const p = next ? Math.min(1, Math.max(0, 1 - (next.top - st) / (heights[i] || 1))) : 0;
         const tf = p > 0 ? `translate3d(0,${-18 * p}px,0) scale(${1 - 0.14 * p})` : '';
         if (c.style.transform !== tf) c.style.transform = tf;
-        // Blur filter har frame bahut bhaari tha — sirf halka andhera (brightness) rakha.
-        const fl = p > 0 ? `brightness(${(1 - 0.6 * p).toFixed(3)})` : '';
-        if (c.style.filter !== fl) c.style.filter = fl;
+        // Andhera ab upar ki parat ki opacity se (GPU) — photo har frame dobara paint nahi hoti.
+        const dim = p > 0 ? (0.6 * p).toFixed(3) : '0';
+        if (c.style.getPropertyValue('--pgf-dim') !== dim) c.style.setProperty('--pgf-dim', dim);
         const covered = p > 0.6 ? '1' : '0';
         if (c.dataset.covered !== covered) {
           c.dataset.covered = covered;

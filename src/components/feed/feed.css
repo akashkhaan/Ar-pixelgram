@@ -136,3 +136,6 @@
 .pgf .pgf-mus,.pgf .pgf-ab{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(0,0,0,.3)}
 .pgf-ring,.pgf .pgf-more button{-webkit-backdrop-filter:none;backdrop-filter:none}
 .pgf-post{will-change:transform}
+
+/* Card dhakne par andhera: filter ki jagah opacity wali parat (scroll halka) */
+.pgf-post::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;background:#000;opacity:var(--pgf-dim,0);will-change:opacity}
