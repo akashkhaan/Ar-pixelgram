@@ -1537,7 +1537,8 @@ const WatchVideoPage: React.FC = () => {
       )}
 
       <Dialog open={reportOpen} onOpenChange={setReportOpen}>
-        <DialogContent className="max-w-sm">
+        {/* Video page z-index 55 par hai; popup uske upar rahe warna screen atak jaati hai */}
+        <DialogContent className="max-w-sm z-[95]" overlayClassName="z-[94]">
           <DialogHeader>
             <DialogTitle>Report video</DialogTitle>
           </DialogHeader>
