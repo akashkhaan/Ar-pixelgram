@@ -20,6 +20,13 @@ type Listener = (jobs: UploadJob[]) => void;
 const jobs = new Map<string, UploadJob>();
 const listeners = new Set<Listener>();
 const notifiedAt = new Map<string, number>();
+/** Android background service khud notification dikhata hai — inke liye dusra notification nahi. */
+const nativeOwned = new Set<string>();
+
+export function setUploadNativeOwned(id: string, owned: boolean) {
+  if (owned) nativeOwned.add(id);
+  else nativeOwned.delete(id);
+}
 
 function snapshot(): UploadJob[] {
   return Array.from(jobs.values()).sort((a, b) => a.id.localeCompare(b.id));
@@ -121,6 +128,7 @@ async function notifyOnPhone(job: UploadJob) {
 }
 
 function maybeNotify(job: UploadJob) {
+  if (nativeOwned.has(job.id)) return;
   const previous = notifiedAt.get(job.id) ?? -15;
   // Notify at start (0-5%), steps of 5-10%, >=95%, and on finish/error
   if (
@@ -169,8 +177,10 @@ export function startUpload(
   thumbnailUrl?: string,
   thumbnailType?: 'image' | 'video',
   initialProgress = 0,
+  ownedByNative = false,
 ): string {
   const id = `${kind}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  if (ownedByNative) nativeOwned.add(id);
   const progress = Math.max(0, Math.min(100, Math.round(initialProgress)));
   const startedAt = Date.now();
   const job: UploadJob = { id, kind, label, progress, status: 'uploading', thumbnailUrl, thumbnailType, startedAt };
@@ -217,6 +227,7 @@ export function finishUpload(id: string, error?: string, openUrl?: string) {
   window.setTimeout(() => {
     jobs.delete(id);
     notifiedAt.delete(id);
+    nativeOwned.delete(id);
     emit();
   }, error ? 8000 : 5000);
 }

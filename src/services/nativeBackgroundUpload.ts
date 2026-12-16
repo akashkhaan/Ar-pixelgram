@@ -2,7 +2,7 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
 import { supabase } from '@/db/supabase';
 import type { PersistentUploadJob } from './persistentUploadQueue';
 import { nativeUploadPayload } from './nativeUploadPayload';
-import { doneUrlFor, startUpload, updateUpload, finishUpload } from './uploadManager';
+import { doneUrlFor, startUpload, updateUpload, finishUpload, setUploadNativeOwned } from './uploadManager';
 import { notifyFollowersOfNewContent } from './api';
 import { b2MediaUrl, makeB2Key } from './b2Upload';
 
@@ -60,6 +60,7 @@ export async function startNativeBackgroundUpload(job: PersistentUploadJob, exis
   const coverUrl = job.coverBlob ? b2MediaUrl(b2CoverKey) : null;
   const recordId = crypto.randomUUID();
   const publishing = nativeUploadPayload(job, publicUrl, coverUrl, recordId);
+  if (existingUiId) setUploadNativeOwned(existingUiId, true);
   await NativeUpload.prepare({ id, persistentJobId: job.id, userId: job.userId, kind: job.kind,
     label: job.label, base, apikey: import.meta.env.VITE_SUPABASE_ANON_KEY,
     accessToken: session.access_token, refreshToken: session.refresh_token,
@@ -73,9 +74,10 @@ export async function startNativeBackgroundUpload(job: PersistentUploadJob, exis
     await NativeUpload.enqueue({ id });
   } catch (error) {
     await NativeUpload.acknowledge({ id }).catch(() => {});
+    if (existingUiId) setUploadNativeOwned(existingUiId, false);
     throw error;
   }
-  uiIds.set(id, existingUiId || startUpload(job.kind, job.label));
+  uiIds.set(id, existingUiId || startUpload(job.kind, job.label, undefined, undefined, 0, true));
   installNativeUploadObserver();
   const result = new Promise<string>((resolve, reject) => callbacks.set(id, { resolve, reject }));
   void reconcileNativeUploads().catch(() => {});
@@ -99,7 +101,7 @@ async function readNativeUploads(): Promise<Set<string>> {
       if (job.userId !== userId) continue;
       claimed.add(job.persistentJobId);
       if (job.status === 'staging') continue;
-      const uiId = uiIds.get(job.id) || startUpload(job.kind, job.label, undefined, undefined, job.progress);
+      const uiId = uiIds.get(job.id) || startUpload(job.kind, job.label, undefined, undefined, job.progress, true);
       uiIds.set(job.id, uiId);
       if (job.status === 'queued' || job.status === 'uploading') {
         updateUpload(uiId, job.progress);

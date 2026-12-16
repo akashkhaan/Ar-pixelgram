@@ -40,6 +40,8 @@ public class BackgroundUploadService extends Service {
     }
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         latestStartId = startId;
+        // App ka pehle wala "Uploading" notification hatao — sirf ye ek notification rahe.
+        UploadNotificationReceiver.clearIfActive(this);
         Notification n = notification("Pixelgram • Uploading", 0, false, "Preparing upload", "/profile");
         if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIFICATION_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
         else startForeground(NOTIFICATION_ID, n);
@@ -97,8 +99,8 @@ public class BackgroundUploadService extends Service {
                 : "post".equals(last.optString("kind")) ? "/post/" + last.optString("recordId") : "/stories";
             stopForeground(STOP_FOREGROUND_DETACH);
             getSystemService(NotificationManager.class).notify(NOTIFICATION_ID, notification(
-                success ? "Pixelgram • Upload complete" : "Pixelgram • Upload failed", 100, true,
-                success ? last.optString("label") + " share ho gaya" : last.optString("error"), success ? url : "/profile"));
+                success ? "Pixelgram • Upload Complete! 🎉" : "Pixelgram • Upload failed", 100, true,
+                success ? last.optString("label") + " successfully share ho gaya! ✅" : last.optString("error"), success ? url : "/profile"));
         } else stopForeground(STOP_FOREGROUND_REMOVE);
         stopSelfResult(startId);
     }
