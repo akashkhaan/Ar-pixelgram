@@ -52,7 +52,7 @@ import {
   getFollowersCount,
   createNotification,
 } from '@/services/api';
-import { openMiniPlayer, closeMiniPlayer, getMiniPlayer, takeMiniElement, disposeVideoElement } from '@/lib/miniPlayer';
+import { openMiniPlayer, closeMiniPlayer, getMiniPlayer, takeMiniElement, disposeVideoElement, skipNextMiniAnim } from '@/lib/miniPlayer';
 import InstagramShareSheet from '@/components/common/InstagramShareSheet';
 import { getCommentLikeStates, toggleCommentLike, type CommentLikeState } from '@/services/commentLikes';
 import { notifyMentions } from '@/lib/mentions';
@@ -233,7 +233,10 @@ const WatchVideoPage: React.FC = () => {
   const keepElRef = useRef<HTMLVideoElement | null>(null);
   const videoDataRef = useRef<AppVideo | null>(null);
   const startAtAppliedRef = useRef<string | null>(null);
-  const swipeRef = useRef<{ x0: number; y0: number; dy: number; active: boolean; on: boolean }>({ x0: 0, y0: 0, dy: 0, active: false, on: false });
+  const swipeRef = useRef<{
+    x0: number; y0: number; dy: number; active: boolean; on: boolean;
+    p: number; tx: number; ty: number; s: number; span: number; lastY: number; lastT: number; vy: number; busy: boolean;
+  }>({ x0: 0, y0: 0, dy: 0, active: false, on: false, p: 0, tx: 0, ty: 0, s: 1, span: 1, lastY: 0, lastT: 0, vy: 0, busy: false });
   const viewCountedRef = useRef<string | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const playerBoxRef = useRef<HTMLDivElement | null>(null);
@@ -800,38 +803,91 @@ const WatchVideoPage: React.FC = () => {
     p.hintTimer = window.setTimeout(() => setFillHint(null), 1100);
   };
 
-  // Player ko ungli se neeche khinchne par page chhota hokar mini player ban jata hai.
+  // YouTube jaisa: player ungli ke saath chhota hota jata hai aur seedha mini box ki jagah pahunchta hai.
+  // Peeche videos list pehle se bani rehti hai, isliye white screen nahi aati.
+  const applySwipe = (p: number) => {
+    const root = rootRef.current;
+    const sw = swipeRef.current;
+    if (!root) return;
+    sw.p = p;
+    const sc = 1 - p * (1 - sw.s);
+    root.style.transform = `translate3d(${p * sw.tx}px,${p * sw.ty}px,0) scale(${sc})`;
+    root.style.setProperty('--pgv-fade', String(Math.max(0, 1 - p * 1.8)));
+    const box = playerBoxRef.current;
+    if (box) box.style.borderRadius = `${(p * 14) / sc}px`;
+  };
+
+  const resetSwipe = () => {
+    const root = rootRef.current;
+    if (root) {
+      root.classList.remove('pgv-drag', 'pgv-swipe');
+      root.style.transform = '';
+      root.style.removeProperty('--pgv-fade');
+    }
+    if (playerBoxRef.current) playerBoxRef.current.style.borderRadius = '';
+  };
+
   const onSwipeStart = (e: React.TouchEvent<HTMLDivElement>) => {
     const sw = swipeRef.current;
-    sw.active = !isFs && e.touches.length === 1;
+    sw.active = !isFs && !sw.busy && e.touches.length === 1;
     sw.on = false;
     sw.dy = 0;
     if (!sw.active) return;
     sw.x0 = e.touches[0].clientX;
     sw.y0 = e.touches[0].clientY;
+    sw.lastY = sw.y0;
+    sw.lastT = performance.now();
+    sw.vy = 0;
   };
 
   const onSwipeMove = (e: React.TouchEvent<HTMLDivElement>) => {
     const sw = swipeRef.current;
     if (!sw.active || e.touches.length !== 1) return;
+    const y = e.touches[0].clientY;
     const dx = e.touches[0].clientX - sw.x0;
-    const dy = e.touches[0].clientY - sw.y0;
+    const dy = y - sw.y0;
     if (!sw.on) {
-      if (Math.abs(dy) < 10) return;
+      if (Math.abs(dy) < 8) return;
       if (dy < 0 || Math.abs(dx) > Math.abs(dy)) {
         sw.active = false;
         return;
       }
-      sw.on = true;
-    }
-    sw.dy = Math.max(0, dy);
-    pinchRef.current.until = Date.now() + 500;
-    const root = rootRef.current;
-    if (root) {
+      const root = rootRef.current;
+      const box = playerBoxRef.current;
+      if (!root || !box) {
+        sw.active = false;
+        return;
+      }
+      // Mini box kahan aayega — wahi target
+      const r = box.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const miniW = Math.min(vw * 0.46, 230);
+      const miniH = (miniW * 9) / 16;
+      const probe = document.createElement('div');
+      probe.style.cssText = 'position:fixed;bottom:0;height:env(safe-area-inset-bottom,0px);visibility:hidden;pointer-events:none';
+      document.body.appendChild(probe);
+      const safeB = probe.getBoundingClientRect().height || 0;
+      probe.remove();
+      sw.s = miniW / Math.max(1, r.width);
+      const targetX = vw - 12 - miniW;
+      const targetY = vh - 84 - safeB - miniH;
+      sw.tx = targetX - sw.s * r.left;
+      sw.ty = targetY - sw.s * r.top;
+      sw.span = Math.max(120, targetY - r.top);
       root.classList.remove('pgv-swipe');
-      root.style.transform = `translate3d(0,${sw.dy}px,0) scale(${1 - Math.min(0.15, sw.dy / 2400)})`;
-      root.style.opacity = `${1 - Math.min(0.5, sw.dy / 900)}`;
+      root.classList.add('pgv-drag');
+      sw.on = true;
+      sw.y0 = y; // jahan se khinchna shuru hua wahi zero
     }
+    const now = performance.now();
+    const dt = Math.max(1, now - sw.lastT);
+    sw.vy = sw.vy * 0.6 + ((y - sw.lastY) / dt) * 0.4;
+    sw.lastY = y;
+    sw.lastT = now;
+    sw.dy = Math.max(0, y - sw.y0);
+    pinchRef.current.until = Date.now() + 500;
+    applySwipe(Math.min(1, sw.dy / sw.span));
   };
 
   const onSwipeEnd = () => {
@@ -844,14 +900,28 @@ const WatchVideoPage: React.FC = () => {
     sw.active = false;
     const root = rootRef.current;
     if (!root) return;
+    const toMini = sw.p > 0.28 || (sw.vy > 0.6 && sw.p > 0.05);
+    const playing = !!videoRef.current && !videoRef.current.paused && !videoRef.current.ended;
     root.classList.add('pgv-swipe');
-    if (sw.dy > 110) {
-      root.style.transform = 'translate3d(0,70vh,0) scale(.6)';
-      root.style.opacity = '0';
-      window.setTimeout(() => goBack(), 180);
+    if (toMini) {
+      sw.busy = true;
+      applySwipe(1);
+      if (!playing) root.style.opacity = '0';
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        root.removeEventListener('transitionend', finish);
+        if (playing) skipNextMiniAnim();
+        goBack();
+      };
+      root.addEventListener('transitionend', finish);
+      window.setTimeout(finish, 260);
     } else {
-      root.style.transform = '';
-      root.style.opacity = '';
+      applySwipe(0);
+      window.setTimeout(() => {
+        if (!swipeRef.current.on) resetSwipe();
+      }, 230);
     }
   };
 
@@ -1073,7 +1143,7 @@ const WatchVideoPage: React.FC = () => {
       </div>
 
       {/* 2. SCROLLABLE DETAILS & UP NEXT FEED */}
-      <div ref={scrollContainerRef} className="flex-1 overflow-y-auto">
+      <div ref={scrollContainerRef} className="pgv-scroller flex-1 overflow-y-auto">
         <div key={video.id} className="pgv-main">
           <div className="pgv-trow" onClick={() => setDescSheetOpen(true)} role="button" tabIndex={0}>
             <h1>{renderTitle(video.title)}</h1>

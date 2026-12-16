@@ -8,6 +8,12 @@ import type { AppVideo } from '@/services/videos';
 export type MiniPlayerState = { video: AppVideo; el: HTMLVideoElement; key: number } | null;
 
 let state: MiniPlayerState = null;
+let skipAnim = false;
+
+/** Player khinch kar mini bana ho to box pehle se sahi jagah hai — dobara animation nahi. */
+export function skipNextMiniAnim() {
+  skipAnim = true;
+}
 let host: HTMLDivElement | null = null;
 let overlay: HTMLDivElement | null = null;
 const listeners = new Set<() => void>();
@@ -46,6 +52,8 @@ export function openMiniPlayer(video: AppVideo, el: HTMLVideoElement) {
   el.controls = false;
   el.playsInline = true;
   h.insertBefore(el, h.firstChild); // isi task me dobara lagaya, isliye browser video pause nahi karta
+  h.style.animation = skipAnim ? 'none' : '';
+  skipAnim = false;
   h.style.display = '';
   h.style.visibility = '';
   if (el.paused && !el.ended) void el.play().catch(() => {});

@@ -58,8 +58,7 @@ const ForgotPasswordPage = safeLazy(() => import('./pages/auth/ForgotPasswordPag
 const RegisterPage = safeLazy(() => import('./pages/auth/RegisterPage'));
 const AccountDeletedPage = safeLazy(() => import('./pages/auth/AccountDeletedPage'));
 const HomePage = safeLazy(() => import('./pages/home/HomePage'));
-const VideosPage = safeLazy(() => import('./pages/videos/VideosPage'));
-const WatchVideoPage = safeLazy(() => import('./pages/videos/WatchVideoPage'));
+const VideosHub = safeLazy(() => import('./pages/videos/VideosHub'));
 const UploadVideoPage = safeLazy(() => import('./pages/videos/UploadVideoPage'));
 const CreatePostPage = safeLazy(() => import('./pages/post/CreatePostPage'));
 const PostDetailPage = safeLazy(() => import('./pages/post/PostDetailPage'));
@@ -120,8 +119,7 @@ export const routes: RouteConfig[] = [
 
   // Main app routes (require auth)
   { name: 'Home', path: '/home', element: <HomePage /> },
-  { name: 'Videos', path: '/videos', element: <VideosPage /> },
-  { name: 'Watch Video', path: '/videos/:videoId', element: <WatchVideoPage /> },
+  { name: 'Videos', path: '/videos/*', element: <VideosHub /> },
   { name: 'Upload Video', path: '/upload-video', element: <UploadVideoPage /> },
   { name: 'Create Post', path: '/create', element: <CreatePostPage /> },
   { name: 'Post Detail', path: '/post/:id', element: <PostDetailPage /> },

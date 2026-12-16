@@ -2819,7 +2819,18 @@
 .pgv-mini-trk{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(255,255,255,.25)}
 .pgv-mini-trk b{display:block;height:100%;width:0;background:linear-gradient(90deg,#22d3ee,#ec4899)}
 @keyframes pgvMiniIn{from{opacity:0;transform:translateY(40px) scale(.9)}to{opacity:1;transform:none}}
+.pgv{z-index:55}
 .pgv-swipe{transition:transform .22s cubic-bezier(.2,.9,.2,1),opacity .22s}
+.pgv-swipe>*{transition:opacity .22s}
+.pgv-swipe .pgv-player{transition:border-radius .22s}
+/* Player khinchte waqt page ka background aur neeche ka content fade, peeche videos list dikhe */
+.pgv.pgv-drag{transform-origin:0 0;will-change:transform;background:transparent;overflow:visible}
+.pgv.pgv-drag::before{content:'';position:absolute;inset:0;z-index:-1;background:var(--bg);opacity:var(--pgv-fade,1);pointer-events:none}
+.pgv.pgv-drag>:not(.pgv-player){opacity:var(--pgv-fade,1)}
+.pgv.pgv-drag .pgv-player{box-shadow:0 12px 30px rgba(0,0,0,.45)}
+/* YouTube jaisa smooth scroll */
+.pgv-scroller{overscroll-behavior:contain;-webkit-overflow-scrolling:touch;transform:translateZ(0)}
+.pgv-rc{content-visibility:auto;contain-intrinsic-size:auto 300px}
 /* Smooth scroll: list cards ka play button bina blur, door wale cards render skip */
 .pgv-lcard{content-visibility:auto;contain-intrinsic-size:auto 330px}
 .pgv-mini-ui,.pgv-mini-tap{position:absolute;inset:0}
