@@ -338,11 +338,9 @@ const WatchVideoPage: React.FC = () => {
     const onStop = () => setPlaying(false);
     const onTime = () => setPlayerTime(el.currentTime);
     const onMeta = () => setPlayerDuration(el.duration || 0);
-    const onVol = () => setPlayerMuted(el.muted);
     setPlaying(!el.paused && !el.ended);
     setPlayerTime(el.currentTime);
     setPlayerDuration(el.duration || 0);
-    setPlayerMuted(el.muted);
     el.addEventListener('play', onPlay);
     el.addEventListener('playing', onPlay);
     el.addEventListener('pause', onStop);
@@ -350,7 +348,6 @@ const WatchVideoPage: React.FC = () => {
     el.addEventListener('timeupdate', onTime);
     el.addEventListener('loadedmetadata', onMeta);
     el.addEventListener('durationchange', onMeta);
-    el.addEventListener('volumechange', onVol);
     return () => {
       el.removeEventListener('play', onPlay);
       el.removeEventListener('playing', onPlay);
@@ -359,7 +356,6 @@ const WatchVideoPage: React.FC = () => {
       el.removeEventListener('timeupdate', onTime);
       el.removeEventListener('loadedmetadata', onMeta);
       el.removeEventListener('durationchange', onMeta);
-      el.removeEventListener('volumechange', onVol);
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
