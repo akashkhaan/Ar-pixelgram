@@ -17,6 +17,19 @@ public class BackgroundUploadService extends Service {
     static volatile boolean running;
     private static final String CHANNEL = "pixelgram_background_uploads";
     private static final int NOTIFICATION_ID = 8812;
+    /** Upload complete/fail: high-importance channel so it pops up on the phone screen. */
+    private static final String DONE_CHANNEL = "pixelgram_upload_done";
+    private static final int DONE_NOTIFICATION_ID = 8813;
+    private static final String ACTION_PROGRESS_DISMISSED = "com.arpixelgram.app.BG_UPLOAD_PROGRESS_DISMISSED";
+    private volatile Notification lastProgress;
+    private volatile boolean uploadingNow;
+    /** Upload ke beech notification swipe karne par turant wapas laga do. */
+    private final BroadcastReceiver dismissed = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) {
+            Notification n = lastProgress;
+            if (uploadingNow && n != null) getSystemService(NotificationManager.class).notify(NOTIFICATION_ID, n);
+        }
+    };
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private PowerManager.WakeLock wake;
     private volatile boolean stopped;
@@ -29,7 +42,16 @@ public class BackgroundUploadService extends Service {
         NotificationCompat.Builder n = new NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.mipmap.ic_launcher).setContentTitle(title).setContentText(body)
             .setContentIntent(pending).setOnlyAlertOnce(true).setOngoing(!terminal).setAutoCancel(terminal);
-        if (!terminal) n.setProgress(100, Math.min(99, progress), progress == 0);
+        if (!terminal) {
+            n.setProgress(100, Math.min(99, progress), progress == 0);
+            Intent gone = new Intent(ACTION_PROGRESS_DISMISSED).setPackage(getPackageName());
+            n.setDeleteIntent(PendingIntent.getBroadcast(this, NOTIFICATION_ID + 2, gone,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+            Notification built = n.build();
+            built.flags |= Notification.FLAG_NO_CLEAR | Notification.FLAG_ONGOING_EVENT;
+            lastProgress = built;
+            return built;
+        }
         return n.build();
     }
     @Override public void onCreate() {
@@ -37,9 +59,14 @@ public class BackgroundUploadService extends Service {
         running = true;
         if (Build.VERSION.SDK_INT >= 26) getSystemService(NotificationManager.class).createNotificationChannel(
             new NotificationChannel(CHANNEL, "Background media uploads", NotificationManager.IMPORTANCE_LOW));
+        if (Build.VERSION.SDK_INT >= 26) getSystemService(NotificationManager.class).createNotificationChannel(
+            new NotificationChannel(DONE_CHANNEL, "Upload complete", NotificationManager.IMPORTANCE_HIGH));
+        androidx.core.content.ContextCompat.registerReceiver(this, dismissed,
+            new IntentFilter(ACTION_PROGRESS_DISMISSED), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED);
     }
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         latestStartId = startId;
+        uploadingNow = true;
         // App ka pehle wala "Uploading" notification hatao — sirf ye ek notification rahe.
         UploadNotificationReceiver.clearIfActive(this);
         Notification n = notification("Pixelgram • Uploading", 0, false, "Preparing upload", "/profile");
@@ -97,11 +124,21 @@ public class BackgroundUploadService extends Service {
             String url = "video".equals(last.optString("kind")) ? "/videos/" + last.optString("recordId")
                 : "reel".equals(last.optString("kind")) ? "/reels?r=" + last.optString("recordId")
                 : "post".equals(last.optString("kind")) ? "/post/" + last.optString("recordId") : "/stories";
-            stopForeground(STOP_FOREGROUND_DETACH);
-            getSystemService(NotificationManager.class).notify(NOTIFICATION_ID, notification(
-                success ? "Pixelgram • Upload Complete! 🎉" : "Pixelgram • Upload failed", 100, true,
-                success ? last.optString("label") + " successfully share ho gaya! ✅" : last.optString("error"), success ? url : "/profile"));
-        } else stopForeground(STOP_FOREGROUND_REMOVE);
+            uploadingNow = false;
+            // Progress wala hatao, aur ek hi "complete" message screen par pop-up ho.
+            stopForeground(STOP_FOREGROUND_REMOVE);
+            Intent open = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            open.putExtra("notifUrl", success ? url : "/profile");
+            PendingIntent pending = PendingIntent.getActivity(this, DONE_NOTIFICATION_ID, open,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            getSystemService(NotificationManager.class).notify(DONE_NOTIFICATION_ID, new NotificationCompat.Builder(this, DONE_CHANNEL)
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setContentTitle(success ? "Pixelgram • Upload Complete! 🎉" : "Pixelgram • Upload failed")
+                .setContentText(success ? last.optString("label") + " successfully share ho gaya! ✅" : last.optString("error"))
+                .setContentIntent(pending).setAutoCancel(true)
+                .setPriority(NotificationCompat.PRIORITY_HIGH).setDefaults(NotificationCompat.DEFAULT_ALL)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC).build());
+        } else { uploadingNow = false; stopForeground(STOP_FOREGROUND_REMOVE); }
         stopSelfResult(startId);
     }
     private void progress(JSONObject job, int value) throws Exception {
@@ -297,7 +334,9 @@ public class BackgroundUploadService extends Service {
     // Android 15 data-sync limit: stop promptly, leave work durable for an explicit app return.
     public void onTimeout(int startId, int fgsType) { stopped = true; worker.shutdownNow(); stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); }
     @Override public void onDestroy() {
-        running = false; stopped = true; worker.shutdownNow(); if (wake != null && wake.isHeld()) wake.release(); super.onDestroy();
+        running = false; stopped = true; uploadingNow = false;
+        try { unregisterReceiver(dismissed); } catch (Exception ignored) {}
+        worker.shutdownNow(); if (wake != null && wake.isHeld()) wake.release(); super.onDestroy();
     }
     @Override public IBinder onBind(Intent intent) { return null; }
 }
