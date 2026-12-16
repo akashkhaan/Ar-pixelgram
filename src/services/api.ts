@@ -1858,6 +1858,20 @@ export async function reportReel(reel: Pick<Reel, 'id' | 'user_id'>, reason: str
   if (error) throw error;
 }
 
+export async function reportPost(post: { id: string; user_id: string }, reason: string): Promise<void> {
+  const { data: { session } } = await supabase.auth.getSession();
+  const { error } = await supabase.from('reports').insert({
+    reporter_id: session?.user?.id,
+    reported_user_id: post.user_id,
+    report_type: 'post',
+    target_id: post.id,
+    reason: `Post report: ${reason}`,
+    description: `post_id: ${post.id}`,
+    status: 'pending',
+  });
+  if (error) throw error;
+}
+
 // ===================== REEL COMMENTS =====================
 export interface ReelComment {
   id: string;

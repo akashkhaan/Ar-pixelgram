@@ -6,7 +6,11 @@ import { SmartImage } from '@/components/common/SmartMedia';
 import InstagramShareSheet from '@/components/common/InstagramShareSheet';
 import PhotoViewer from '@/components/common/PhotoViewer';
 import { useAuth } from '@/contexts/AuthContext';
-import { likePost, unlikePost, savePost, unsavePost, createNotification, cleanDisplayCaption } from '@/services/api';
+import { likePost, unlikePost, createNotification, cleanDisplayCaption, deletePost, reportPost, REEL_REPORT_REASONS } from '@/services/api';
+import { Flag, Share2, ThumbsDown, ThumbsUp, Trash2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import type { Post } from '@/types/types';
 import FeedCommentsSheet from './FeedCommentsSheet';
 import FeedIcon from './FeedIcon';
@@ -14,6 +18,12 @@ import './feed.css';
 
 interface FeedPostCardProps {
   post: Post;
+}
+
+const POST_REPORT_REASONS = REEL_REPORT_REASONS.map(r => r.replace(/reel/gi, 'post'));
+const NOT_INTERESTED_KEY = 'pg_not_interested_posts';
+function readNotInterested(): string[] {
+  try { return JSON.parse(localStorage.getItem(NOT_INTERESTED_KEY) || '[]'); } catch { return []; }
 }
 
 function restart(el: Element | null, ...classes: string[]) {
@@ -33,7 +43,11 @@ const FeedPostCard: React.FC<FeedPostCardProps> = ({ post }) => {
   const [liked, setLiked] = useState(post.is_liked || false);
   const [likesCount, setLikesCount] = useState(post.likes_count || 0);
   const [likeTouched, setLikeTouched] = useState(false);
-  const [saved, setSaved] = useState(post.is_saved || false);
+  const [hidden, setHidden] = useState(() => readNotInterested().includes(post.id));
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportReason, setReportReason] = useState('');
+  const [reporting, setReporting] = useState(false);
+  const isOwner = !!user && user.id === post.user_id;
   const [showComments, setShowComments] = useState(false);
   const [commentsCount, setCommentsCount] = useState(post.comments_count || 0);
   const [showShareSheet, setShowShareSheet] = useState(false);
@@ -168,16 +182,41 @@ const FeedPostCard: React.FC<FeedPostCardProps> = ({ post }) => {
     }
   };
 
-  const handleSave = async () => {
-    if (!user) return;
-    if (saved) {
-      setSaved(false);
-      await unsavePost(post.id, user.id);
-      toast.success('Removed from saved');
-    } else {
-      setSaved(true);
-      await savePost(post.id);
-      toast.success('Post saved!');
+  const handleInterested = () => {
+    toast.success('Theek hai, aapko aisi aur posts dikhayenge');
+  };
+
+  const handleNotInterested = () => {
+    const list = readNotInterested();
+    if (!list.includes(post.id)) localStorage.setItem(NOT_INTERESTED_KEY, JSON.stringify([...list, post.id].slice(-500)));
+    setHidden(true);
+    toast.success('Ye post ab nahi dikhegi');
+  };
+
+  const submitReport = async () => {
+    if (!reportReason) return;
+    setReporting(true);
+    try {
+      await reportPost(post, reportReason);
+      toast.success('Report bhej di gayi. Shukriya!');
+      setReportOpen(false);
+      setReportReason('');
+    } catch {
+      toast.error('Report nahi bheji ja saki');
+    } finally {
+      setReporting(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!window.confirm('Ye post hamesha ke liye delete karni hai?')) return;
+    try {
+      await deletePost(post.id);
+      setHidden(true);
+      toast.success('Post deleted');
+    } catch {
+      setHidden(true);
+      toast.error('Post delete nahi ho saki');
     }
   };
 
@@ -212,8 +251,33 @@ const FeedPostCard: React.FC<FeedPostCardProps> = ({ post }) => {
 
   const soundOn = post.music_preview_url ? isPlayingAudio : !isVideoMuted;
 
+  if (hidden) return null;
+
   return (
     <>
+      <Dialog open={reportOpen} onOpenChange={setReportOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Report post</DialogTitle>
+          </DialogHeader>
+          <div className="grid gap-2">
+            {POST_REPORT_REASONS.map(reason => (
+              <button
+                key={reason}
+                type="button"
+                onClick={() => setReportReason(reason)}
+                className={`rounded-xl border px-3 py-2.5 text-left text-sm transition-colors ${reportReason === reason ? 'border-destructive bg-destructive/10 text-destructive font-semibold' : 'border-border hover:bg-muted'}`}
+              >
+                {reason}
+              </button>
+            ))}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setReportOpen(false)}>Cancel</Button>
+            <Button variant="destructive" onClick={submitReport} disabled={!reportReason || reporting}>{reporting ? 'Sending...' : 'Report'}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <div
         ref={cardRef}
         className={`pgf-post${seen ? ' in' : ''}`}
@@ -307,9 +371,6 @@ const FeedPostCard: React.FC<FeedPostCardProps> = ({ post }) => {
               <FeedIcon name="chat" size={16} />
               {commentsCount > 0 && <span>{commentsCount.toLocaleString()}</span>}
             </button>
-            <button type="button" className="pgf-ab" onClick={() => setShowShareSheet(true)} aria-label="Share">
-              <FeedIcon name="share" size={16} />
-            </button>
             <span className="pgf-sp" />
             {(post.music_preview_url || isVideo) && (
               <button
@@ -324,14 +385,40 @@ const FeedPostCard: React.FC<FeedPostCardProps> = ({ post }) => {
                 <FeedIcon name={soundOn ? 'vol' : 'mute'} size={16} />
               </button>
             )}
-            <button
-              type="button"
-              className={`pgf-ab bm${saved ? ' on' : ''}`}
-              onClick={(e) => { restart(e.currentTarget, 'pop'); void handleSave(); }}
-              aria-label={saved ? 'Remove from saved' : 'Save post'}
-            >
-              <FeedIcon name="bm" size={16} />
-            </button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button type="button" className="pgf-ab" aria-label="More post options">
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></svg>
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
+                <DropdownMenuItem onClick={() => setShowShareSheet(true)} className="gap-2">
+                  <Share2 className="w-4 h-4" /> Share post
+                </DropdownMenuItem>
+                {!isOwner && (
+                  <>
+                    <DropdownMenuItem onClick={handleInterested} className="gap-2">
+                      <ThumbsUp className="w-4 h-4" /> Interested
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={handleNotInterested} className="gap-2">
+                      <ThumbsDown className="w-4 h-4" /> Not interested
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onClick={() => setReportOpen(true)} className="text-destructive gap-2">
+                      <Flag className="w-4 h-4" /> Report post
+                    </DropdownMenuItem>
+                  </>
+                )}
+                {isOwner && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onClick={() => void handleDelete()} className="text-destructive gap-2">
+                      <Trash2 className="w-4 h-4" /> Delete post
+                    </DropdownMenuItem>
+                  </>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
           <div className="pgf-meta">
             {likesCount > 0 && (

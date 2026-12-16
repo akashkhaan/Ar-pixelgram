@@ -33,6 +33,8 @@ import type { MusicTrack } from '@/services/music';
 import { composeMediaWithMusic } from '@/services/mediaComposer';
 import { uploadMediaWithProgress } from '@/services/mediaUpload';
 import { compressStoryVideo, supportsStoryVideoCompress } from '@/services/storyVideoCompress';
+import GallerySheet from '@/components/reels/GallerySheet';
+import { canUseInAppGallery } from '@/services/deviceGallery';
 import { finishUpload, startUpload, updateUpload } from '@/services/uploadManager';
 import StoryViewersSheet, { EyeIcon, HeartIcon, type ViewerFilter } from './StoryViewersSheet';
 import StoryEditor from '@/components/stories/StoryEditor';
@@ -465,11 +467,25 @@ const StoriesPage: React.FC = () => {
     return h > 0 ? `${h}h ${m}m` : `${m}m`;
   };
 
+  // Instagram jaisa: app ki apni gallery (phone ke system picker ka "Preparing your selected media" nahi aata)
+  const [storyGalleryOpen, setStoryGalleryOpen] = useState(false);
+  const openStoryPicker = () => {
+    if (canUseInAppGallery()) {
+      setStoryGalleryOpen(true);
+      return;
+    }
+    storyFileInputRef.current?.click();
+  };
+
   const handleMediaSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    const type: 'image' | 'video' = file.type.startsWith('video') || /\.(mp4|mov|webm|mkv|3gp|avi)$/i.test(file.name) ? 'video' : 'image';
+    acceptStoryFile(file);
+  };
+
+  const acceptStoryFile = (file: File, pickedType?: 'image' | 'video') => {
+    const type: 'image' | 'video' = pickedType || (file.type.startsWith('video') || /\.(mp4|mov|webm|mkv|3gp|avi)$/i.test(file.name) ? 'video' : 'image');
     if (type === 'image' && file.size > 10 * 1024 * 1024) { toast.error('Image must be under 10MB'); return; }
     // App me video pehle chhota hota hai, isliye 1GB tak chalega; browser me purani 100MB limit
     const maxVideo = supportsStoryVideoCompress() ? 1024 * 1024 * 1024 : 100 * 1024 * 1024;
@@ -601,7 +617,13 @@ const StoriesPage: React.FC = () => {
               className="hidden"
               onChange={handleMediaSelect}
             />
-            <button type="button" onClick={() => storyFileInputRef.current?.click()} className="pgf-ns own">
+            <GallerySheet
+              open={storyGalleryOpen}
+              onClose={() => setStoryGalleryOpen(false)}
+              onPick={(file, type) => { setStoryGalleryOpen(false); acceptStoryFile(file, type); }}
+              onBrowseFiles={() => { setStoryGalleryOpen(false); storyFileInputRef.current?.click(); }}
+            />
+            <button type="button" onClick={openStoryPicker} className="pgf-ns own">
               <div className="pgf-ring">
                 <Plus className="w-[22px] h-[22px]" strokeWidth={2.4} />
               </div>
