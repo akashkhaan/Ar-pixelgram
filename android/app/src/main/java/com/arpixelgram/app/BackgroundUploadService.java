@@ -17,9 +17,6 @@ public class BackgroundUploadService extends Service {
     static volatile boolean running;
     private static final String CHANNEL = "pixelgram_background_uploads";
     private static final int NOTIFICATION_ID = 8812;
-    /** Upload complete/fail: high-importance channel so it pops up on the phone screen. */
-    private static final String DONE_CHANNEL = "pixelgram_upload_done";
-    private static final int DONE_NOTIFICATION_ID = 8813;
     private static final String ACTION_PROGRESS_DISMISSED = "com.arpixelgram.app.BG_UPLOAD_PROGRESS_DISMISSED";
     private volatile Notification lastProgress;
     private volatile boolean uploadingNow;
@@ -59,8 +56,6 @@ public class BackgroundUploadService extends Service {
         running = true;
         if (Build.VERSION.SDK_INT >= 26) getSystemService(NotificationManager.class).createNotificationChannel(
             new NotificationChannel(CHANNEL, "Background media uploads", NotificationManager.IMPORTANCE_LOW));
-        if (Build.VERSION.SDK_INT >= 26) getSystemService(NotificationManager.class).createNotificationChannel(
-            new NotificationChannel(DONE_CHANNEL, "Upload complete", NotificationManager.IMPORTANCE_HIGH));
         androidx.core.content.ContextCompat.registerReceiver(this, dismissed,
             new IntentFilter(ACTION_PROGRESS_DISMISSED), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED);
     }
@@ -127,17 +122,11 @@ public class BackgroundUploadService extends Service {
             uploadingNow = false;
             // Progress wala hatao, aur ek hi "complete" message screen par pop-up ho.
             stopForeground(STOP_FOREGROUND_REMOVE);
-            Intent open = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-            open.putExtra("notifUrl", success ? url : "/profile");
-            PendingIntent pending = PendingIntent.getActivity(this, DONE_NOTIFICATION_ID, open,
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-            getSystemService(NotificationManager.class).notify(DONE_NOTIFICATION_ID, new NotificationCompat.Builder(this, DONE_CHANNEL)
-                .setSmallIcon(R.mipmap.ic_launcher)
-                .setContentTitle(success ? "Pixelgram • Upload Complete! 🎉" : "Pixelgram • Upload failed")
-                .setContentText(success ? last.optString("label") + " successfully share ho gaya! ✅" : last.optString("error"))
-                .setContentIntent(pending).setAutoCancel(true)
-                .setPriority(NotificationCompat.PRIORITY_HIGH).setDefaults(NotificationCompat.DEFAULT_ALL)
-                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC).build());
+            // Pehle jaisa: app ke purane alerts channel se awaaz ke saath screen par pop-up.
+            UploadNotificationReceiver.show(this, 100,
+                success ? "Pixelgram • Upload Complete! 🎉" : "Pixelgram • Upload failed",
+                success ? last.optString("label") + " successfully share ho gaya! ✅" : last.optString("error"),
+                success ? url : "/profile", success ? "complete" : "error");
         } else { uploadingNow = false; stopForeground(STOP_FOREGROUND_REMOVE); }
         stopSelfResult(startId);
     }
