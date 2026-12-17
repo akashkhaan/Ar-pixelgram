@@ -1,5 +1,6 @@
 import { ProfileBioLinksSheet } from "@/components/profile/ProfileBioLinksSheet";
 import LazyVideoThumb from '@/components/videos/LazyVideoThumb';
+import ReelGridThumb from '@/components/profile/ReelGridThumb';
 import { isAccountRestricted } from "@/lib/accountStatus";
 import { subscribeToUploads, type UploadJob } from "@/services/uploadManager";
 import { ProfileCoverHeader } from "@/components/profile/ProfileCoverHeader";
@@ -914,7 +915,7 @@ const ProfilePage: React.FC = () => {
                   <div key={reel.id} className="aspect-[9/16] w-full bg-gradient-to-br from-[#1a1429] via-[#0f0e17] to-[#1e1022] border border-white/5 overflow-hidden group relative cursor-pointer active:scale-[0.98] transition-all"
                     onClick={() => navigate(`/reels?r=${reel.id}&from=profile&u=${reel.user_id}`)}>
                     {reel.thumbnail_url ? (
-                      <SmartImage src={reel.thumbnail_url} compact className="transition-transform group-hover:scale-105" />
+                      <ReelGridThumb reelId={reel.id} thumbnailUrl={reel.thumbnail_url} videoUrl={reel.video_url} ownerId={reel.user_id} canSave={isOwnProfile} className="transition-transform group-hover:scale-105" />
                     ) : (
                       isLegacyMediaUrl(reel.video_url) ? (
                         <div className="w-full h-full flex flex-col items-center justify-center p-2 text-center bg-gradient-to-tr from-purple-900/30 to-pink-900/20">
@@ -923,7 +924,7 @@ const ProfilePage: React.FC = () => {
                         </div>
                       ) : (
                         <div className="relative w-full h-full flex flex-col justify-between p-2 bg-gradient-to-tr from-indigo-950/60 via-zinc-900/80 to-purple-950/50">
-                          <LazyVideoThumb url={reel.video_url} className="absolute inset-0 w-full h-full object-cover opacity-85" />
+                          <ReelGridThumb reelId={reel.id} videoUrl={reel.video_url} ownerId={reel.user_id} canSave={isOwnProfile} className="absolute inset-0 w-full h-full object-cover opacity-85" />
                           <div className="relative z-10 flex justify-end">
                             <span className="text-[9px] font-bold text-white/80 bg-black/45 px-1.5 py-0.5 rounded-full">Reel</span>
                           </div>

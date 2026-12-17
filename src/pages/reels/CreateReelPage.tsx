@@ -1,4 +1,5 @@
 import { startNativeBackgroundUpload, supportsNativeBackgroundUpload } from '@/services/nativeBackgroundUpload';
+import { captureVideoCover } from '@/lib/videoCover';
 import useGoBack from '@/hooks/use-go-back';
 import { NO_EFFECT, renderEffect, createEffectRecordingStream, recordingFileExtension, effectNeedsPerson, type CameraEffect } from './cameraEffects';
 import { updatePersonMask, loadPersonSegmenter } from './personSegmenter';
@@ -560,7 +561,7 @@ const CreateReelPage: React.FC = () => {
         const d = tempV.duration;
         if (Number.isFinite(d) && d > 0) {
           applyDuration(d);
-          captureCoverFromTime(tempV, Math.min(0.5, d));
+          autoCover(url);
           return;
         }
         // Recorded webm reports Infinity: seek far so the browser finds the real length
@@ -568,8 +569,7 @@ const CreateReelPage: React.FC = () => {
           if (Number.isFinite(tempV.duration) && tempV.duration > 0) {
             tempV.removeEventListener('durationchange', fix);
             applyDuration(tempV.duration);
-            tempV.currentTime = Math.min(0.5, tempV.duration);
-            tempV.onseeked = () => { tempV.onseeked = null; captureCoverFromTime(tempV, 0.5); };
+            autoCover(url);
           }
         };
         tempV.addEventListener('durationchange', fix);
@@ -645,28 +645,18 @@ const CreateReelPage: React.FC = () => {
     return () => a.removeEventListener('timeupdate', onTime);
   }, [track, startMs, clipMs, isPlayingPreview, step]);
 
-  // Capture cover image from video at specified time
-  const captureCoverFromTime = (videoEl: HTMLVideoElement, timeSec: number) => {
-    try {
-      const canvas = document.createElement('canvas');
-      canvas.width = videoEl.videoWidth || 720;
-      canvas.height = videoEl.videoHeight || 1280;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-      ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
-      canvas.toBlob(
-        (blob) => {
-          if (!blob) return;
-          if (coverPreview) URL.revokeObjectURL(coverPreview);
-          setCoverBlob(blob);
-          setCoverPreview(URL.createObjectURL(blob));
-        },
-        'image/jpeg',
-        0.85
-      );
-    } catch (e) {
-      console.warn('Cover capture error:', e);
-    }
+  // Video ke asli (non-black) frame se cover — seek karke frame aane ka intezaar
+  const customCoverRef = useRef(false);
+  const autoCover = (src: string) => {
+    customCoverRef.current = false;
+    void captureVideoCover(src).then((blob) => {
+      if (!blob || customCoverRef.current) return;
+      setCoverBlob(blob);
+      setCoverPreview((old) => {
+        if (old) URL.revokeObjectURL(old);
+        return URL.createObjectURL(blob);
+      });
+    });
   };
 
   const handleCustomCoverPick = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -676,6 +666,7 @@ const CreateReelPage: React.FC = () => {
       toast.error('Photo select karein');
       return;
     }
+    customCoverRef.current = true;
     if (coverPreview) URL.revokeObjectURL(coverPreview);
     setCoverBlob(f);
     setCoverPreview(URL.createObjectURL(f));
