@@ -3,6 +3,9 @@ package com.arpixelgram.app;
 import android.app.*;
 import android.content.*;
 import android.content.pm.ServiceInfo;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.media.MediaMetadataRetriever;
 import android.os.*;
 import android.util.Base64;
 import androidx.core.app.NotificationCompat;
@@ -31,6 +34,11 @@ public class BackgroundUploadService extends Service {
     private PowerManager.WakeLock wake;
     private volatile boolean stopped;
     private volatile int latestStartId;
+    /** Notification me side wali photo (jo upload ho raha hai uska chhota thumbnail). */
+    private volatile Bitmap thumb;
+    private volatile String thumbJobId;
+    private volatile int lastShownProgress = -1;
+    private volatile long lastShownAt;
     private Notification notification(String title, int progress, boolean terminal, String body, String url) {
         Intent open = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         open.putExtra("notifUrl", url);
@@ -39,8 +47,10 @@ public class BackgroundUploadService extends Service {
         NotificationCompat.Builder n = new NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.mipmap.ic_launcher).setContentTitle(title).setContentText(body)
             .setContentIntent(pending).setOnlyAlertOnce(true).setOngoing(!terminal).setAutoCancel(terminal);
+        Bitmap side = thumb;
+        if (side != null) n.setLargeIcon(side);
         if (!terminal) {
-            n.setProgress(100, Math.min(99, progress), progress == 0);
+            n.setProgress(100, Math.min(99, progress), false);
             Intent gone = new Intent(ACTION_PROGRESS_DISMISSED).setPackage(getPackageName());
             n.setDeleteIntent(PendingIntent.getBroadcast(this, NOTIFICATION_ID + 2, gone,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
@@ -83,6 +93,8 @@ public class BackgroundUploadService extends Service {
             if (stopped) return;
             if (!NativeUploadStore.active(job)) continue;
             last = job;
+            loadThumb(job);
+            lastShownProgress = -1;
             try {
                 job.put("status", "uploading"); NativeUploadStore.write(this, job);
                 boolean b2 = job.has("b2Key");
@@ -131,9 +143,58 @@ public class BackgroundUploadService extends Service {
         stopSelfResult(startId);
     }
     private void progress(JSONObject job, int value) throws Exception {
-        job.put("progress", Math.min(99, Math.max(0, value))); NativeUploadStore.write(this, job);
-        getSystemService(NotificationManager.class).notify(NOTIFICATION_ID, notification(
-            "Pixelgram • " + job.optString("label"), value, false, value >= 99 ? "Publishing…" : "Uploading " + value + "%", "/profile"));
+        int p = Math.min(99, Math.max(0, value));
+        long now = SystemClock.uptimeMillis();
+        // 1% 2% 3% ... 100 tak count — har badlav par update (Android limit ke liye ~250ms gap).
+        if (p == lastShownProgress || (p < 98 && now - lastShownAt < 250)) return;
+        lastShownProgress = p; lastShownAt = now;
+        job.put("progress", p); NativeUploadStore.write(this, job);
+        String label = job.optString("label");
+        String title = p >= 99 ? "Pixelgram • Publishing (99%)" : "Pixelgram • Uploading (" + p + "%)";
+        String body = p >= 99 ? label + ": share ho raha hai…" : label + ": " + p + "% " + bar(p);
+        getSystemService(NotificationManager.class).notify(NOTIFICATION_ID, notification(title, p, false, body, "/profile"));
+    }
+    private static String bar(int percent) {
+        int filled = Math.min(10, Math.max(0, Math.round(percent / 10f)));
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < 10; i++) b.append(i < filled ? '■' : '□');
+        return b.toString();
+    }
+    private void loadThumb(JSONObject job) {
+        String id = job.optString("id");
+        if (id.equals(thumbJobId)) return;
+        thumbJobId = id; thumb = null;
+        try {
+            File cover = NativeUploadStore.part(this, id, "cover");
+            File media = NativeUploadStore.part(this, id, "media");
+            Bitmap b = null;
+            if (cover.exists() && cover.length() > 0) b = decodeSmall(cover);
+            if (b == null && media.exists() && job.optString("contentType").startsWith("image")) b = decodeSmall(media);
+            if (b == null && media.exists()) {
+                MediaMetadataRetriever r = new MediaMetadataRetriever();
+                try {
+                    r.setDataSource(media.getAbsolutePath());
+                    Bitmap frame = r.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+                    if (frame != null) {
+                        float scale = 256f / Math.max(frame.getWidth(), frame.getHeight());
+                        b = scale < 1 ? Bitmap.createScaledBitmap(frame, Math.max(1, Math.round(frame.getWidth() * scale)),
+                            Math.max(1, Math.round(frame.getHeight() * scale)), true) : frame;
+                    }
+                } finally { try { r.release(); } catch (Exception ignored) {} }
+            }
+            thumb = b;
+        } catch (Throwable ignored) { thumb = null; }
+    }
+    private static Bitmap decodeSmall(File f) {
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inJustDecodeBounds = true;
+        BitmapFactory.decodeFile(f.getAbsolutePath(), o);
+        if (o.outWidth <= 0 || o.outHeight <= 0) return null;
+        int sample = 1;
+        while (Math.max(o.outWidth, o.outHeight) / (sample * 2) >= 256) sample *= 2;
+        BitmapFactory.Options d = new BitmapFactory.Options();
+        d.inSampleSize = sample;
+        return BitmapFactory.decodeFile(f.getAbsolutePath(), d);
     }
     private static class Reply {
         int code; String body; String location; long offset;
@@ -252,9 +313,13 @@ public class BackgroundUploadService extends Service {
                             long offset = (n - 1) * B2_PART;
                             int size = (int)Math.max(0, Math.min(B2_PART, length - offset));
                             byte[] bytes = new byte[size]; in.seek(offset); in.readFully(bytes);
-                            etags.put(String.valueOf(n), putB2Part(urls.getString(String.valueOf(n)), bytes));
+                            long doneBefore = 0;
+                            for (int k = 1; k <= total; k++) if (etags.has(String.valueOf(k)))
+                                doneBefore += Math.max(0, Math.min(B2_PART, length - (k - 1) * B2_PART));
+                            etags.put(String.valueOf(n), putB2Part(urls.getString(String.valueOf(n)), bytes,
+                                "media".equals(part) ? job : null, doneBefore, length));
                             NativeUploadStore.write(this, job); failures = 0;
-                            if ("media".equals(part)) progress(job, (int)Math.min(98, Math.min(length, etags.length() * B2_PART) * 98 / Math.max(1, length)));
+                            if ("media".equals(part)) progress(job, (int)Math.min(98, Math.min(length, doneBefore + bytes.length) * 98 / Math.max(1, length)));
                         }
                     }
                 }
@@ -277,14 +342,21 @@ public class BackgroundUploadService extends Service {
         }
         throw new InterruptedException();
     }
-    private String putB2Part(String address, byte[] bytes) throws Exception {
+    private String putB2Part(String address, byte[] bytes, JSONObject job, long doneBefore, long length) throws Exception {
         URL url = new URL(address);
         if (!"https".equals(url.getProtocol()) || !url.getHost().endsWith(".backblazeb2.com")) throw new IOException("Invalid upload host");
         HttpURLConnection c = (HttpURLConnection)url.openConnection();
         c.setInstanceFollowRedirects(false); c.setRequestMethod("PUT"); c.setConnectTimeout(20000); c.setReadTimeout(120000);
         c.setDoOutput(true); c.setFixedLengthStreamingMode(bytes.length);
         try {
-            try (OutputStream out = c.getOutputStream()) { out.write(bytes); }
+            try (OutputStream out = c.getOutputStream()) {
+                // Chhote tukdon me bhejo taki 1% se 98% tak har percent dikhe.
+                int step = 64 * 1024;
+                for (int off = 0; off < bytes.length; off += step) {
+                    out.write(bytes, off, Math.min(step, bytes.length - off));
+                    if (job != null) progress(job, (int)Math.min(98, (doneBefore + off + Math.min(step, bytes.length - off)) * 98 / Math.max(1, length)));
+                }
+            }
             int code = c.getResponseCode();
             String etag = c.getHeaderField("ETag");
             if (code != 200 || etag == null) {
