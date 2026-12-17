@@ -1,3 +1,4 @@
+import { optimizeMp4ForStreaming } from './mp4Interleave';
 import { supabase } from '@/db/supabase';
 
 /**
@@ -107,6 +108,8 @@ export async function uploadToB2(
   onProgress?: (percent: number) => void,
   pathHint?: string,
 ): Promise<string> {
+  // Videos: awaaz/video saath-saath + index aage, bina re-encode (Instagram jaisa smooth play).
+  file = await optimizeMp4ForStreaming(file);
   const key = makeB2Key(kind, userId, file, pathHint);
   const contentType = file.type || 'application/octet-stream';
   const report = (sent: number) => onProgress?.(Math.min(99, Math.round((sent / Math.max(1, file.size)) * 100)));

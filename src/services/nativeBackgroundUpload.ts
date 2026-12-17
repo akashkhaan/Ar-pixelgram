@@ -5,6 +5,7 @@ import { nativeUploadPayload } from './nativeUploadPayload';
 import { doneUrlFor, startUpload, updateUpload, finishUpload, setUploadNativeOwned } from './uploadManager';
 import { notifyFollowersOfNewContent } from './api';
 import { b2MediaUrl, makeB2Key } from './b2Upload';
+import { optimizeMp4ForStreaming } from './mp4Interleave';
 
 interface NativeState {
   id: string; persistentJobId: string; userId: string; kind: PersistentUploadJob['kind']; label: string;
@@ -44,6 +45,10 @@ async function copyBlob(id: string, part: 'media' | 'cover', blob: Blob) {
 
 export async function startNativeBackgroundUpload(job: PersistentUploadJob, existingUiId?: string): Promise<{ recordId: string } | null> {
   if (!supportsNativeBackgroundUpload()) return null;
+  // Awaaz/video ko saath-saath rakh do taki reel bina atke chale (quality same, re-encode nahi).
+  const original = new File([job.fileBlob], job.fileName || 'media', { type: job.fileType || job.fileBlob.type });
+  const media = await optimizeMp4ForStreaming(original);
+  if (media !== original) job = { ...job, fileBlob: media };
   const { data, error } = await supabase.auth.getSession();
   const session = data.session;
   if (error || !session?.access_token || session.user.id !== job.userId) throw new Error('Dobara login karke upload karein');
