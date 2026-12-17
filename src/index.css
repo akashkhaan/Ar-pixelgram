@@ -2736,7 +2736,7 @@
 .pgv-rc{margin-bottom:26px;cursor:pointer;animation:pgvRc .8s cubic-bezier(.2,.9,.25,1) both}
 @keyframes pgvRc{from{opacity:0;transform:translateY(60px) scale(.94)}}
 .pgv-th{position:relative;aspect-ratio:16/9;border-radius:0;overflow:hidden;background:linear-gradient(135deg,#312e81,#7e22ce);box-shadow:none;transition:transform .25s cubic-bezier(.3,1.4,.5,1)}
-.pgv-th img,.pgv-th video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.pgv-th img,.pgv-th video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
 .pgv-rc:active .pgv-th{transform:scale(.96)}
 .pgv-th::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 40%,rgba(0,0,0,.6))}
 .pgv-dur{position:absolute;right:12px;bottom:12px;z-index:3;background:rgba(0,0,0,.72);padding:5px 10px;border-radius:10px;font-weight:700;font-size:13px;color:#fff}
@@ -2793,7 +2793,7 @@
 .pgv-lcard{display:block;width:100%;text-align:left;margin-bottom:24px;cursor:pointer;animation:pgvL .85s cubic-bezier(.2,.9,.25,1) both;transform-origin:50% 100%;color:var(--text)}
 @keyframes pgvL{from{opacity:0;transform:perspective(800px) rotateX(9deg) translateY(70px) scale(.92)}}
 .pgv-lthumb{position:relative;aspect-ratio:16/9;border-radius:0;overflow:hidden;background:linear-gradient(135deg,#312e81,#7e22ce);box-shadow:none;transition:transform .25s cubic-bezier(.3,1.4,.5,1)}
-.pgv-lthumb img,.pgv-lthumb video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.pgv-lthumb img,.pgv-lthumb video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
 .pgv-lcard:active .pgv-lthumb{transform:scale(.95)}
 .pgv-lthumb::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.08) 30%,rgba(0,0,0,.6))}
 .pgv-lthumb::before{content:"";position:absolute;top:0;bottom:0;left:-60%;width:40%;z-index:3;background:linear-gradient(100deg,transparent,rgba(255,255,255,.28),transparent);transform:skewX(-20deg);animation:pgvShine 1.3s .35s ease-out}
@@ -2812,7 +2812,7 @@
 
 /* ── YouTube jaisa mini player (app me kahin bhi video chalta rahe) ── */
 .pgv-mini{position:fixed;z-index:70;right:12px;bottom:calc(84px + env(safe-area-inset-bottom,0px));width:min(46vw,230px);aspect-ratio:16/9;border-radius:14px;overflow:hidden;background:#000;box-shadow:0 12px 30px rgba(0,0,0,.45),0 0 0 1px rgba(255,255,255,.12);animation:pgvMiniIn .28s cubic-bezier(.2,.9,.2,1) both;-webkit-tap-highlight-color:transparent;transform:translateZ(0)}
-.pgv-mini video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
+.pgv-mini video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;pointer-events:none}
 .pgv-mini-shade{position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.45),transparent 45%)}
 .pgv-mini-btn{position:absolute;top:6px;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;color:#fff;background:rgba(0,0,0,.5)}
 .pgv-mini-btn.l{left:6px}.pgv-mini-btn.r{right:6px}
