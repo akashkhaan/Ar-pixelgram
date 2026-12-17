@@ -221,6 +221,28 @@ export interface WakeListener {
   stop: () => Promise<void>;
 }
 
+// Reel/video/post ki awaaz speaker se mic tak jaakar "AI" jaisi sunai de sakti hai.
+// Jab koi video/audio awaaz ke saath chal raha ho (ya abhi-abhi ruka ho),
+// tab wake ko ignore karo — taaki AI bina bole na khule.
+let lastMediaSoundAt = 0;
+if (typeof document !== "undefined") {
+  document.addEventListener("pause", (e) => {
+    const el = e.target as HTMLMediaElement | null;
+    if (el && !el.muted && el.volume > 0) lastMediaSoundAt = Date.now();
+  }, true);
+}
+function mediaSoundPlaying(): boolean {
+  if (typeof document === "undefined") return false;
+  const els = document.querySelectorAll<HTMLMediaElement>("video, audio");
+  for (const el of Array.from(els)) {
+    if (!el.paused && !el.ended && !el.muted && el.volume > 0) {
+      lastMediaSoundAt = Date.now();
+      return true;
+    }
+  }
+  return Date.now() - lastMediaSoundAt < 1500;
+}
+
 /**
  * Background me sirf "AI" (ya "hello pixelgram") ka intezaar.
  * APK: offline WakeWord engine — mic ek baar khulta hai, koi tick nahi.
@@ -244,6 +266,7 @@ export function listenForWake(lang: string, onWake: (rest: string, released: Pro
       handle = await WakeWord.addListener("result", (d) => {
         if (stopped) return;
         if (!isVoskWake(d.words && d.words.length ? d.words : d.text ?? "")) return;
+        if (mediaSoundPlaying()) return;
         onWake("", stop());
       });
       if (stopped) return;
@@ -269,6 +292,7 @@ export function listenForWake(lang: string, onWake: (rest: string, released: Pro
 
   const loop = listenLoop(lang, (text, final) => {
     if (stopped || !isWake(text)) return;
+    if (mediaSoundPlaying()) return;
     const rest = parseAiWake(text)?.rest || parseWake(text) || "";
     // "ai" bina final ke bhi turant kholo; sawaal ho to final ka intezaar
     if (!final && rest.length >= 8) return;
