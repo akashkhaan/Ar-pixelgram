@@ -50,3 +50,12 @@
 /* Every camera control: quick spring on press */
 .cam-glass-btn,.cam-side-btn,.cam-audio-pill{transition:transform .18s cubic-bezier(.34,1.56,.64,1),background .2s ease,box-shadow .2s ease,opacity .2s ease}
 .cam-glass-btn:hover,.cam-side-btn:hover{background:rgba(255,255,255,.2)}
+
+/* YouTube-style video "Add details" */
+.yt-details textarea { -webkit-tap-highlight-color: transparent; }
+.yt-sheet-page { animation: yt-page-in .2s cubic-bezier(.2,.8,.2,1); }
+.yt-sheet { animation: yt-sheet-up .22s cubic-bezier(.2,.8,.2,1); }
+.yt-sheet-backdrop { animation: yt-fade .18s ease-out; }
+@keyframes yt-page-in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes yt-sheet-up { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes yt-fade { from { opacity: 0; } to { opacity: 1; } }

@@ -24,6 +24,10 @@ import {
   ImagePlus,
   Send,
   SlidersHorizontal,
+  Pencil,
+  Globe,
+  Lock,
+  AlignLeft,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { createReel, createPost, createStory, uploadImage, type ReelMusic } from '@/services/api';
@@ -133,6 +137,9 @@ const CreateReelPage: React.FC = () => {
   const [videoTitle, setVideoTitle] = useState('');
   const [videoDescription, setVideoDescription] = useState('');
   const [videoVisibility, setVideoVisibility] = useState<'public' | 'private'>('public');
+  // YouTube-style details: description page + visibility sheet
+  const [ytDescOpen, setYtDescOpen] = useState(false);
+  const [ytVisOpen, setYtVisOpen] = useState(false);
 
   // Cover / thumbnail
   const [coverBlob, setCoverBlob] = useState<Blob | null>(null);
@@ -1250,7 +1257,192 @@ const CreateReelPage: React.FC = () => {
       {/* ========================================================================= */}
       {/* 3. DETAILS & SHARE STEP */}
       {/* ========================================================================= */}
-      {step === 'details' && (
+      {step === 'details' && activeMode === 'video' && (
+        <div className="yt-details relative w-full h-full flex flex-col bg-[#0f0f0f] text-white">
+          {/* Header — YouTube "Add details" */}
+          <div className="flex items-center gap-3 px-2 h-14 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                if (uploading) {
+                  toast.info('Upload background me jari hai 🚀 (Neeche progress bar dekhein)');
+                  navigate('/videos');
+                } else {
+                  navigate(-1);
+                }
+              }}
+              className="w-10 h-10 rounded-full flex items-center justify-center active:bg-white/10 transition-colors"
+              aria-label="Back"
+            >
+              <ArrowLeft className="w-6 h-6" />
+            </button>
+            <h2 className="text-[18px] font-semibold">Add details</h2>
+          </div>
+
+          <div className="flex-1 overflow-y-auto">
+            <div className="max-w-lg mx-auto w-full">
+              {/* Thumbnail 16:9 with Edit */}
+              <div className="px-4 pt-1">
+                <button
+                  type="button"
+                  onClick={() => coverInputRef.current?.click()}
+                  className="relative block w-full aspect-video rounded-xl overflow-hidden bg-black active:opacity-90"
+                  aria-label="Edit thumbnail"
+                >
+                  {coverPreview ? (
+                    <img src={coverPreview} alt="Thumbnail" className="absolute inset-0 w-full h-full object-cover" />
+                  ) : (
+                    <div className="absolute inset-0 flex items-center justify-center">
+                      <ImageIcon className="w-8 h-8 text-zinc-600" />
+                    </div>
+                  )}
+                  <span className="absolute left-2.5 bottom-2.5 w-9 h-9 rounded-full bg-black/70 flex items-center justify-center">
+                    <Pencil className="w-4 h-4 text-white" />
+                  </span>
+                </button>
+                <input
+                  ref={coverInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={handleCustomCoverPick}
+                />
+              </div>
+
+              {/* Title */}
+              <div className="px-4 pt-5">
+                <textarea
+                  value={videoTitle}
+                  onChange={(e) => setVideoTitle(e.target.value.replace(/\n/g, ' ').slice(0, 100))}
+                  placeholder="Create a title"
+                  rows={2}
+                  className="w-full bg-transparent text-[20px] leading-snug font-medium text-white placeholder:text-zinc-500 outline-none resize-none"
+                />
+                <div className="flex justify-end text-[12px] text-zinc-500 pb-2 border-b border-white/10">
+                  {videoTitle.length}/100
+                </div>
+              </div>
+
+              {/* Rows */}
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={() => setYtDescOpen(true)}
+                  className="w-full flex items-center gap-4 px-4 py-3.5 text-left active:bg-white/5"
+                >
+                  <AlignLeft className="w-6 h-6 text-white shrink-0" />
+                  <span className={`flex-1 min-w-0 truncate text-[15px] ${videoDescription.trim() ? 'text-white' : 'text-white'}`}>
+                    {videoDescription.trim() || 'Add description'}
+                  </span>
+                  <ChevronRight className="w-5 h-5 text-zinc-400 shrink-0" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setYtVisOpen(true)}
+                  className="w-full flex items-center gap-4 px-4 py-3.5 text-left active:bg-white/5"
+                >
+                  {videoVisibility === 'public'
+                    ? <Globe className="w-6 h-6 text-white shrink-0" />
+                    : <Lock className="w-6 h-6 text-white shrink-0" />}
+                  <span className="flex-1 text-[15px]">{videoVisibility === 'public' ? 'Public' : 'Private'}</span>
+                  <ChevronRight className="w-5 h-5 text-zinc-400 shrink-0" />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Bottom Upload button */}
+          <div className="shrink-0 px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] max-w-lg mx-auto w-full">
+            <button
+              type="button"
+              onClick={handlePublish}
+              disabled={uploading}
+              className="w-full h-11 rounded-full bg-[#3ea6ff] text-[#0f0f0f] font-semibold text-[15px] flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-70"
+            >
+              {uploading ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Uploading {uploadPercent}%…</span>
+                </>
+              ) : (
+                <span>Upload video</span>
+              )}
+            </button>
+          </div>
+
+          {/* Add description page */}
+          {ytDescOpen && (
+            <div className="yt-sheet-page absolute inset-0 z-30 flex flex-col bg-[#0f0f0f]">
+              <div className="flex items-center gap-3 px-2 h-14 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setYtDescOpen(false)}
+                  className="w-10 h-10 rounded-full flex items-center justify-center active:bg-white/10"
+                  aria-label="Back"
+                >
+                  <ArrowLeft className="w-6 h-6" />
+                </button>
+                <h2 className="flex-1 text-[18px] font-semibold">Add description</h2>
+                <button
+                  type="button"
+                  onClick={() => setYtDescOpen(false)}
+                  className="px-4 h-9 rounded-full text-[#3ea6ff] font-semibold text-[15px] active:bg-white/10"
+                >
+                  Done
+                </button>
+              </div>
+              <div className="flex-1 px-4 max-w-lg mx-auto w-full">
+                <textarea
+                  autoFocus
+                  value={videoDescription}
+                  onChange={(e) => setVideoDescription(e.target.value.slice(0, 5000))}
+                  placeholder="Add description"
+                  className="w-full h-full min-h-[200px] bg-transparent text-[15px] leading-relaxed text-white placeholder:text-zinc-500 outline-none resize-none"
+                />
+              </div>
+              <div className="px-4 pb-3 text-right text-[12px] text-zinc-500">{videoDescription.length}/5000</div>
+            </div>
+          )}
+
+          {/* Visibility bottom sheet */}
+          {ytVisOpen && (
+            <div className="absolute inset-0 z-30 flex flex-col justify-end">
+              <button type="button" aria-label="Close" className="yt-sheet-backdrop absolute inset-0 bg-black/60" onClick={() => setYtVisOpen(false)} />
+              <div className="yt-sheet relative bg-[#212121] rounded-t-2xl pb-[max(16px,env(safe-area-inset-bottom))]">
+                <div className="flex justify-center pt-2.5 pb-1"><span className="w-9 h-1 rounded-full bg-zinc-500" /></div>
+                <div className="flex items-center justify-between px-4 py-2">
+                  <h3 className="text-[16px] font-semibold">Visibility</h3>
+                  <button type="button" onClick={() => setYtVisOpen(false)} className="w-9 h-9 rounded-full flex items-center justify-center active:bg-white/10" aria-label="Close">
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+                {([
+                  { v: 'public' as const, label: 'Public', sub: 'Everyone can watch your video', Icon: Globe },
+                  { v: 'private' as const, label: 'Private', sub: 'Only you can watch your video', Icon: Lock },
+                ]).map(({ v, label, sub, Icon }) => (
+                  <button
+                    key={v}
+                    type="button"
+                    onClick={() => { setVideoVisibility(v); setYtVisOpen(false); }}
+                    className="w-full flex items-center gap-4 px-4 py-3 text-left active:bg-white/5"
+                  >
+                    <Icon className="w-6 h-6 shrink-0" />
+                    <span className="flex-1 min-w-0">
+                      <span className="block text-[15px]">{label}</span>
+                      <span className="block text-[12px] text-zinc-400">{sub}</span>
+                    </span>
+                    <span className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${videoVisibility === v ? 'border-[#3ea6ff]' : 'border-zinc-400'}`}>
+                      {videoVisibility === v && <span className="w-2.5 h-2.5 rounded-full bg-[#3ea6ff]" />}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {step === 'details' && activeMode !== 'video' && (
         <div className="relative w-full h-full flex flex-col justify-between bg-zinc-950 overflow-y-auto">
           {/* Header */}
           <div className="sticky top-0 z-20 flex items-center justify-between p-4 bg-zinc-950/90 backdrop-blur-md border-b border-zinc-800">
