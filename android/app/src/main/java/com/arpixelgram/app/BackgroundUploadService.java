@@ -61,6 +61,31 @@ public class BackgroundUploadService extends Service {
         }
         return n.build();
     }
+    /** Upload button dabate hi (file copy shuru hone se pehle) turant phone notification. */
+    static void showStarting(Context c, String label) {
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        if (nm == null || running) return; // service pehle se progress dikha raha hai
+        if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(
+            new NotificationChannel(CHANNEL, "Background media uploads", NotificationManager.IMPORTANCE_LOW));
+        Intent open = new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        open.putExtra("notifUrl", "/profile");
+        PendingIntent pending = PendingIntent.getActivity(c, NOTIFICATION_ID, open,
+            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        String name = label == null || label.isEmpty() ? "Upload" : label;
+        NotificationCompat.Builder n = new NotificationCompat.Builder(c, CHANNEL)
+            .setSmallIcon(R.mipmap.ic_launcher).setContentTitle("Pixelgram • Uploading (0%)")
+            .setContentText(name + ": 0% □□□□□□□□□□")
+            .setContentIntent(pending).setOnlyAlertOnce(true).setOngoing(true)
+            .setProgress(100, 0, true).setTimeoutAfter(15 * 60 * 1000L);
+        Notification built = n.build();
+        built.flags |= Notification.FLAG_NO_CLEAR | Notification.FLAG_ONGOING_EVENT;
+        nm.notify(NOTIFICATION_ID, built);
+    }
+    /** Upload shuru hone se pehle hi fail/cancel hua to starting notification hata do. */
+    static void cancelStarting(Context c) {
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        if (nm != null && !running) nm.cancel(NOTIFICATION_ID);
+    }
     @Override public void onCreate() {
         super.onCreate();
         running = true;

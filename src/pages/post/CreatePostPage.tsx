@@ -1,4 +1,4 @@
-import { startNativeBackgroundUpload } from '@/services/nativeBackgroundUpload';
+import { announceNativeUpload, startNativeBackgroundUpload, supportsNativeBackgroundUpload } from '@/services/nativeBackgroundUpload';
 import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import MobileLayout from '@/components/layouts/MobileLayout';
@@ -140,11 +140,16 @@ const CreatePostPage: React.FC = () => {
       return;
     }
 
+    const nativeUpload = supportsNativeBackgroundUpload();
+    // Phone notification turant (Android service baad me isi ko 1-100% se update karta hai).
+    if (nativeUpload) announceNativeUpload(mediaType === 'video' ? 'Video Post Upload' : 'Photo Post Upload');
     const uploadId = startUpload(
       'post',
       mediaType === 'video' ? 'Video post upload' : 'Photo post upload',
       mediaPreview || undefined,
-      mediaType === 'video' ? 'video' : 'image'
+      mediaType === 'video' ? 'video' : 'image',
+      0,
+      nativeUpload,
     );
     setLoading(true);
 

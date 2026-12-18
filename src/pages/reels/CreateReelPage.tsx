@@ -1,11 +1,11 @@
-import { startNativeBackgroundUpload, supportsNativeBackgroundUpload } from '@/services/nativeBackgroundUpload';
+import { announceNativeUpload, startNativeBackgroundUpload, supportsNativeBackgroundUpload } from '@/services/nativeBackgroundUpload';
 import { captureVideoCover } from '@/lib/videoCover';
 import useGoBack from '@/hooks/use-go-back';
 import { NO_EFFECT, renderEffect, createEffectRecordingStream, recordingFileExtension, effectNeedsPerson, type CameraEffect } from './cameraEffects';
 import { updatePersonMask, loadPersonSegmenter } from './personSegmenter';
 import { EffectsBrowser } from '@/components/reels/EffectsBrowser';
 import './createReel.css';
-import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useMemo, startTransition } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   X,
@@ -793,6 +793,17 @@ const CreateReelPage: React.FC = () => {
     setTrimTrack(null);
   };
 
+  // Upload ke baad jis page par jaana hai uska code pehle se load rakho — share dabate hi turant khule.
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      const load = activeMode === 'video' ? import('@/pages/videos/VideosHub')
+        : activeMode === 'reel' ? import('@/pages/reels/ReelsPage')
+        : import('@/pages/stories/StoriesPage');
+      void load.catch(() => {});
+    }, 800);
+    return () => window.clearTimeout(id);
+  }, [activeMode]);
+
   // Upload and Share (Background resilient upload)
   const handlePublish = async () => {
     if (!user) {
@@ -809,10 +820,14 @@ const CreateReelPage: React.FC = () => {
       return;
     }
 
+    const modeLabel = activeMode.toUpperCase();
+    const nativeUpload = supportsNativeBackgroundUpload();
+    // Phone notification turant — file copy/save ka intezaar nahi.
+    if (nativeUpload) announceNativeUpload(`${modeLabel} Upload`);
+
     // Proactively request browser push notifications on user tap
     void requestUploadNotifications();
 
-    const modeLabel = activeMode.toUpperCase();
     const currentMode = activeMode;
     const currentFile = mediaFile;
     const currentCoverBlob = coverBlob;
@@ -864,24 +879,32 @@ const CreateReelPage: React.FC = () => {
       status: 'uploading',
       createdAt: Date.now(),
     } satisfies import("@/services/persistentUploadQueue").PersistentUploadJob;
-    await savePersistentJob(persistentJob);
+    const destination = currentMode === 'video' ? '/videos' : currentMode === 'reel' ? '/reels' : '/stories';
 
-    toast.success(`${modeLabel} upload shuru ho gaya... (1 se 100% count upar dekhein) 🚀`);
-    navigate(currentMode === 'video' ? '/videos' : currentMode === 'reel' ? '/reels' : '/stories');
-
-    if (supportsNativeBackgroundUpload()) {
+    if (nativeUpload) {
+      // In-app 0% pill turant, page turant badlo (purana page tab tak dikhe jab tak naya ready — white flash nahi).
+      const uiId = startUpload(currentMode, `${modeLabel} Upload`, coverPreview || mediaPreview || undefined, coverPreview || currentFile.type.startsWith('image') ? 'image' : 'video', 0, true);
+      toast.success(`${modeLabel} upload shuru ho gaya... (1 se 100% count upar dekhein) 🚀`);
+      startTransition(() => navigate(destination));
       try {
-        await startNativeBackgroundUpload(persistentJob);
+        await savePersistentJob(persistentJob);
+        await startNativeBackgroundUpload(persistentJob, uiId);
         toast.success(`${modeLabel} successfully upload ho gaya! 🎉`);
       } catch (error) {
         await deletePersistentJob(persistentJobId);
-        toast.error(error instanceof Error ? error.message : 'Upload fail ho gaya');
+        const message = error instanceof Error ? error.message : 'Upload fail ho gaya';
+        finishUpload(uiId, message);
+        toast.error(message);
       } finally {
         unmarkJobActive(persistentJobId);
         clearUploadActiveInSession(persistentJobId);
       }
       return;
     }
+
+    await savePersistentJob(persistentJob);
+    toast.success(`${modeLabel} upload shuru ho gaya... (1 se 100% count upar dekhein) 🚀`);
+    startTransition(() => navigate(destination));
 
     runBackgroundUpload({
       kind: currentMode,

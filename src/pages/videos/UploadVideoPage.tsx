@@ -1,4 +1,4 @@
-import { startNativeBackgroundUpload } from '@/services/nativeBackgroundUpload';
+import { announceNativeUpload, startNativeBackgroundUpload, supportsNativeBackgroundUpload } from '@/services/nativeBackgroundUpload';
 import { startUpload, updateUpload, finishUpload } from '@/services/uploadManager';
 import { savePersistentJob, deletePersistentJob, updatePersistentJobProgress, markJobActive, unmarkJobActive, markUploadActiveInSession, clearUploadActiveInSession } from '@/services/persistentUploadQueue';
 import useGoBack from '@/hooks/use-go-back';
@@ -100,7 +100,9 @@ const UploadVideoPage: React.FC = () => {
     if (!file) { toast.error('Video select karein'); return; }
     if (!title.trim()) { toast.error('Title likhein'); return; }
 
-    const uploadId = startUpload('video', title.trim() || 'Video upload', URL.createObjectURL(file), 'video');
+    const nativeUpload = supportsNativeBackgroundUpload();
+    if (nativeUpload) announceNativeUpload('Video Upload');
+    const uploadId = startUpload('video', title.trim() || 'Video upload', URL.createObjectURL(file), 'video', 0, nativeUpload);
     setUploading(true);
     setProgress(0);
 

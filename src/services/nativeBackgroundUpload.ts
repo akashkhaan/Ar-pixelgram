@@ -20,6 +20,8 @@ interface UploadPlugin {
   list(): Promise<{ jobs: NativeState[] }>;
   acknowledge(data: { id: string }): Promise<void>;
   markNotified(data: { id: string }): Promise<void>;
+  announce(data: { label: string }): Promise<void>;
+  unannounce(): Promise<void>;
 }
 const NativeUpload = registerPlugin<UploadPlugin>('BackgroundUpload');
 const uiIds = new Map<string, string>();
@@ -32,19 +34,53 @@ export function supportsNativeBackgroundUpload(): boolean {
   return Capacitor.getPlatform() === 'android' && Capacitor.isPluginAvailable('BackgroundUpload');
 }
 
+/** Base64 browser khud (background me) banata hai — JS main thread free rehta hai, app hang nahi hota. */
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => { const s = String(reader.result || ''); resolve(s.slice(s.indexOf(',') + 1)); };
+    reader.onerror = () => reject(reader.error || new Error('File read failed'));
+    reader.readAsDataURL(blob);
+  });
+}
+const nextTick = () => new Promise<void>((r) => setTimeout(r, 0));
+
 async function copyBlob(id: string, part: 'media' | 'cover', blob: Blob) {
   // Bounded bridge messages, never one enormous base64 allocation for a video.
   const chunkBytes = 512 * 1024;
-  for (let offset = 0; offset < blob.size; offset += chunkBytes) {
-    const bytes = new Uint8Array(await blob.slice(offset, offset + chunkBytes).arrayBuffer());
-    let binary = '';
-    for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
-    await NativeUpload.appendChunk({ id, part, data: btoa(binary) });
+  let next: Promise<string> | null = blob.size > 0 ? blobToBase64(blob.slice(0, chunkBytes)) : null;
+  for (let offset = 0; next; offset += chunkBytes) {
+    const data = await next;
+    const after = offset + chunkBytes;
+    // Agla tukda padhna saath-saath shuru, taki copy jaldi ho.
+    next = after < blob.size ? blobToBase64(blob.slice(after, after + chunkBytes)) : null;
+    await NativeUpload.appendChunk({ id, part, data });
+    // Har tukde ke baad UI ko saans lene do (scroll/tap smooth rahe).
+    await nextTick();
   }
+}
+
+/** Upload dabate hi phone par turant "Uploading" notification (purane APK par chupchap skip). */
+export function announceNativeUpload(label: string) {
+  if (!supportsNativeBackgroundUpload()) return;
+  void NativeUpload.announce({ label }).catch(() => {});
+}
+function unannounceNativeUpload() {
+  void NativeUpload.unannounce().catch(() => {});
 }
 
 export async function startNativeBackgroundUpload(job: PersistentUploadJob, existingUiId?: string): Promise<{ recordId: string } | null> {
   if (!supportsNativeBackgroundUpload()) return null;
+  announceNativeUpload(job.label);
+  try {
+    return await startNativeBackgroundUploadInner(job, existingUiId);
+  } catch (error) {
+    unannounceNativeUpload();
+    throw error;
+  }
+}
+
+async function startNativeBackgroundUploadInner(job: PersistentUploadJob, existingUiId?: string): Promise<{ recordId: string }> {
   // Awaaz/video ko saath-saath rakh do taki reel bina atke chale (quality same, re-encode nahi).
   const original = new File([job.fileBlob], job.fileName || 'media', { type: job.fileType || job.fileBlob.type });
   const media = await optimizeMp4ForStreaming(original);

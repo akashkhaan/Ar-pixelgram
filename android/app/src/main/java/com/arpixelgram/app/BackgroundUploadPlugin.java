@@ -19,6 +19,15 @@ public class BackgroundUploadPlugin extends Plugin {
     private void work(PluginCall call, Work action) {
         io.execute(() -> { try { action.run(); } catch (Exception e) { call.reject(e.getMessage() == null ? "Upload failed" : e.getMessage()); } });
     }
+    /** Turant notification — main thread/io queue ka intezaar nahi. */
+    @PluginMethod public void announce(PluginCall call) {
+        try { BackgroundUploadService.showStarting(getContext(), call.getString("label", "Upload")); } catch (Exception ignored) {}
+        call.resolve();
+    }
+    @PluginMethod public void unannounce(PluginCall call) {
+        try { BackgroundUploadService.cancelStarting(getContext()); } catch (Exception ignored) {}
+        call.resolve();
+    }
     @PluginMethod public void prepare(PluginCall call) {
         work(call, () -> {
             JSONObject job = new JSONObject(call.getData().toString());
