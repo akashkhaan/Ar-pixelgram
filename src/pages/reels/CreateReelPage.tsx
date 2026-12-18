@@ -140,6 +140,15 @@ const CreateReelPage: React.FC = () => {
   // YouTube-style details: description page + visibility sheet
   const [ytDescOpen, setYtDescOpen] = useState(false);
   const [ytVisOpen, setYtVisOpen] = useState(false);
+  const [ytReviewOpen, setYtReviewOpen] = useState(false);
+  const [ytThumbOpen, setYtThumbOpen] = useState(false);
+  const [ytPreviewPlaying, setYtPreviewPlaying] = useState(false);
+  const [videoAspect, setVideoAspect] = useState(16 / 9);
+  const [thumbTime, setThumbTime] = useState(0);
+  const [thumbSaving, setThumbSaving] = useState(false);
+  const ytPreviewRef = useRef<HTMLVideoElement>(null);
+  const ytTitleRef = useRef<HTMLTextAreaElement>(null);
+  const thumbVidRef = useRef<HTMLVideoElement>(null);
 
   // Cover / thumbnail
   const [coverBlob, setCoverBlob] = useState<Blob | null>(null);
@@ -565,6 +574,7 @@ const CreateReelPage: React.FC = () => {
         setTrimEnd(d);
       };
       tempV.onloadedmetadata = () => {
+        if (tempV.videoWidth && tempV.videoHeight) setVideoAspect(tempV.videoWidth / tempV.videoHeight);
         const d = tempV.duration;
         if (Number.isFinite(d) && d > 0) {
           applyDuration(d);
@@ -677,6 +687,52 @@ const CreateReelPage: React.FC = () => {
     if (coverPreview) URL.revokeObjectURL(coverPreview);
     setCoverBlob(f);
     setCoverPreview(URL.createObjectURL(f));
+  };
+
+  // YouTube-style details helpers (video mode)
+  const toggleYtPreview = () => {
+    const v = ytPreviewRef.current;
+    if (!v) return;
+    if (v.paused) void v.play().catch(() => {});
+    else v.pause();
+  };
+
+  const openThumbEditor = () => {
+    ytPreviewRef.current?.pause();
+    setYtThumbOpen(true);
+  };
+
+  const fmtThumbTime = (t: number) => {
+    const s = Math.max(0, Math.floor(t || 0));
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  };
+
+  const applyThumbFrame = () => {
+    const v = thumbVidRef.current;
+    if (!v || !v.videoWidth) { setYtThumbOpen(false); return; }
+    setThumbSaving(true);
+    try {
+      const scale = Math.min(1, 1280 / Math.max(v.videoWidth, v.videoHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.round(v.videoWidth * scale);
+      c.height = Math.round(v.videoHeight * scale);
+      c.getContext('2d')?.drawImage(v, 0, 0, c.width, c.height);
+      c.toBlob((blob) => {
+        setThumbSaving(false);
+        if (blob) {
+          customCoverRef.current = true;
+          setCoverBlob(blob);
+          setCoverPreview((old) => {
+            if (old) URL.revokeObjectURL(old);
+            return URL.createObjectURL(blob);
+          });
+        }
+        setYtThumbOpen(false);
+      }, 'image/jpeg', 0.9);
+    } catch {
+      setThumbSaving(false);
+      setYtThumbOpen(false);
+    }
   };
 
   // Music handlers
@@ -1281,37 +1337,62 @@ const CreateReelPage: React.FC = () => {
 
           <div className="flex-1 overflow-y-auto">
             <div className="max-w-lg mx-auto w-full">
-              {/* Thumbnail 16:9 with Edit */}
-              <div className="px-4 pt-1">
-                <button
-                  type="button"
-                  onClick={() => coverInputRef.current?.click()}
-                  className="relative block w-full aspect-video rounded-xl overflow-hidden bg-black active:opacity-90"
-                  aria-label="Edit thumbnail"
+              {/* Video apne asli size (aspect ratio) me + thumbnail edit icon */}
+              <div className="px-4 pt-1 flex justify-center">
+                <div
+                  className="relative rounded-xl overflow-hidden bg-black"
+                  style={{ aspectRatio: String(videoAspect), width: videoAspect >= 1 ? '100%' : 'auto', height: videoAspect >= 1 ? 'auto' : '52vh', maxWidth: '100%' }}
                 >
-                  {coverPreview ? (
-                    <img src={coverPreview} alt="Thumbnail" className="absolute inset-0 w-full h-full object-cover" />
-                  ) : (
-                    <div className="absolute inset-0 flex items-center justify-center">
-                      <ImageIcon className="w-8 h-8 text-zinc-600" />
-                    </div>
+                  {mediaPreview && (
+                    <video
+                      ref={ytPreviewRef}
+                      src={mediaPreview}
+                      poster={coverPreview || undefined}
+                      playsInline
+                      preload="metadata"
+                      className="absolute inset-0 w-full h-full object-contain bg-black"
+                      onClick={toggleYtPreview}
+                      onPlay={() => setYtPreviewPlaying(true)}
+                      onPause={() => setYtPreviewPlaying(false)}
+                      onEnded={() => setYtPreviewPlaying(false)}
+                    />
                   )}
-                  <span className="absolute left-2.5 bottom-2.5 w-9 h-9 rounded-full bg-black/70 flex items-center justify-center">
+                  {!ytPreviewPlaying && coverPreview && (
+                    <img src={coverPreview} alt="Thumbnail" className="absolute inset-0 w-full h-full object-contain bg-black pointer-events-none" />
+                  )}
+                  {!ytPreviewPlaying && (
+                    <button
+                      type="button"
+                      onClick={toggleYtPreview}
+                      className="absolute inset-0 m-auto w-14 h-14 rounded-full bg-black/55 flex items-center justify-center active:scale-95 transition-transform"
+                      aria-label="Play preview"
+                    >
+                      <Play className="w-7 h-7 text-white ml-0.5" fill="currentColor" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={openThumbEditor}
+                    className="absolute left-2.5 bottom-2.5 h-9 pl-2.5 pr-3 rounded-full bg-black/75 flex items-center gap-1.5 text-[13px] font-medium active:scale-95 transition-transform"
+                    aria-label="Edit thumbnail"
+                  >
                     <Pencil className="w-4 h-4 text-white" />
-                  </span>
-                </button>
+                    <span>Edit thumbnail</span>
+                  </button>
+                </div>
                 <input
                   ref={coverInputRef}
                   type="file"
                   accept="image/*"
                   className="hidden"
-                  onChange={handleCustomCoverPick}
+                  onChange={(e) => { handleCustomCoverPick(e); setYtThumbOpen(false); e.target.value = ''; }}
                 />
               </div>
 
               {/* Title */}
               <div className="px-4 pt-5">
                 <textarea
+                  ref={ytTitleRef}
                   value={videoTitle}
                   onChange={(e) => setVideoTitle(e.target.value.replace(/\n/g, ' ').slice(0, 100))}
                   placeholder="Create a title"
@@ -1331,7 +1412,7 @@ const CreateReelPage: React.FC = () => {
                   className="w-full flex items-center gap-4 px-4 py-3.5 text-left active:bg-white/5"
                 >
                   <AlignLeft className="w-6 h-6 text-white shrink-0" />
-                  <span className={`flex-1 min-w-0 truncate text-[15px] ${videoDescription.trim() ? 'text-white' : 'text-white'}`}>
+                  <span className="flex-1 min-w-0 truncate text-[15px] text-white">
                     {videoDescription.trim() || 'Add description'}
                   </span>
                   <ChevronRight className="w-5 h-5 text-zinc-400 shrink-0" />
@@ -1351,24 +1432,183 @@ const CreateReelPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Bottom Upload button */}
+          {/* Bottom Next button -> review */}
           <div className="shrink-0 px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] max-w-lg mx-auto w-full">
             <button
               type="button"
-              onClick={handlePublish}
+              onClick={() => {
+                if (!videoTitle.trim()) {
+                  toast.error('Video ka title likhein');
+                  ytTitleRef.current?.focus();
+                  return;
+                }
+                ytPreviewRef.current?.pause();
+                setYtReviewOpen(true);
+              }}
               disabled={uploading}
               className="w-full h-11 rounded-full bg-[#3ea6ff] text-[#0f0f0f] font-semibold text-[15px] flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-70"
             >
-              {uploading ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Uploading {uploadPercent}%…</span>
-                </>
-              ) : (
-                <span>Upload video</span>
-              )}
+              <span>Next</span>
             </button>
           </div>
+
+          {/* Review page — sab check karo, kuch bhi Edit karo, fir Share */}
+          {ytReviewOpen && (
+            <div className="yt-sheet-page absolute inset-0 z-20 flex flex-col bg-[#0f0f0f]">
+              <div className="flex items-center gap-3 px-2 h-14 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setYtReviewOpen(false)}
+                  className="w-10 h-10 rounded-full flex items-center justify-center active:bg-white/10"
+                  aria-label="Back"
+                >
+                  <ArrowLeft className="w-6 h-6" />
+                </button>
+                <h2 className="text-[18px] font-semibold">Review</h2>
+              </div>
+              <div className="flex-1 overflow-y-auto">
+                <div className="max-w-lg mx-auto w-full px-4 pb-4">
+                  <div className="flex justify-center">
+                    <div
+                      className="relative rounded-xl overflow-hidden bg-black"
+                      style={{ aspectRatio: String(videoAspect), width: videoAspect >= 1 ? '100%' : 'auto', height: videoAspect >= 1 ? 'auto' : '40vh', maxWidth: '100%' }}
+                    >
+                      {coverPreview ? (
+                        <img src={coverPreview} alt="Thumbnail" className="absolute inset-0 w-full h-full object-contain bg-black" />
+                      ) : (
+                        <div className="absolute inset-0 flex items-center justify-center"><ImageIcon className="w-8 h-8 text-zinc-600" /></div>
+                      )}
+                      <button
+                        type="button"
+                        onClick={openThumbEditor}
+                        className="absolute left-2.5 bottom-2.5 h-9 pl-2.5 pr-3 rounded-full bg-black/75 flex items-center gap-1.5 text-[13px] font-medium active:scale-95"
+                      >
+                        <Pencil className="w-4 h-4" />
+                        <span>Edit</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {([
+                    { key: 'title', label: 'Title', value: videoTitle.trim(), onEdit: () => { setYtReviewOpen(false); setTimeout(() => ytTitleRef.current?.focus(), 60); } },
+                    { key: 'desc', label: 'Description', value: videoDescription.trim() || 'No description', onEdit: () => setYtDescOpen(true) },
+                    { key: 'vis', label: 'Visibility', value: videoVisibility === 'public' ? 'Public' : 'Private', onEdit: () => setYtVisOpen(true) },
+                  ]).map((row) => (
+                    <div key={row.key} className="flex items-start gap-3 py-3.5 border-b border-white/10">
+                      <div className="flex-1 min-w-0">
+                        <div className="text-[12px] text-zinc-400">{row.label}</div>
+                        <div className={`text-[15px] text-white break-words ${row.key === 'desc' ? 'line-clamp-3 whitespace-pre-line' : ''}`}>{row.value}</div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={row.onEdit}
+                        className="shrink-0 h-8 px-3 rounded-full bg-white/10 text-[13px] font-medium flex items-center gap-1.5 active:bg-white/20"
+                      >
+                        <Pencil className="w-3.5 h-3.5" /> Edit
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div className="shrink-0 px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] max-w-lg mx-auto w-full">
+                <button
+                  type="button"
+                  onClick={handlePublish}
+                  disabled={uploading}
+                  className="w-full h-11 rounded-full bg-[#3ea6ff] text-[#0f0f0f] font-semibold text-[15px] flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-70"
+                >
+                  {uploading ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Uploading {uploadPercent}%…</span>
+                    </>
+                  ) : (
+                    <>
+                      <Send className="w-4 h-4" />
+                      <span>Share video</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Thumbnail editor — video ka koi bhi frame chuno ya gallery se photo */}
+          {ytThumbOpen && (
+            <div className="yt-sheet-page absolute inset-0 z-30 flex flex-col bg-[#0f0f0f]">
+              <div className="flex items-center gap-3 px-2 h-14 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setYtThumbOpen(false)}
+                  className="w-10 h-10 rounded-full flex items-center justify-center active:bg-white/10"
+                  aria-label="Back"
+                >
+                  <ArrowLeft className="w-6 h-6" />
+                </button>
+                <h2 className="flex-1 text-[18px] font-semibold">Edit thumbnail</h2>
+                <button
+                  type="button"
+                  onClick={applyThumbFrame}
+                  disabled={thumbSaving}
+                  className="px-4 h-9 rounded-full text-[#3ea6ff] font-semibold text-[15px] active:bg-white/10 disabled:opacity-60"
+                >
+                  {thumbSaving ? 'Saving…' : 'Done'}
+                </button>
+              </div>
+              <div className="flex-1 overflow-y-auto">
+                <div className="max-w-lg mx-auto w-full px-4">
+                  <div className="flex justify-center">
+                    <div
+                      className="relative rounded-xl overflow-hidden bg-black"
+                      style={{ aspectRatio: String(videoAspect), width: videoAspect >= 1 ? '100%' : 'auto', height: videoAspect >= 1 ? 'auto' : '48vh', maxWidth: '100%' }}
+                    >
+                      {mediaPreview && (
+                        <video
+                          ref={thumbVidRef}
+                          src={mediaPreview}
+                          muted
+                          playsInline
+                          preload="auto"
+                          className="absolute inset-0 w-full h-full object-contain bg-black"
+                          onLoadedData={() => {
+                            const v = thumbVidRef.current;
+                            if (v) v.currentTime = Math.min(thumbTime, Math.max(0, (v.duration || 0) - 0.05));
+                          }}
+                        />
+                      )}
+                    </div>
+                  </div>
+                  <p className="text-[13px] text-zinc-400 mt-4 mb-2">Slide karke video ka frame chunein</p>
+                  <input
+                    type="range"
+                    min={0}
+                    max={Math.max(0.1, videoDuration || 0.1)}
+                    step={0.05}
+                    value={thumbTime}
+                    onChange={(e) => {
+                      const t = Number(e.target.value);
+                      setThumbTime(t);
+                      const v = thumbVidRef.current;
+                      if (v) v.currentTime = t;
+                    }}
+                    className="w-full accent-[#3ea6ff]"
+                  />
+                  <div className="flex justify-between text-[12px] text-zinc-500">
+                    <span>{fmtThumbTime(thumbTime)}</span>
+                    <span>{fmtThumbTime(videoDuration)}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => coverInputRef.current?.click()}
+                    className="mt-5 w-full h-11 rounded-full bg-white/10 text-white font-medium text-[15px] flex items-center justify-center gap-2 active:bg-white/20"
+                  >
+                    <ImagePlus className="w-5 h-5" />
+                    <span>Gallery se photo lagayein</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Add description page */}
           {ytDescOpen && (
