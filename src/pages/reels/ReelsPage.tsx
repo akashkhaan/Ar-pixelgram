@@ -570,7 +570,7 @@ const ReelCard: React.FC<{
       <div className="absolute left-0 right-16 bottom-0 z-20 px-[14px] pb-[calc(16px+env(safe-area-inset-bottom))]">
         <div className="flex items-center gap-[9px] text-white">
           <button onClick={() => navigate('/profile/' + profile?.user_id)} className="flex min-w-0 items-center gap-[9px] group" aria-label="Open creator profile">
-            <div className="relative shrink-0 rounded-full bg-gradient-to-br from-orange-400 via-pink-600 to-violet-700 p-[2px]">
+            <div className="relative shrink-0 rounded-full">
               <StoryRing userId={profile?.user_id}>
                 <Avatar className="w-[34px] h-[34px] rounded-full border border-white/90 bg-black">
                   <AvatarImage src={profile?.avatar_url || undefined} />

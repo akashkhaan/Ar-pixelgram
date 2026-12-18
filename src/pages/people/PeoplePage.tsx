@@ -1,5 +1,6 @@
 // लोग/डिस्कवर पेज — Accounts list (SETSM design: glossy 3D cards + animated Follow button; profile tap old profile page kholta hai)
 import React, { useState, useEffect, useCallback } from 'react';
+import StoryRing from '@/components/common/StoryRing';
 import { useNavigate } from 'react-router-dom';
 import MobileLayout from '@/components/layouts/MobileLayout';
 import { useAuth } from '@/contexts/AuthContext';
@@ -451,6 +452,7 @@ const PeoplePage: React.FC = () => {
                   className="acc-item"
                   onClick={e => playProfileOpen(e.currentTarget, hueOf(profile.username || profile.user_id), () => navigate(`/profile/${profile.user_id}`))}
                 >
+                  <StoryRing userId={profile.user_id} openOnTap={false}>
                   <button
                     type="button"
                     className={`acc-avatar${profile.avatar_url ? ' has-photo' : ''}`}
@@ -464,6 +466,7 @@ const PeoplePage: React.FC = () => {
                       <span aria-hidden="true">{initial}</span>
                     )}
                   </button>
+                  </StoryRing>
 
                   <button
                     type="button"

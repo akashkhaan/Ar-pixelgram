@@ -2,6 +2,8 @@ import { subscribeToUploads } from "@/services/uploadManager";
 import React, { useEffect, useRef, useState, useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { cn } from '@/lib/utils';
+import { useAuth } from '@/contexts/AuthContext';
+import { supabase } from '@/db/supabase';
 
 // Icons matching user provided HTML snippet
 const ICONS = [
@@ -44,7 +46,6 @@ const ICONS = [
         <circle cx="12" cy="10.8" r=".6" fill="currentColor" />
         <circle cx="15.4" cy="10.8" r=".6" fill="currentColor" />
       </svg>
-      <b className="badge">3</b>
     </span>
   ),
   // 5: Profile
@@ -102,6 +103,62 @@ const BottomNav: React.FC<Props> = ({ hidden = false }) => {
   }, []);
   const location = useLocation();
   const navigate = useNavigate();
+  const { user, profile } = useAuth();
+  const myId = user?.id;
+  const avatarUrl = profile?.avatar_url || null;
+  const [avatarFailed, setAvatarFailed] = useState(false);
+  useEffect(() => { setAvatarFailed(false); }, [avatarUrl]);
+
+  // Sirf tab badge dikhe jab sach me unread message ho (asli count ke saath)
+  const [unreadMsgs, setUnreadMsgs] = useState(0);
+  const refreshUnread = React.useCallback(async () => {
+    if (!myId) { setUnreadMsgs(0); return; }
+    try {
+      const { count } = await supabase
+        .from('messages')
+        .select('id', { count: 'exact', head: true })
+        .eq('receiver_id', myId)
+        .eq('is_seen', false);
+      setUnreadMsgs(count || 0);
+    } catch { /* network fail: purana count rehne do */ }
+  }, [myId]);
+
+  useEffect(() => {
+    void refreshUnread();
+    if (!myId) return;
+    const channel = supabase
+      .channel(`nav-unread-msgs-${myId}-${Math.random().toString(36).slice(2)}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages', filter: `receiver_id=eq.${myId}` }, () => { void refreshUnread(); })
+      .subscribe();
+    const onVis = () => { if (document.visibilityState === 'visible') void refreshUnread(); };
+    window.addEventListener('focus', refreshUnread);
+    document.addEventListener('visibilitychange', onVis);
+    const t = setInterval(refreshUnread, 30000);
+    return () => {
+      void supabase.removeChannel(channel);
+      window.removeEventListener('focus', refreshUnread);
+      document.removeEventListener('visibilitychange', onVis);
+      clearInterval(t);
+    };
+  }, [myId, refreshUnread]);
+
+  // Chat se wapas aane par turant count update ho
+  useEffect(() => { void refreshUnread(); }, [location.pathname, refreshUnread]);
+
+  const renderIcon = (i: number) => {
+    if (i === 4) {
+      return (
+        <span className="ic">
+          {(ICONS[4] as React.ReactElement<{ children?: React.ReactNode }>).props.children}
+          {unreadMsgs > 0 && <b className="badge">{unreadMsgs > 99 ? '99+' : unreadMsgs}</b>}
+        </span>
+      );
+    }
+    if (i === 5 && avatarUrl && !avatarFailed) {
+      return <img className="nav-av" src={avatarUrl} alt="" draggable={false} onError={() => setAvatarFailed(true)} />;
+    }
+    return ICONS[i];
+  };
 
   const activeIndex = useMemo(() => getIndexFromPath(location.pathname), [location.pathname]);
   const [cur, setCur] = useState(activeIndex);
@@ -254,6 +311,19 @@ const BottomNav: React.FC<Props> = ({ hidden = false }) => {
           color: var(--pink-dark);
         }
 
+        .floating-ball-nav .nav-av {
+          width: 24px;
+          height: 24px;
+          border-radius: 50%;
+          object-fit: cover;
+          display: block;
+          box-shadow: 0 0 0 1.5px currentColor;
+          transition: opacity .25s, transform .25s;
+        }
+        .floating-ball-nav .item.active .nav-av { opacity: 0; transform: scale(.5); }
+        .floating-ball-nav .ball .nav-av { width: 26px; height: 26px; box-shadow: 0 0 0 2px #fff; }
+        .floating-ball-nav .ball.empty .nav-av { opacity: 0; transform: scale(.4); }
+
         .floating-ball-nav .item.active svg {
           opacity: 0;
           transform: scale(.5);
@@ -365,7 +435,7 @@ const BottomNav: React.FC<Props> = ({ hidden = false }) => {
               onPointerDown={handleRipple}
               onClick={() => handleNavClick(i, item.path)}
             >
-              {ICONS[i]}
+              {renderIcon(i)}
               {i === 5 && hasUpload && (
                 <span className="absolute top-1.5 right-2 flex h-2 w-2 pointer-events-none">
                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-pink-400 opacity-75" />
@@ -380,7 +450,7 @@ const BottomNav: React.FC<Props> = ({ hidden = false }) => {
           ref={ballRef}
           className={cn('ball', isBallEmpty && 'empty')}
         >
-          {ICONS[displayedBallIndex]}
+          {renderIcon(displayedBallIndex)}
         </div>
       </nav>
     </>
