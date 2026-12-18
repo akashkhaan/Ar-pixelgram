@@ -12,6 +12,9 @@ interface Props {
   /** Export ki width (px). Height = width / aspect */
   outWidth?: number;
   title?: string;
+  /** Crop box ki max screen size (default 340 x 230) */
+  maxW?: number;
+  maxH?: number;
 }
 
 /**
@@ -26,9 +29,11 @@ const CoverPhotoCropper: React.FC<Props> = ({
   aspect = 2,
   outWidth = 1440,
   title = 'Cover photo set karo',
+  maxW = 340,
+  maxH = 230,
 }) => {
-  const MAX_W = 340;
-  const MAX_H = 230;
+  const MAX_W = maxW;
+  const MAX_H = maxH;
   // crop box screen size — jitni jagah mile usi ke hisaab se
   const [box, setBox] = useState({ w: 320, h: 160 });
   const [src, setSrc] = useState('');
@@ -42,19 +47,19 @@ const CoverPhotoCropper: React.FC<Props> = ({
   useEffect(() => {
     const fit = () => {
       const availW = Math.min(MAX_W, window.innerWidth - 48);
-      const availH = Math.min(MAX_H, Math.round(window.innerHeight * 0.42));
+      const availH = Math.min(MAX_H, Math.round(window.innerHeight * (MAX_H > 300 ? 0.6 : 0.42)));
       let w = availW;
       let h = Math.round(w / aspect);
       if (h > availH) {
         h = availH;
         w = Math.round(h * aspect);
       }
-      setBox({ w: Math.max(160, w), h: Math.max(80, h) });
+      setBox({ w: Math.max(80, w), h: Math.max(80, h) });
     };
     fit();
     window.addEventListener('resize', fit);
     return () => window.removeEventListener('resize', fit);
-  }, [aspect]);
+  }, [aspect, MAX_W, MAX_H]);
 
   useEffect(() => {
     const url = URL.createObjectURL(file);
@@ -88,6 +93,32 @@ const CoverPhotoCropper: React.FC<Props> = ({
     setOffset(clamp({ x: d.ox + (x - d.x), y: d.oy + (y - d.y) }));
   };
   const end = () => { dragRef.current = null; };
+
+  // Do ungli se pinch karke zoom (Instagram jaisa)
+  const pinchRef = useRef<{ dist: number; zoom: number } | null>(null);
+  const touchDist = (t: React.TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  const onTouchStart = (e: React.TouchEvent) => {
+    if (e.touches.length >= 2) {
+      dragRef.current = null;
+      pinchRef.current = { dist: touchDist(e.touches), zoom };
+    } else {
+      start(e.touches[0].clientX, e.touches[0].clientY);
+    }
+  };
+  const onTouchMove = (e: React.TouchEvent) => {
+    e.preventDefault();
+    const p = pinchRef.current;
+    if (p && e.touches.length >= 2) {
+      setZoom(Math.min(3, Math.max(1, p.zoom * (touchDist(e.touches) / p.dist))));
+      return;
+    }
+    if (e.touches.length === 1) move(e.touches[0].clientX, e.touches[0].clientY);
+  };
+  const onTouchEnd = (e: React.TouchEvent) => {
+    if (e.touches.length < 2) pinchRef.current = null;
+    if (e.touches.length === 1) start(e.touches[0].clientX, e.touches[0].clientY);
+    else end();
+  };
 
   const reset = () => { setZoom(1); setOffset({ x: 0, y: 0 }); };
 
@@ -151,9 +182,9 @@ const CoverPhotoCropper: React.FC<Props> = ({
           onMouseMove={e => move(e.clientX, e.clientY)}
           onMouseUp={end}
           onMouseLeave={end}
-          onTouchStart={e => start(e.touches[0].clientX, e.touches[0].clientY)}
-          onTouchMove={e => { e.preventDefault(); move(e.touches[0].clientX, e.touches[0].clientY); }}
-          onTouchEnd={end}
+          onTouchStart={onTouchStart}
+          onTouchMove={onTouchMove}
+          onTouchEnd={onTouchEnd}
         >
           {src && img && (
             <img

@@ -35,6 +35,7 @@ import { createVideo, uploadVideoFile, uploadVideoThumbnail } from '@/services/v
 import type { MusicTrack } from '@/services/music';
 import MusicPickerSheet from '@/components/reels/MusicPickerSheet';
 import MusicTrimmer from '@/components/reels/MusicTrimmer';
+import CoverPhotoCropper from '@/components/profile/CoverPhotoCropper';
 import GallerySheet from '@/components/reels/GallerySheet';
 import { canUseInAppGallery, hasGalleryAccess, loadGallery, loadThumb } from '@/services/deviceGallery';
 import { Button } from '@/components/ui/button';
@@ -146,6 +147,8 @@ const CreateReelPage: React.FC = () => {
   const [videoAspect, setVideoAspect] = useState(16 / 9);
   const [thumbTime, setThumbTime] = useState(0);
   const [thumbSaving, setThumbSaving] = useState(false);
+  // Thumbnail crop: photo/frame chunne ke baad zoom + idhar-udhar karke set karo
+  const [thumbCropFile, setThumbCropFile] = useState<File | null>(null);
   const ytPreviewRef = useRef<HTMLVideoElement>(null);
   const ytTitleRef = useRef<HTMLTextAreaElement>(null);
   const thumbVidRef = useRef<HTMLVideoElement>(null);
@@ -719,20 +722,24 @@ const CreateReelPage: React.FC = () => {
       c.getContext('2d')?.drawImage(v, 0, 0, c.width, c.height);
       c.toBlob((blob) => {
         setThumbSaving(false);
-        if (blob) {
-          customCoverRef.current = true;
-          setCoverBlob(blob);
-          setCoverPreview((old) => {
-            if (old) URL.revokeObjectURL(old);
-            return URL.createObjectURL(blob);
-          });
-        }
-        setYtThumbOpen(false);
-      }, 'image/jpeg', 0.9);
+        if (blob) setThumbCropFile(new File([blob], `frame_${Date.now()}.jpg`, { type: 'image/jpeg' }));
+        else setYtThumbOpen(false);
+      }, 'image/jpeg', 0.92);
     } catch {
       setThumbSaving(false);
       setYtThumbOpen(false);
     }
+  };
+
+  const applyCroppedThumb = (file: File) => {
+    customCoverRef.current = true;
+    setCoverBlob(file);
+    setCoverPreview((old) => {
+      if (old) URL.revokeObjectURL(old);
+      return URL.createObjectURL(file);
+    });
+    setThumbCropFile(null);
+    setYtThumbOpen(false);
   };
 
   // Music handlers
@@ -1385,7 +1392,13 @@ const CreateReelPage: React.FC = () => {
                   type="file"
                   accept="image/*"
                   className="hidden"
-                  onChange={(e) => { handleCustomCoverPick(e); setYtThumbOpen(false); e.target.value = ''; }}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = '';
+                    if (!f) return;
+                    if (!f.type.startsWith('image/')) { toast.error('Photo select karein'); return; }
+                    setThumbCropFile(f);
+                  }}
                 />
               </div>
 
@@ -1605,9 +1618,32 @@ const CreateReelPage: React.FC = () => {
                     <ImagePlus className="w-5 h-5" />
                     <span>Gallery se photo lagayein</span>
                   </button>
+                  {coverBlob && (
+                    <button
+                      type="button"
+                      onClick={() => setThumbCropFile(new File([coverBlob], `thumb_${Date.now()}.jpg`, { type: coverBlob.type || 'image/jpeg' }))}
+                      className="mt-3 w-full h-11 rounded-full bg-white/10 text-white font-medium text-[15px] flex items-center justify-center gap-2 active:bg-white/20"
+                    >
+                      <Pencil className="w-4 h-4" />
+                      <span>Abhi wala thumbnail crop karein</span>
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
+          )}
+
+          {thumbCropFile && (
+            <CoverPhotoCropper
+              file={thumbCropFile}
+              aspect={videoAspect}
+              outWidth={videoAspect >= 1 ? 1280 : 720}
+              maxW={videoAspect >= 1 ? 420 : 340}
+              maxH={videoAspect >= 1 ? 300 : 560}
+              title="Thumbnail crop karo"
+              onCancel={() => setThumbCropFile(null)}
+              onDone={(file) => applyCroppedThumb(file)}
+            />
           )}
 
           {/* Add description page */}
