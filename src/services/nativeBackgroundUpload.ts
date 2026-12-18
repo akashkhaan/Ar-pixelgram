@@ -62,7 +62,8 @@ export async function startNativeBackgroundUpload(job: PersistentUploadJob, exis
   const b2Key = makeB2Key(bucket, job.userId, job.fileBlob, path);
   const b2CoverKey = makeB2Key(coverBucket, job.userId, job.coverBlob || job.fileBlob, coverPath);
   const publicUrl = b2MediaUrl(b2Key);
-  const coverUrl = job.coverBlob ? b2MediaUrl(b2CoverKey) : null;
+  // Reel: cover na ho to bhi Android video se frame nikaal kar yahi cover upload karta hai.
+  const coverUrl = job.coverBlob || job.kind === 'reel' ? b2MediaUrl(b2CoverKey) : null;
   const recordId = crypto.randomUUID();
   const publishing = nativeUploadPayload(job, publicUrl, coverUrl, recordId);
   if (existingUiId) setUploadNativeOwned(existingUiId, true);

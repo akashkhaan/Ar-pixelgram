@@ -3,6 +3,7 @@ import { captureVideoCover, isDarkSource } from '@/lib/videoCover';
 import { uploadToB2 } from '@/services/b2Upload';
 import { supabase } from '@/db/supabase';
 import { cn } from '@/lib/utils';
+import { firstFrameSrc } from '@/lib/mediaUrl';
 
 /**
  * Profile ke Reels grid ka thumbnail.
@@ -73,7 +74,8 @@ const ReelGridThumb: React.FC<Props> = ({ reelId, thumbnailUrl, videoUrl, ownerI
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [src]);
 
-  if (!src) return <span className={cn('block w-full h-full bg-black', className)} aria-hidden="true" />;
+  // Cover abhi nahi hai: video ka pehla frame khud video element dikhata hai (canvas wala kaala frame nahi).
+  if (!src) return <video src={firstFrameSrc(videoUrl)} muted playsInline preload="metadata" className={cn('pointer-events-none w-full h-full object-cover bg-black', className)} />;
 
   return (
     <img

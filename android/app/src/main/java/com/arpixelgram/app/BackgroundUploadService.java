@@ -100,6 +100,14 @@ public class BackgroundUploadService extends Service {
                 boolean b2 = job.has("b2Key");
                 if (b2) b2Transfer(job, "media", job.getString("b2Key"), job.getString("contentType"));
                 else transfer(job, "media", job.getString("bucket"), job.getString("path"), job.getString("contentType"));
+                if ("reel".equals(job.optString("kind"))) {
+                    // Reel ka cover kabhi kaala na ho: kaala/missing ho to video se asli frame.
+                    ensureReelCover(job);
+                    if (job.optLong("coverSize") <= 0) {
+                        job.getJSONObject("row").put("thumbnail_url", JSONObject.NULL);
+                        job.getJSONObject("fallback").put("thumbnail_url", JSONObject.NULL);
+                    }
+                }
                 if (job.optLong("coverSize") > 0) {
                     try {
                         if (b2) b2Transfer(job, "cover", job.getString("b2CoverKey"), "image/jpeg");
@@ -184,6 +192,59 @@ public class BackgroundUploadService extends Service {
             }
             thumb = b;
         } catch (Throwable ignored) { thumb = null; }
+    }
+    /** Average brightness 0-255 (24x24 sample). */
+    private static double luma(Bitmap b) {
+        Bitmap s = Bitmap.createScaledBitmap(b, 24, 24, true);
+        int[] px = new int[24 * 24];
+        s.getPixels(px, 0, 24, 0, 0, 24, 24);
+        double sum = 0;
+        for (int c : px) sum += ((c >> 16) & 255) * 0.299 + ((c >> 8) & 255) * 0.587 + (c & 255) * 0.114;
+        return sum / px.length;
+    }
+    private static Bitmap scaleTo(Bitmap f, int max) {
+        float scale = (float)max / Math.max(f.getWidth(), f.getHeight());
+        return scale < 1 ? Bitmap.createScaledBitmap(f, Math.max(1, Math.round(f.getWidth() * scale)),
+            Math.max(1, Math.round(f.getHeight() * scale)), true) : f;
+    }
+    /** Cover kaala (WebView canvas wala black frame) ya missing ho to video file se saaf frame JPEG banao. */
+    private void ensureReelCover(JSONObject job) {
+        if (job.optBoolean("coverDone")) return;
+        try {
+            String id = job.getString("id");
+            File cover = NativeUploadStore.part(this, id, "cover");
+            File media = NativeUploadStore.part(this, id, "media");
+            if (cover.exists() && cover.length() > 0 && job.optLong("coverSize") > 0) {
+                Bitmap c = decodeSmall(cover);
+                if (c != null && luma(c) >= 14) return;
+            }
+            if (!media.exists()) return;
+            Bitmap best = null; double bestL = -1;
+            MediaMetadataRetriever r = new MediaMetadataRetriever();
+            try {
+                r.setDataSource(media.getAbsolutePath());
+                long durUs = 0;
+                try { durUs = Long.parseLong(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)) * 1000L; } catch (Exception ignored) {}
+                long[] times = { 1_000_000L, 500_000L, 2_000_000L, durUs / 4, durUs / 2, 0L };
+                for (long t : times) {
+                    if (t < 0 || (durUs > 0 && t > durUs)) continue;
+                    Bitmap f = r.getFrameAtTime(t, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+                    if (f == null) continue;
+                    Bitmap sc = scaleTo(f, 720);
+                    double l = luma(sc);
+                    if (l > bestL) { bestL = l; best = sc; }
+                    if (l >= 14) break;
+                }
+            } finally { try { r.release(); } catch (Exception ignored) {} }
+            if (best == null) return;
+            try (FileOutputStream out = new FileOutputStream(cover, false)) {
+                best.compress(Bitmap.CompressFormat.JPEG, 85, out);
+            }
+            job.put("coverSize", cover.length());
+            job.remove("coverB2Upload"); job.remove("coverB2Etags");
+            NativeUploadStore.write(this, job);
+            thumb = scaleTo(best, 256);
+        } catch (Throwable ignored) { }
     }
     private static Bitmap decodeSmall(File f) {
         BitmapFactory.Options o = new BitmapFactory.Options();

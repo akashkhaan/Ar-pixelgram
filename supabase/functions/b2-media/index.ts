@@ -26,6 +26,7 @@ const ENDPOINT = (Deno.env.get('B2_ENDPOINT') ?? '').trim().replace(/^https?:\/\
 const REGION = (ENDPOINT.match(/^s3\.([a-z0-9-]+)\.backblazeb2\.com$/i) || [])[1] || 'us-east-1';
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
+const SERVICE_ROLE = (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '').trim();
 const CLEANUP_TOKEN = (Deno.env.get('B2_CLEANUP_TOKEN') ?? '').trim();
 // Cloudflare media cache (media.pixelgram.cv). Sirf ye Worker (secret header ke saath) signed B2 link pata hai;
 // baaki sab (purane APK, web, link previews) ko Cloudflare par bhej dete hain, taaki B2 ki daily limit na khatam ho.
@@ -115,6 +116,15 @@ Deno.serve(async (req) => {
   let body: any;
   try { body = await req.json(); } catch { return json({ error: 'Bad request' }, 400); }
   const action = String(body?.action || '');
+
+  // Server-side reel cover repair (black/missing thumbnails): service role only, cover JPGs only.
+  if (action === 'thumb') {
+    const auth = req.headers.get('authorization') || '';
+    if (SERVICE_ROLE.length < 32 || auth !== `Bearer ${SERVICE_ROLE}`) return json({ error: 'Forbidden' }, 403);
+    const k = String(body?.key || '');
+    if (!/^posts\/[0-9a-f-]{36}\/cover_[A-Za-z0-9_-]{1,120}\.jpg$/.test(k)) return json({ error: 'Invalid media key' }, 400);
+    return json({ url: await presign('PUT', k, 600), publicUrl: `${SUPABASE_URL}/functions/v1/b2-media/${k}` });
+  }
 
   if (action === 'delete') {
     const auth = req.headers.get('authorization') || '';
