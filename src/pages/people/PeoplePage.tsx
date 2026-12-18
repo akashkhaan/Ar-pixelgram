@@ -452,7 +452,7 @@ const PeoplePage: React.FC = () => {
                   className="acc-item"
                   onClick={e => playProfileOpen(e.currentTarget, hueOf(profile.username || profile.user_id), () => navigate(`/profile/${profile.user_id}`))}
                 >
-                  <StoryRing userId={profile.user_id} openOnTap={false}>
+                  <StoryRing userId={profile.user_id}>
                   <button
                     type="button"
                     className={`acc-avatar${profile.avatar_url ? ' has-photo' : ''}`}

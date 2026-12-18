@@ -22,11 +22,15 @@ import {
   ChevronDown,
   MoreVertical,
   Play,
-  Scissors,
   Flag,
   Maximize,
   Minimize,
+  Settings,
+  Check,
+  ChevronRight,
+  ChevronLeft,
 } from 'lucide-react';
+import StoryRing from '@/components/common/StoryRing';
 import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
 import {
@@ -176,6 +180,46 @@ const VerifiedTick = () => (
   </svg>
 );
 
+// ---- Video quality (YouTube jaisa) ----
+type QualityMode = 'auto' | 'high' | 'saver' | 'fixed';
+type QualitySource = { h: number; url: string };
+
+/** Video ke saare available resolutions (upar se neeche). Original hamesha shamil. */
+function getQualitySources(v: { video_url: string } & Record<string, unknown>, originalH: number): QualitySource[] {
+  const list: QualitySource[] = [];
+  const raw = (v as Record<string, unknown>).quality_urls;
+  if (raw && typeof raw === 'object') {
+    for (const [k, url] of Object.entries(raw as Record<string, unknown>)) {
+      const h = parseInt(k, 10);
+      if (h > 0 && typeof url === 'string' && url && url !== v.video_url) list.push({ h, url });
+    }
+  }
+  const origH = originalH || (list.length ? Math.max(...list.map((q) => q.h)) + 1 : 0);
+  list.push({ h: origH, url: v.video_url });
+  const seen = new Set<number>();
+  return list.sort((a, b) => b.h - a.h).filter((q) => (seen.has(q.h) ? false : (seen.add(q.h), true)));
+}
+
+/** Auto: phone ke network ke hisaab se sabse sahi quality. */
+function autoQualityCap(): number {
+  const c = (navigator as Navigator & { connection?: { effectiveType?: string; downlink?: number; saveData?: boolean } }).connection;
+  if (!c) return 720;
+  if (c.saveData) return 360;
+  if (c.effectiveType === '4g') return (c.downlink ?? 0) >= 5 ? 1080 : 720;
+  if (c.effectiveType === '3g') return 480;
+  return 360;
+}
+
+function pickQuality(sources: QualitySource[], mode: QualityMode, res: number | null): QualitySource {
+  if (mode === 'fixed' && res != null) return sources.find((q) => q.h === res) || sources[0];
+  if (mode === 'high') return sources[0];
+  if (mode === 'saver') return sources[sources.length - 1];
+  const cap = autoQualityCap();
+  return sources.find((q) => q.h <= cap) || sources[sources.length - 1];
+}
+
+const qLabel = (h: number) => (h > 0 ? `${h}p` : 'Original');
+
 type FsBridge = { setVideoFullscreen?: (on: boolean) => void };
 const nativeFs = (): FsBridge | undefined =>
   typeof window !== 'undefined' ? (window as unknown as { AndroidStatusBar?: FsBridge }).AndroidStatusBar : undefined;
@@ -235,7 +279,46 @@ const WatchVideoPage: React.FC = () => {
   // 3-dots action menu for recommended video
   const [recommendedMenuVideo, setRecommendedMenuVideo] = useState<AppVideo | null>(null);
 
+  // Player settings (YouTube jaisa gear): Quality for current video
+  const [playerMenuOpen, setPlayerMenuOpen] = useState(false);
+  const [qualityView, setQualityView] = useState<null | 'main' | 'advanced'>(null);
+  const [qualityMode, setQualityMode] = useState<QualityMode>('auto');
+  const [qualityRes, setQualityRes] = useState<number | null>(null);
+  const [nativeHeight, setNativeHeight] = useState(0);
+  const appliedSrcRef = useRef<string | null>(null);
+
   const videoRef = useRef<HTMLVideoElement | null>(null);
+
+  const qualitySources = useMemo(
+    () => (video ? getQualitySources(video as unknown as { video_url: string } & Record<string, unknown>, nativeHeight) : []),
+    [video, nativeHeight],
+  );
+  const currentQuality = qualitySources.length ? pickQuality(qualitySources, qualityMode, qualityRes) : null;
+
+  // Naya video khule to quality wapas Auto (YouTube: selection sirf current video ke liye).
+  useEffect(() => {
+    setQualityMode('auto');
+    setQualityRes(null);
+    setNativeHeight(0);
+    appliedSrcRef.current = video?.video_url || null;
+  }, [video?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Quality badalte hi usi second se, bina ruke, naya source chalao.
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el || !currentQuality) return;
+    if (appliedSrcRef.current === currentQuality.url) return;
+    const t = el.currentTime || 0;
+    const wasPlaying = !el.paused;
+    appliedSrcRef.current = currentQuality.url;
+    const onMeta = () => {
+      try { if (t > 0 && Number.isFinite(el.duration)) el.currentTime = Math.min(t, el.duration - 0.2); } catch { /* ignore */ }
+      if (wasPlaying) void el.play().catch(() => {});
+    };
+    el.addEventListener('loadedmetadata', onMeta, { once: true });
+    el.src = currentQuality.url;
+    el.load();
+  }, [currentQuality?.url]); // eslint-disable-line react-hooks/exhaustive-deps
   const rootRef = useRef<HTMLDivElement | null>(null);
   // Mini player handoff ke liye: page band hote waqt bhi video element aur data mile.
   const keepElRef = useRef<HTMLVideoElement | null>(null);
@@ -1066,6 +1149,9 @@ const WatchVideoPage: React.FC = () => {
           onLoadedMetadata={(e) => {
             const el = e.currentTarget;
             setPlayerDuration(el.duration || 0);
+            if (video && (el.currentSrc === video.video_url || el.src === video.video_url) && el.videoWidth && el.videoHeight) {
+              setNativeHeight(Math.min(el.videoWidth, el.videoHeight));
+            }
             // Mini player se khula ho to usi pal ke second se chalu.
             const m = getMiniPlayer();
             if (m && m.video.id === video.id && m.el.currentTime > 0) {
@@ -1127,8 +1213,8 @@ const WatchVideoPage: React.FC = () => {
           <button onClick={toggleFullscreen} aria-label={isFs ? 'Exit fullscreen' : 'Fullscreen'}>
             {isFs ? <Minimize className="w-[22px] h-[22px]" /> : <Maximize className="w-[22px] h-[22px]" />}
           </button>
-          <button onClick={() => setRecommendedMenuVideo(video)} aria-label="More options">
-            <MoreVertical className="w-[22px] h-[22px]" />
+          <button onClick={() => { setQualityView(null); setPlayerMenuOpen(true); }} aria-label="Settings">
+            <Settings className="w-[22px] h-[22px]" />
           </button>
         </div>
         <div
@@ -1174,7 +1260,7 @@ const WatchVideoPage: React.FC = () => {
           {/* CREATOR ROW */}
           <div className="pgv-up">
             <Link to={`/profile/${video.user_id}`} className="flex items-center gap-3 min-w-0 flex-1">
-              <PgAv src={authorAvatar} name={authorName} />
+              <StoryRing userId={video.user_id}><PgAv src={authorAvatar} name={authorName} /></StoryRing>
               <div className="pgv-txt">
                 <b className="pgv-name">
                   <span>{authorFullName}</span>
@@ -1257,16 +1343,6 @@ const WatchVideoPage: React.FC = () => {
               <span>{isSaved ? 'Saved' : 'Save'}</span>
             </button>
 
-            <button
-              onClick={() => {
-                navigate('/upload-video');
-                toast.info('Audio remix / naya video create karein');
-              }}
-              className="pgv-btn"
-            >
-              <Scissors className="w-[18px] h-[18px]" />
-              <span>Remix</span>
-            </button>
 
             <button
               onClick={() => {
@@ -1328,7 +1404,7 @@ const WatchVideoPage: React.FC = () => {
                   </div>
                   <div className="pgv-ri">
                     <Link to={`/profile/${r.user_id}`} onClick={(e) => e.stopPropagation()} className="shrink-0">
-                      <PgAv src={r.profile?.avatar_url} name={r.profile?.username} />
+                      <StoryRing userId={r.user_id}><PgAv src={r.profile?.avatar_url} name={r.profile?.username} /></StoryRing>
                     </Link>
                     <div className="pgv-txt">
                       <div className="t">{r.title}</div>
@@ -1486,6 +1562,132 @@ const WatchVideoPage: React.FC = () => {
       )}
 
       {/* 3-DOTS MENU */}
+      {playerMenuOpen && (
+        <>
+          <div className="pgv-scrim" style={{ zIndex: 96 }} onClick={() => { setPlayerMenuOpen(false); setQualityView(null); }} />
+          <div className="pgv-sheet" style={{ zIndex: 97 }}>
+            <div className="pgv-hd" />
+            {qualityView === null && (
+              <>
+                <div className="pgv-sh">
+                  <h3 style={{ fontSize: 16 }}>Settings</h3>
+                  <button className="pgv-x" onClick={() => setPlayerMenuOpen(false)} aria-label="Close">
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+                <div className="pgv-stg">
+                  <button className="pgv-opt" onClick={() => setQualityView('main')}>
+                    <Settings className="w-[22px] h-[22px]" />
+                    <span style={{ flex: 1, textAlign: 'left' }}>Quality</span>
+                    <span style={{ opacity: 0.6, fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                      {qualityMode === 'auto' ? 'Auto' : ''}{qualityMode === 'auto' ? ' (' : ''}{currentQuality ? qLabel(currentQuality.h) : ''}{qualityMode === 'auto' ? ')' : ''}
+                      <ChevronRight className="w-4 h-4" />
+                    </span>
+                  </button>
+                  <button
+                    className="pgv-opt"
+                    onClick={() => {
+                      setPlayerMenuOpen(false);
+                      setShareSheetOpen(true);
+                    }}
+                  >
+                    <Share2 className="w-[22px] h-[22px]" />
+                    <span>Share video</span>
+                  </button>
+                  <button
+                    className="pgv-opt"
+                    onClick={() => {
+                      toggleSaveVideoLocal(video.id);
+                      toast.success('Saved to Watch Later');
+                      setPlayerMenuOpen(false);
+                    }}
+                  >
+                    <Bookmark className="w-[22px] h-[22px]" />
+                    <span>Save to Watch Later</span>
+                  </button>
+                </div>
+              </>
+            )}
+            {qualityView === 'main' && (
+              <>
+                <div className="pgv-sh">
+                  <h3 style={{ fontSize: 16 }}>
+                    Quality for current video{currentQuality ? <span style={{ opacity: 0.6, fontWeight: 500 }}> • {qLabel(currentQuality.h)}</span> : null}
+                  </h3>
+                  <button className="pgv-x" onClick={() => setQualityView(null)} aria-label="Back">
+                    <ChevronLeft className="w-5 h-5" />
+                  </button>
+                </div>
+                <div className="pgv-stg">
+                  {([
+                    ['auto', 'Auto (recommended)', 'Adjusts to give you the best experience for your conditions'],
+                    ['high', 'Higher picture quality', 'Uses more data'],
+                    ['saver', 'Data saver', 'Lower picture quality'],
+                  ] as const).map(([mode, title, sub]) => (
+                    <button
+                      key={mode}
+                      className="pgv-opt"
+                      style={{ alignItems: 'flex-start' }}
+                      onClick={() => {
+                        setQualityMode(mode);
+                        setQualityRes(null);
+                        setPlayerMenuOpen(false);
+                        setQualityView(null);
+                      }}
+                    >
+                      <span style={{ width: 22, flexShrink: 0 }}>{qualityMode === mode && <Check className="w-[22px] h-[22px]" />}</span>
+                      <span style={{ display: 'flex', flexDirection: 'column', textAlign: 'left' }}>
+                        <span>{title}</span>
+                        <small style={{ opacity: 0.6, fontWeight: 400 }}>{sub}</small>
+                      </span>
+                    </button>
+                  ))}
+                  <button className="pgv-opt" style={{ alignItems: 'flex-start' }} onClick={() => setQualityView('advanced')}>
+                    <span style={{ width: 22, flexShrink: 0 }}>{qualityMode === 'fixed' && <Check className="w-[22px] h-[22px]" />}</span>
+                    <span style={{ display: 'flex', flexDirection: 'column', textAlign: 'left' }}>
+                      <span>Advanced</span>
+                      <small style={{ opacity: 0.6, fontWeight: 400 }}>Select a specific resolution</small>
+                    </span>
+                  </button>
+                </div>
+                <p style={{ fontSize: 12.5, opacity: 0.65, padding: '6px 18px 14px' }}>
+                  Ye selection sirf is video ke liye hai.
+                </p>
+              </>
+            )}
+            {qualityView === 'advanced' && (
+              <>
+                <div className="pgv-sh">
+                  <h3 style={{ fontSize: 16 }}>Select a specific resolution</h3>
+                  <button className="pgv-x" onClick={() => setQualityView('main')} aria-label="Back">
+                    <ChevronLeft className="w-5 h-5" />
+                  </button>
+                </div>
+                <div className="pgv-stg">
+                  {qualitySources.map((q) => (
+                    <button
+                      key={q.h + q.url}
+                      className="pgv-opt"
+                      onClick={() => {
+                        setQualityMode('fixed');
+                        setQualityRes(q.h);
+                        setPlayerMenuOpen(false);
+                        setQualityView(null);
+                      }}
+                    >
+                      <span style={{ width: 22, flexShrink: 0 }}>
+                        {qualityMode === 'fixed' && currentQuality?.h === q.h && <Check className="w-[22px] h-[22px]" />}
+                      </span>
+                      <span>{qLabel(q.h)}</span>
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        </>
+      )}
+
       {recommendedMenuVideo && (
         <>
           <div className="pgv-scrim" onClick={() => setRecommendedMenuVideo(null)} />

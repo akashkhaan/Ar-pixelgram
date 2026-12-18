@@ -1,4 +1,5 @@
 import { readScreenCache, writeScreenCache } from '@/lib/screenCache';
+import StoryRing from '@/components/common/StoryRing';
 import LazyVideoThumb from '@/components/videos/LazyVideoThumb';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
@@ -170,6 +171,7 @@ const VideosPage: React.FC = () => {
                   )}
                 </div>
                 <div className="pgv-linfo">
+                  <StoryRing userId={v.user_id}>
                   <div className="pgv-av">
                     {v.profile?.avatar_url ? (
                       <img src={v.profile.avatar_url} alt="" />
@@ -177,6 +179,7 @@ const VideosPage: React.FC = () => {
                       (v.profile?.username || '?').slice(0, 2).toUpperCase()
                     )}
                   </div>
+                  </StoryRing>
                   <div className="pgv-txt">
                     <div className="t">{v.title}</div>
                     <div className="u">{v.profile?.username || 'user'}</div>
