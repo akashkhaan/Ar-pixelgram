@@ -1,5 +1,5 @@
 import { reelPreload } from '@/lib/reelsStartup.js';
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useLayoutEffect } from 'react';
 import { useStatusBarOverlay } from '@/lib/statusBarOverlay';
 import StoryRing from '@/components/common/StoryRing';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -483,7 +483,7 @@ const ReelCard: React.FC<{
       >
         <button
           type="button"
-          onClick={() => navigate('/profile')}
+          onClick={() => ((manageable && (window.history.state?.idx ?? 0) > 0) ? navigate(-1) : navigate('/profile'))}
           className="flex items-center gap-1.5 text-[19px] font-bold text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.4)]"
           aria-label="Back to profile"
         >
@@ -678,6 +678,19 @@ const ReelCard: React.FC<{
   );
 };
 
+// Profile grid already has this user's reels: reuse them so the tapped reel
+// opens instantly instead of waiting on the network.
+const readProfileReels = (userId: string | null): Reel[] => {
+  if (!userId) return [];
+  try {
+    const raw = sessionStorage.getItem(`pg_profile_reels:${userId}`);
+    const parsed = raw ? JSON.parse(raw) : null;
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
+
 const ReelsPage: React.FC = () => {
   // App me reels status bar (time) ke peeche tak full screen
   useStatusBarOverlay(true);
@@ -690,8 +703,13 @@ const ReelsPage: React.FC = () => {
   const feedOffsetRef = useRef(0);
   const hasMoreRef = useRef(true);
   const loadingMoreRef = useRef(false);
+  const [initialProfileReels] = useState<Reel[]>(() => readProfileReels(profileUserId));
+  const [initialTargetIndex] = useState<number>(() => {
+    const id = searchParams.get('r');
+    return id ? initialProfileReels.findIndex(r => r.id === id) : -1;
+  });
   const [reels, setReels] = useState<Reel[]>(() => {
-    if (searchParams.get('from') === 'profile') return [];
+    if (searchParams.get('from') === 'profile') return initialProfileReels;
     try {
       const cached = localStorage.getItem('pixelgram_cached_reels') || sessionStorage.getItem('pixelgram_cached_reels');
       return cached ? JSON.parse(cached) : [];
@@ -700,7 +718,7 @@ const ReelsPage: React.FC = () => {
     }
   });
   const [loading, setLoading] = useState<boolean>(() => {
-    if (searchParams.get('from') === 'profile') return true;
+    if (searchParams.get('from') === 'profile') return initialProfileReels.length === 0;
     try {
       const cached = localStorage.getItem('pixelgram_cached_reels') || sessionStorage.getItem('pixelgram_cached_reels');
       if (cached) {
@@ -710,13 +728,18 @@ const ReelsPage: React.FC = () => {
     } catch {}
     return true;
   });
-  const [activeIndex, setActiveIndex] = useState(0);
+  const [activeIndex, setActiveIndex] = useState(() => Math.max(0, initialTargetIndex));
   const [openCommentsFor, setOpenCommentsFor] = useState<string | null>(null);
   const [highlightCommentFor, setHighlightCommentFor] = useState<string | null>(null);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const reelsCountRef = useRef(0);
-  const activeIndexRef = useRef(0);
+  const activeIndexRef = useRef(Math.max(0, initialTargetIndex));
+  // Index to jump to as soon as the reel list is on screen (before paint).
+  const pendingScrollRef = useRef<number | null>(initialTargetIndex >= 0 ? initialTargetIndex : null);
+  const positionedRef = useRef(false);
+  const reelsRef = useRef<Reel[]>(reels);
+  reelsRef.current = reels;
   const [navHidden, setNavHidden] = useState(false);
   const lastScrollTopRef = useRef(0);
 
@@ -768,7 +791,17 @@ const ReelsPage: React.FC = () => {
         if (target) data = [target, ...data];
       }
 
+      // Already showing the tapped reel from the profile list: keep the same reel
+      // on screen even if the fresh list order shifted.
+      const shownId = positionedRef.current ? reelsRef.current[activeIndexRef.current]?.id : undefined;
       setReels(data);
+      if (shownId) {
+        const keepIdx = data.findIndex(r => r.id === shownId);
+        if (keepIdx >= 0 && keepIdx !== activeIndexRef.current) {
+          activateReel(keepIdx);
+          pendingScrollRef.current = keepIdx;
+        }
+      }
       try {
         if (!profileUserId && data && data.length > 0) {
           localStorage.setItem('pixelgram_cached_reels', JSON.stringify(data.slice(0, 15)));
@@ -780,15 +813,14 @@ const ReelsPage: React.FC = () => {
       if (targetId) {
         const idx = data.findIndex(r => r.id === targetId);
         if (idx >= 0) {
-          activateReel(idx);
+          if (!positionedRef.current) {
+            activateReel(idx);
+            pendingScrollRef.current = idx;
+          }
           if (wantsComments || commentIdParam) {
             setOpenCommentsFor(targetId);
             if (commentIdParam) setHighlightCommentFor(commentIdParam);
           }
-          requestAnimationFrame(() => {
-            const el = containerRef.current;
-            if (el) el.scrollTo({ top: idx * el.clientHeight });
-          });
         }
         setSearchParams({}, { replace: true });
       }
@@ -801,6 +833,19 @@ const ReelsPage: React.FC = () => {
   }, [activateReel]);
 
   useEffect(() => { loadReels(); }, [loadReels]);
+
+  // Jump straight to the tapped reel once the list is rendered, before the
+  // browser paints, so the first reel never flashes or starts playing.
+  useLayoutEffect(() => {
+    const idx = pendingScrollRef.current;
+    const el = containerRef.current;
+    if (idx === null || loading || !el || reels.length <= idx) return;
+    if (!el.querySelector(`[data-reel-index="${idx}"]`)) return;
+    el.scrollTop = idx * el.clientHeight;
+    lastScrollTopRef.current = el.scrollTop;
+    pendingScrollRef.current = null;
+    positionedRef.current = true;
+  }, [reels, loading]);
 
   // Load the reel camera screen in the background so the camera icon opens it instantly
   useEffect(() => {
@@ -1046,7 +1091,7 @@ const ReelsPage: React.FC = () => {
           className="absolute left-0 right-0 top-0 z-30 flex items-center justify-between px-4 pb-2.5"
           style={{ paddingTop: 'calc(14px + var(--pg-status-bar, env(safe-area-inset-top, 0px)))' }}
         >
-          <button type="button" onClick={() => navigate('/profile')} className="flex items-center gap-1.5 text-[19px] font-bold text-white" aria-label="Back to profile">
+          <button type="button" onClick={() => ((profileUserId && (window.history.state?.idx ?? 0) > 0) ? navigate(-1) : navigate('/profile'))} className="flex items-center gap-1.5 text-[19px] font-bold text-white" aria-label="Back to profile">
             <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round"><path d="m15 5-7 7 7 7" /></svg>
             Reels
           </button>

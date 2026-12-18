@@ -176,7 +176,18 @@ const ProfilePage: React.FC = () => {
   const [followStatus, setFollowStatus] = useState<'accepted' | 'pending' | null>(null);
   const [loading, setLoading] = useState(true);
   const [followLoading, setFollowLoading] = useState(false);
-  const [activeTab, setActiveTab] = useState<'posts' | 'reels' | 'videos'>('posts');
+  // Remember the open tab so coming back from a reel lands on Reels again
+  const tabStoreKey = `pg_profile_tab:${queryId || userId || 'me'}`;
+  const [activeTab, setActiveTab] = useState<'posts' | 'reels' | 'videos'>(() => {
+    try {
+      const saved = sessionStorage.getItem(tabStoreKey);
+      if (saved === 'posts' || saved === 'reels' || saved === 'videos') return saved;
+    } catch {}
+    return 'posts';
+  });
+  useEffect(() => {
+    try { sessionStorage.setItem(tabStoreKey, activeTab); } catch {}
+  }, [tabStoreKey, activeTab]);
   // YouTube-style upload tracking on Profile
   const [uploadJobs, setUploadJobs] = useState<UploadJob[]>([]);
   useEffect(() => {
@@ -913,7 +924,10 @@ const ProfilePage: React.FC = () => {
                 })}
                 {reels.map(reel => (
                   <div key={reel.id} className="aspect-[9/16] w-full bg-gradient-to-br from-[#1a1429] via-[#0f0e17] to-[#1e1022] border border-white/5 overflow-hidden group relative cursor-pointer active:scale-[0.98] transition-all"
-                    onClick={() => navigate(`/reels?r=${reel.id}&from=profile&u=${reel.user_id}`)}>
+                    onClick={() => {
+                      try { sessionStorage.setItem(`pg_profile_reels:${reel.user_id}`, JSON.stringify(reels)); } catch {}
+                      navigate(`/reels?r=${reel.id}&from=profile&u=${reel.user_id}`);
+                    }}>
                     {reel.thumbnail_url ? (
                       <ReelGridThumb reelId={reel.id} thumbnailUrl={reel.thumbnail_url} videoUrl={reel.video_url} ownerId={reel.user_id} canSave={isOwnProfile} className="transition-transform group-hover:scale-105" />
                     ) : (
