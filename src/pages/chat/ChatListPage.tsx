@@ -672,6 +672,76 @@ const ChatListPage: React.FC = () => {
     return list;
   }, [friendNotes, conversations, onlineStatuses, presenceNow]);
 
+
+  // All tab: DMs aur groups ek hi list me, sabse naya message sabse upar
+  type InboxRow =
+    | { kind: "dm"; conv: ConversationItem }
+    | { kind: "group"; group: (typeof filteredGroups)[number]["group"] };
+  const inboxRows: InboxRow[] = useMemo(() => {
+    if (chatFilter === "unread") return unreadConversations.map((conv) => ({ kind: "dm" as const, conv }));
+    const dms = filteredConversations.map((conv) => ({ kind: "dm" as const, conv }));
+    if (chatFilter !== "all" || searchQuery) return dms;
+    const time = (r: InboxRow) => {
+      const raw = r.kind === "dm" ? r.conv.lastMessage?.created_at : (r.group.updated_at || r.group.created_at);
+      const t = raw ? new Date(raw).getTime() : NaN;
+      return Number.isFinite(t) ? t : -Infinity;
+    };
+    const rows: InboxRow[] = [...dms, ...filteredGroups.map(({ group }) => ({ kind: "group" as const, group }))];
+    return rows
+      .map((r, i) => ({ r, i, t: time(r) }))
+      .sort((a, b) => (b.t === a.t ? a.i - b.i : b.t - a.t))
+      .map((x) => x.r);
+  }, [chatFilter, unreadConversations, filteredConversations, filteredGroups, searchQuery]);
+
+  const renderGroupRow = ({ group }: { group: (typeof filteredGroups)[number]["group"] }) => {
+    const activeCall = activeGroupCalls[group.id];
+    const isCurrentUserInThisCall =
+      groupCall.active && groupCall.groupId === group.id;
+    const groupUid = getGroupNumericUid(group.id);
+
+    return (
+      <div
+        key={group.id}
+        className="row"
+        onClick={() => navigate(`/messages/t/${groupUid}`)}
+      >
+        <div className="av">
+          <div className={`ph ${!group.avatar_url ? chatPalette(group.id) : ""}`}>
+            {group.avatar_url ? (
+              <img src={group.avatar_url} alt={group.name} />
+            ) : (
+              <div className="w-full h-full flex items-center justify-center text-[#7C5CFF]">
+                <Users className="w-5 h-5" />
+              </div>
+            )}
+          </div>
+          {(isCurrentUserInThisCall || !!activeCall) && (
+            <span className="dot animate-ping" />
+          )}
+        </div>
+
+        <div className="mid">
+          <div className="nm">
+            <span>{group.name}</span>
+            {isCurrentUserInThisCall ? (
+              <span className="text-[10.5px] font-bold text-[#22D3A0] px-2 py-0.5 rounded-full bg-[#22D3A0]/15 border border-[#22D3A0]/30 animate-pulse">
+                In call
+              </span>
+            ) : activeCall ? (
+              <span className="text-[10.5px] font-bold text-[#FF3D7F] px-2 py-0.5 rounded-full bg-[#FF3D7F]/15 border border-[#FF3D7F]/30">
+                {activeCall.kind === "video" ? "📹 Video call" : "📞 Audio call"}
+              </span>
+            ) : null}
+          </div>
+          
+        </div>
+
+        <div className="meta">
+        </div>
+      </div>
+    );
+  };
+
   return (
     <MobileLayout hideHeader hideNav>
       <style>{`
@@ -709,7 +779,7 @@ const ChatListPage: React.FC = () => {
           position: relative;
           max-width: 580px;
           margin: 0 auto;
-          padding-bottom: 70px;
+          padding-bottom: 0;
           z-index: 1;
         }
         header {
@@ -1619,7 +1689,7 @@ const ChatListPage: React.FC = () => {
                       <div className="w-9 h-9 rounded-full border-3 border-[#FF3D7F]/30 border-t-[#FF3D7F] animate-spin" />
                       <span className="text-xs text-muted-foreground dark:text-[#A99FD2] font-medium">Loading messages...</span>
                     </div>
-                  ) : (chatFilter === "unread" ? unreadConversations : filteredConversations).length === 0 ? (
+                  ) : inboxRows.length === 0 ? (
                     <div className="empty">
                       <p>
                         {chatFilter === "unread"
@@ -1646,8 +1716,10 @@ const ChatListPage: React.FC = () => {
                       )}
                     </div>
                   ) : (
-                    (chatFilter === "unread" ? unreadConversations : filteredConversations).map(
-                      ({ profile, lastMessage, unreadCount }, idx) => {
+                    inboxRows.map(
+                      (item, idx) => {
+                        if (item.kind === "group") return renderGroupRow({ group: item.group });
+                        const { profile, lastMessage, unreadCount } = item.conv;
                         const presence = formatUserPresence(profile.user_id);
                         const isUnread = unreadCount > 0;
                         // Suspended/locked account ya maine block kiya ho to
@@ -1740,65 +1812,6 @@ const ChatListPage: React.FC = () => {
                     )
                   )}
 
-                  {/* Also show Groups in 'All' tab if there are active groups */}
-                  {chatFilter === "all" && !searchQuery && filteredGroups.length > 0 && (
-                    <div className="mt-6 mb-2">
-                      <div className="flex items-center justify-between px-2 mb-3">
-                        <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground dark:text-[#A99FD2]">
-                          Groups ({filteredGroups.length})
-                        </span>
-                      </div>
-
-                      {filteredGroups.map(({ group, member_count }) => {
-                        const activeCall = activeGroupCalls[group.id];
-                        const isCurrentUserInThisCall =
-                          groupCall.active && groupCall.groupId === group.id;
-                        const groupUid = getGroupNumericUid(group.id);
-
-                        return (
-                          <div
-                            key={group.id}
-                            className="row"
-                            onClick={() => navigate(`/messages/t/${groupUid}`)}
-                          >
-                            <div className="av">
-                              <div className={`ph ${!group.avatar_url ? chatPalette(group.id) : ""}`}>
-                                {group.avatar_url ? (
-                                  <img src={group.avatar_url} alt={group.name} />
-                                ) : (
-                                  <div className="w-full h-full flex items-center justify-center text-[#7C5CFF]">
-                                    <Users className="w-5 h-5" />
-                                  </div>
-                                )}
-                              </div>
-                              {(isCurrentUserInThisCall || !!activeCall) && (
-                                <span className="dot animate-ping" />
-                              )}
-                            </div>
-
-                            <div className="mid">
-                              <div className="nm">
-                                <span>{group.name}</span>
-                                {isCurrentUserInThisCall ? (
-                                  <span className="text-[10.5px] font-bold text-[#22D3A0] px-2 py-0.5 rounded-full bg-[#22D3A0]/15 border border-[#22D3A0]/30 animate-pulse">
-                                    In call
-                                  </span>
-                                ) : activeCall ? (
-                                  <span className="text-[10.5px] font-bold text-[#FF3D7F] px-2 py-0.5 rounded-full bg-[#FF3D7F]/15 border border-[#FF3D7F]/30">
-                                    {activeCall.kind === "video" ? "📹 Video call" : "📞 Audio call"}
-                                  </span>
-                                ) : null}
-                              </div>
-                              
-                            </div>
-
-                            <div className="meta">
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
                 </div>
               )}
             </div>

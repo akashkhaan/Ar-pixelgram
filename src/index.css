@@ -2680,7 +2680,7 @@
 .pgv-player.pgv-fill video{object-fit:cover}
 .pgv-fillhint{position:absolute;z-index:7;left:50%;top:18%;transform:translateX(-50%);padding:7px 14px;border-radius:14px;background:rgba(0,0,0,.65);color:#fff;font-size:13px;font-weight:700;pointer-events:none;animation:pgvHint 1.1s ease forwards}
 @keyframes pgvHint{0%{opacity:0;transform:translate(-50%,6px)}15%,75%{opacity:1;transform:translate(-50%,0)}100%{opacity:0}}
-.pgv-main{padding:12px 12px 32px;animation:pgvUp .6s cubic-bezier(.2,.9,.2,1)}
+.pgv-main{padding:12px 12px 0;animation:pgvUp .6s cubic-bezier(.2,.9,.2,1)}
 @keyframes pgvUp{from{opacity:0;transform:translateY(30px)}}
 .pgv-trow{display:flex;align-items:center;gap:10px;cursor:pointer}
 .pgv-trow h1{flex:1;min-width:0;margin:0;font-size:18px;line-height:1.3;font-weight:600;word-break:break-word;display:-webkit-box;;-webkit-line-clamp:2;;-webkit-box-orient:vertical;;overflow:hidden}
@@ -2734,6 +2734,7 @@
 .pgv-cp.z{color:var(--sub)}
 .pgv-rel{margin-top:22px;margin:20px -12px 0}
 .pgv-rc{margin-bottom:26px;cursor:pointer;animation:pgvRc .8s cubic-bezier(.2,.9,.25,1) both}
+.pgv-rc:last-child{margin-bottom:0}
 @keyframes pgvRc{from{opacity:0;transform:translateY(60px) scale(.94)}}
 .pgv-th{position:relative;aspect-ratio:16/9;border-radius:0;overflow:hidden;background:linear-gradient(135deg,#312e81,#7e22ce);box-shadow:none;transition:transform .25s cubic-bezier(.3,1.4,.5,1)}
 .pgv-th img,.pgv-th video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}

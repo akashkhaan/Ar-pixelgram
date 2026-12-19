@@ -132,7 +132,7 @@ const VideosPage: React.FC = () => {
       }
     >
       <PullToRefresh onRefresh={() => load(debounced)}>
-      <div className="pgv min-h-screen pb-4 page-transition">
+      <div className="pgv min-h-screen page-transition">
         {loading ? (
           <div className="flex items-center justify-center py-16 gap-2">
             <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />

@@ -2,7 +2,7 @@
    Saari classes "pgf-" se shuru hoti hain taaki app ki baaki styling se na takrayein. */
 .pgf,.pgf-layer{--bg:#fff;--text:#211b2d;--sub:#746b82;--line:rgba(32,24,48,.14);--gl:rgba(32,24,48,.06);--sheet:#fff;--bar:rgba(255,255,255,.86);--handle:rgba(32,24,48,.2);--g1:#8b5cf6;--g2:#ec4899;--g3:#22d3ee}
 .dark .pgf,.dark .pgf-layer{--bg:#07070f;--text:#f5f3ff;--sub:#9d9bbd;--line:rgba(255,255,255,.1);--gl:rgba(255,255,255,.06);--sheet:rgba(17,17,31,.97);--bar:rgba(7,7,15,.72);--handle:rgba(255,255,255,.2)}
-.pgf{position:relative;background:var(--bg);color:var(--text);min-height:70vh;padding:0 0 30px}
+.pgf{position:relative;background:var(--bg);color:var(--text);min-height:70vh;padding:0}
 .pgf *,.pgf-layer *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 :where(.pgf,.pgf-layer) button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0}
 .pgf svg,.pgf-layer svg{display:block}

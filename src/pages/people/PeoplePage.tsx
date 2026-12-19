@@ -272,7 +272,7 @@ const PeoplePage: React.FC = () => {
           background: var(--acc-bg);
           color: var(--acc-text);
           font-family: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-          padding-bottom: calc(84px + env(safe-area-inset-bottom));
+          padding-bottom: env(safe-area-inset-bottom, 0px);
         }
         /* Dark mode — wahi design, app ke tokens ke saath */
         .dark .people-accounts {

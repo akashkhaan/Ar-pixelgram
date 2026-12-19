@@ -835,7 +835,7 @@ const NotificationsPage: React.FC = () => {
         .notifs-theme .wrap {
           max-width: 580px;
           margin: 0 auto;
-          padding-bottom: 70px;
+          padding-bottom: 0;
         }
         .notifs-theme header {
           position: sticky;

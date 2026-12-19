@@ -25,6 +25,8 @@ const MobileLayout: React.FC<MobileLayoutProps> = ({ children, hideNav = false, 
   const location = useLocation();
   const [navHidden, setNavHidden] = useState(false);
   const lastScrollY = useRef(0);
+  // Nav chhupne/dikhne par neeche ki padding badalti hai; us wajah se aaya scroll jump nav ko dobara toggle na kare
+  const ignoreScrollUntil = useRef(0);
   const mainRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -36,10 +38,14 @@ const MobileLayout: React.FC<MobileLayoutProps> = ({ children, hideNav = false, 
     const onScroll = () => {
       const y = Math.max(scrollArea.scrollTop, window.scrollY);
       const delta = y - lastScrollY.current;
-      if (y <= 40) setNavHidden(false);
-      else if (delta > 6) setNavHidden(true);
-      else if (delta < -6) setNavHidden(false);
       lastScrollY.current = y;
+      if (y <= 40) { setNavHidden(false); return; }
+      if (performance.now() < ignoreScrollUntil.current) return;
+      if (delta > 6) {
+        setNavHidden(prev => { if (!prev) ignoreScrollUntil.current = performance.now() + 450; return true; });
+      } else if (delta < -6) {
+        setNavHidden(prev => { if (prev) ignoreScrollUntil.current = performance.now() + 450; return false; });
+      }
     };
     scrollArea.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('scroll', onScroll, { passive: true });
@@ -102,7 +108,7 @@ const MobileLayout: React.FC<MobileLayoutProps> = ({ children, hideNav = false, 
       )}
 
       {/* Main Content */}
-      <main ref={mainRef} className={cn('flex-1', noScroll ? 'min-h-0 overflow-hidden flex flex-col' : stickyContent ? 'overflow-visible' : 'overflow-y-auto', !hideNav && 'pb-nav')}>
+      <main ref={mainRef} className={cn('flex-1', noScroll ? 'min-h-0 overflow-hidden flex flex-col' : stickyContent ? 'overflow-visible' : 'overflow-y-auto', !hideNav && !navHidden && 'pb-nav')}>
         {children}
       </main>
 
