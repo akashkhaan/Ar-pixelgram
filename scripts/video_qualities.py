@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Videos ki asli quality copies (360p/480p/720p/1080p) banata hai — YouTube jaisa.
+"""Videos ki asli quality copies (144p/240p/360p/480p/720p/1080p) banata hai — YouTube jaisa.
 
 Har naye/purane video ke liye (jiska quality_urls abhi khali hai):
   original download -> ffmpeg se chhoti quality copies -> B2 par upload -> videos.quality_urls update.
@@ -10,7 +10,7 @@ import json, os, subprocess, sys, tempfile, time, urllib.request, urllib.error
 SUPABASE_URL = os.environ["SUPABASE_URL"].rstrip("/")
 SERVICE = os.environ["SUPABASE_SERVICE_ROLE_KEY"].strip()
 MEDIA_CDN = "https://media.pixelgram.cv/"
-TARGETS = [1080, 720, 480, 360]
+TARGETS = [1080, 720, 480, 360, 240, 144]
 LIMIT = int(os.environ.get("VIDEO_LIMIT", "20"))
 
 
@@ -58,7 +58,7 @@ def encode(src, dst, short_side):
     # Expression autorotate ke baad lagta hai, isliye phone ki rotated videos bhi sahi.
     t = short_side
     vf = f"scale='if(gt(iw,ih),-2,{t})':'if(gt(iw,ih),{t},-2)'"
-    maxrate = {1080: "4500k", 720: "2500k", 480: "1200k", 360: "700k"}[short_side]
+    maxrate = {1080: "4500k", 720: "2500k", 480: "1200k", 360: "700k", 240: "400k", 144: "200k"}[short_side]
     subprocess.run(
         ["ffmpeg", "-y", "-v", "error", "-i", src, "-vf", vf, "-c:v", "libx264", "-preset", "veryfast",
          "-crf", "24", "-maxrate", maxrate, "-bufsize", f"{int(maxrate[:-1]) * 2}k",
