@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import { createDecipheriv } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
-import { handleB2Route } from './b2Storage.mjs';
+import { handleB2Route, getB2Config, presignB2Url, isValidObjectKey } from './b2Storage.mjs';
 
 const DEFAULT_FRONTEND_ORIGIN = 'https://pixelgram.cv';
 // Share link hamesha isi domain par khulta aur dikhta hai, purane onrender par nahi.
@@ -141,14 +141,26 @@ function isImageUrl(url) {
   return !/\.(mp4|mov|webm|m4v|3gp|mkv)(\?|$)/i.test(url);
 }
 
+// wsrv.nl Supabase ke b2-media function tak nahi pahunch pata (522), isliye share preview me
+// B2 photo ka seedha signed link (7 din) dete hain — WhatsApp/Telegram ko photo dikh jaati hai.
+export function directImageSource(url, env = process.env) {
+  const m = String(url || '').match(/\/functions\/v1\/b2-media\/([^?#]+)/);
+  if (!m) return url;
+  let key;
+  try { key = decodeURIComponent(m[1]); } catch { return url; }
+  const config = getB2Config(env);
+  if (!config || !isValidObjectKey(key)) return url;
+  try { return presignB2Url(config, 'GET', key, 7 * 24 * 60 * 60); } catch { return url; }
+}
+
 // Free image converter (wsrv.nl): koi bhi photo -> 400x400 JPG (~30KB), jo WhatsApp turant dikhata hai.
 export function whatsappSafeImage(url) {
-  return `https://wsrv.nl/?url=${encodeURIComponent(url)}&w=400&h=400&fit=cover&output=jpg&q=82`;
+  return `https://wsrv.nl/?url=${encodeURIComponent(directImageSource(url))}&w=400&h=400&fit=cover&output=jpg&q=82`;
 }
 
 // Telegram / Instagram ke liye: photo seedha 200 JPG (bina redirect, bina expire hone wale link), sahi size me.
 export function previewImage(url, w, h) {
-  return `https://wsrv.nl/?url=${encodeURIComponent(url)}&w=${w}&h=${h}&fit=cover&output=jpg&q=80`;
+  return `https://wsrv.nl/?url=${encodeURIComponent(directImageSource(url))}&w=${w}&h=${h}&fit=cover&output=jpg&q=80`;
 }
 
 export function appPathForShare(type, id) {
