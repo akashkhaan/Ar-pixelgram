@@ -721,9 +721,11 @@ export async function getMessages(userAId: string, userBId: string, limit = 100)
     .from('messages')
     .select('*')
     .or(`and(sender_id.eq.${userAId},receiver_id.eq.${userBId}),and(sender_id.eq.${userBId},receiver_id.eq.${userAId})`)
-    .order('created_at', { ascending: limit !== 1 })
+    .order('created_at', { ascending: false })
     .limit(limit);
-  return Array.isArray(data) ? decryptRows(data as Message[]) : [];
+  // Newest `limit` messages fetch karo, phir screen ke liye purane se naye order me rakho.
+  const rows = Array.isArray(data) ? (data as Message[]).slice().reverse() : [];
+  return decryptRows(rows);
 }
 
 export async function markMessagesAsSeen(senderId: string, receiverId: string): Promise<void> {
