@@ -77,6 +77,28 @@ def upload(key, path):
     return signed["publicUrl"]
 
 
+def cdn_ok(key):
+    r = urllib.request.Request(MEDIA_CDN + key, headers={"User-Agent": "pixelgram-qualities/1", "Range": "bytes=0-1023"})
+    try:
+        with urllib.request.urlopen(r, timeout=60) as resp:
+            return resp.status in (200, 206)
+    except Exception:
+        return False
+
+
+def upload_checked(key, path):
+    """Upload karke CDN se khol ke dekhta hai; na khule to naye naam se dobara (max 3 baar)."""
+    stem = key[:-4]
+    for i in range(3):
+        k = key if i == 0 else f"{stem}-v{i + 1}.mp4"
+        url = upload(k, path)
+        time.sleep(2)
+        if cdn_ok(k):
+            return url
+        print(f"  CDN could not open {k}, retrying with a new name")
+    raise RuntimeError(f"copy not reachable via CDN: {key}")
+
+
 def save(video_id, qualities):
     req("PATCH", f"{SUPABASE_URL}/rest/v1/videos?id=eq.{video_id}", {"quality_urls": qualities},
         {"Prefer": "return=minimal"})
@@ -104,7 +126,7 @@ def process(v):
                 continue
             dst = os.path.join(tmp, f"q{t}.mp4")
             encode(src, dst, t)
-            out[str(t)] = upload(f"{folder}/q{t}_{base}.mp4", dst)
+            out[str(t)] = upload_checked(f"{folder}/q{t}_{base}.mp4", dst)
             print(f"  {v['id']}: {t}p ok ({os.path.getsize(dst) // 1024} KB)")
         save(v["id"], out)
         print(f"done {v['id']} original {w}x{h} -> {sorted(out, key=int)}")
