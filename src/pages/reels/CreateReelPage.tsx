@@ -1304,7 +1304,7 @@ const CreateReelPage: React.FC = () => {
               <video
                 ref={editVideoRef}
                 src={mediaPreview}
-                className="h-full w-full object-cover bg-black"
+                className="h-full w-full object-contain bg-black"
                 autoPlay
                 playsInline
                 loop
@@ -1831,42 +1831,6 @@ const CreateReelPage: React.FC = () => {
               </div>
             )}
 
-            {/* Thumbnail / Cover Selection (for Reel or Video) */}
-            {(activeMode === 'reel' || activeMode === 'video') && (
-              <div className="bg-zinc-900 p-3.5 rounded-2xl border border-zinc-800 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-zinc-200">Thumbnail / Cover</span>
-                  <button
-                    type="button"
-                    onClick={() => coverInputRef.current?.click()}
-                    className="text-xs font-bold text-primary hover:underline flex items-center gap-1"
-                  >
-                    <ImagePlus className="w-3.5 h-3.5" />
-                    <span>Upload photo</span>
-                  </button>
-                </div>
-                <div className="flex items-center gap-3">
-                  <div className="w-16 h-24 rounded-xl overflow-hidden bg-black border border-zinc-700 shrink-0 flex items-center justify-center">
-                    {coverPreview ? (
-                      <img src={coverPreview} alt="Cover" className="w-full h-full object-cover" />
-                    ) : (
-                      <ImageIcon className="w-6 h-6 text-zinc-500" />
-                    )}
-                  </div>
-                  <div className="flex-1 text-xs text-zinc-400 space-y-1">
-                    <p className="font-semibold text-zinc-300">Frame captured</p>
-                    <p className="text-[11px]">Aap gallery se custom thumbnail photo bhi upload kar sakte hain.</p>
-                  </div>
-                </div>
-                <input
-                  ref={coverInputRef}
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={handleCustomCoverPick}
-                />
-              </div>
-            )}
           </div>
 
           
