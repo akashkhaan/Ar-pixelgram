@@ -171,7 +171,32 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onResume() {
         super.onResume();
+        forceDarkNavBar();
         flushPendingWebEvents();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) forceDarkNavBar();
+    }
+
+    /** Navigation bar ko dark (#0B0B0F) aur light-icons-off rakho; splash ke baad system/theme reset kare to bhi. */
+    private void forceDarkNavBar() {
+        try {
+            final android.view.Window win = getWindow();
+            final int dark = Color.parseColor("#0B0B0F");
+            win.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION);
+            win.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+            win.setNavigationBarColor(dark);
+            if (Build.VERSION.SDK_INT >= 28) win.setNavigationBarDividerColor(dark);
+            if (Build.VERSION.SDK_INT >= 29) win.setNavigationBarContrastEnforced(false);
+            android.view.View dv = win.getDecorView();
+            if (Build.VERSION.SDK_INT >= 26) {
+                dv.setSystemUiVisibility(dv.getSystemUiVisibility() & ~android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+            }
+            new androidx.core.view.WindowInsetsControllerCompat(win, dv).setAppearanceLightNavigationBars(false);
+        } catch (Exception ignored) {}
     }
 
     /** Called when the user taps "End call" on the ongoing-call notification. */
@@ -205,13 +230,9 @@ public class MainActivity extends BridgeActivity {
         // Release as soon as the resolved route paints; timeout is only crash recovery.
         splashScreen.setKeepOnScreenCondition(() -> !isWebReady && (System.currentTimeMillis() - appBootTime < 8000));
         // Neeche ki navigation bar hamesha dark rahe (launch ke time white patti na dikhe)
+        forceDarkNavBar();
         try {
-            android.view.Window win = getWindow();
-            win.setNavigationBarColor(Color.parseColor("#0B0B0F"));
-            if (Build.VERSION.SDK_INT >= 26) {
-                android.view.View dv = win.getDecorView();
-                dv.setSystemUiVisibility(dv.getSystemUiVisibility() & ~android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
-            }
+            getWindow().getDecorView().setBackgroundColor(Color.parseColor("#0B0B0F"));
         } catch (Exception ignored) {}
         instance = this;
         createNotificationChannels();
