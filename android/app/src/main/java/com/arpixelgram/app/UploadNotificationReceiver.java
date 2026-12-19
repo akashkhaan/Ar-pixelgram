@@ -6,6 +6,9 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import androidx.core.app.NotificationCompat;
 
 /**
@@ -25,27 +28,63 @@ public class UploadNotificationReceiver extends BroadcastReceiver {
     private static volatile String lastTitle = "Uploading...";
     private static volatile String lastBody = "";
     private static volatile String lastUrl = "/";
+    private static volatile long lastUpdateAt = 0;
+    private static final Object LOCK = new Object();
+    private static final Handler GUARD = new Handler(Looper.getMainLooper());
+    private static volatile Context appContext;
+    /** Upload chalte waqt har ~0.7s check: notification hata diya gaya ho to wapas lagao. */
+    private static final Runnable GUARD_TICK = new Runnable() {
+        @Override public void run() {
+            if (!active) return;
+            // App ne 10 min tak koi update nahi bheja (upload atak gaya) to zabardasti mat rakho.
+            if (SystemClock.uptimeMillis() - lastUpdateAt > 10 * 60 * 1000L) return;
+            repostIfMissing();
+            GUARD.postDelayed(this, 700);
+        }
+    };
+
+    private static void repostIfMissing() {
+        Context c = appContext;
+        if (c == null) return;
+        synchronized (LOCK) {
+            if (!active) return;
+            NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null || BackgroundUploadService.isShowing(nm, TAG, ID)) return;
+        }
+        show(c, lastProgress, lastTitle, lastBody, lastUrl, "uploading", false);
+    }
 
     @Override
     public void onReceive(Context context, Intent intent) {
         if (intent == null || !ACTION_DISMISSED.equals(intent.getAction())) return;
         if (active) {
-            show(context, lastProgress, lastTitle, lastBody, lastUrl, "uploading");
+            appContext = context.getApplicationContext();
+            show(context, lastProgress, lastTitle, lastBody, lastUrl, "uploading", false);
+            GUARD.postDelayed(UploadNotificationReceiver::repostIfMissing, 250);
+            GUARD.postDelayed(UploadNotificationReceiver::repostIfMissing, 900);
         }
     }
 
     /** App band ho gaya to upload bhi ruk gaya — atka hua notification hata do. */
     public static void clearIfActive(Context context) {
+        synchronized (LOCK) {
         if (!active) return;
         active = false;
+        GUARD.removeCallbacks(GUARD_TICK);
         try {
             NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm != null) nm.cancel(TAG, ID);
         } catch (Exception ignored) {}
+        }
     }
 
     /** state: "uploading" | "complete" | "error" */
     public static void show(Context context, int progress, String title, String body, String url, String state) {
+        show(context, progress, title, body, url, state, true);
+    }
+
+    private static void show(Context context, int progress, String title, String body, String url, String state, boolean fromApp) {
+        synchronized (LOCK) {
         try {
             NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm == null) return;
@@ -55,7 +94,17 @@ public class UploadNotificationReceiver extends BroadcastReceiver {
             String target = (url != null && url.startsWith("/")) ? url : "/";
             int p = Math.max(0, Math.min(100, progress));
 
+            // Watchdog ka repost tab tak hi jab upload abhi bhi chal raha ho.
+            if (!fromApp && !active) return;
+            boolean wasActive = active;
             active = uploading;
+            appContext = context.getApplicationContext();
+            if (uploading && fromApp) lastUpdateAt = SystemClock.uptimeMillis();
+            if (uploading && (fromApp || !wasActive)) {
+                GUARD.removeCallbacks(GUARD_TICK);
+                GUARD.postDelayed(GUARD_TICK, 700);
+            }
+            if (!uploading) GUARD.removeCallbacks(GUARD_TICK);
             if (uploading) {
                 lastProgress = p;
                 lastTitle = title;
@@ -92,9 +141,12 @@ public class UploadNotificationReceiver extends BroadcastReceiver {
                 builder.setDeleteIntent(deletePi);
             }
 
-            nm.notify(TAG, ID, builder.build());
+            android.app.Notification built = builder.build();
+            if (uploading) built.flags |= android.app.Notification.FLAG_NO_CLEAR | android.app.Notification.FLAG_ONGOING_EVENT;
+            nm.notify(TAG, ID, built);
         } catch (Exception e) {
             e.printStackTrace();
+        }
         }
     }
 }

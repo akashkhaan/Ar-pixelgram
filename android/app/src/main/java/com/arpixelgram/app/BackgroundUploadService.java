@@ -26,10 +26,45 @@ public class BackgroundUploadService extends Service {
     /** Upload ke beech notification swipe karne par turant wapas laga do. */
     private final BroadcastReceiver dismissed = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
-            Notification n = lastProgress;
-            if (uploadingNow && n != null) getSystemService(NotificationManager.class).notify(NOTIFICATION_ID, n);
+            ensureVisible();
+            // Kuch phones turant repost ko ignore kar dete hain — thodi der baad phir lagao.
+            guard.postDelayed(BackgroundUploadService.this::ensureVisible, 250);
+            guard.postDelayed(BackgroundUploadService.this::ensureVisible, 900);
         }
     };
+    /** Upload poora hone tak notification hamesha dikhe: hata diya to watchdog wapas laga deta hai. */
+    private final Object notifLock = new Object();
+    private final Handler guard = new Handler(Looper.getMainLooper());
+    private final Runnable guardTick = new Runnable() {
+        @Override public void run() {
+            if (!uploadingNow) return;
+            ensureVisible();
+            guard.postDelayed(this, 700);
+        }
+    };
+    private void ensureVisible() {
+        synchronized (notifLock) {
+            Notification n = lastProgress;
+            if (!uploadingNow || n == null) return;
+            NotificationManager nm = getSystemService(NotificationManager.class);
+            if (nm == null) return;
+            if (isShowing(nm, null, NOTIFICATION_ID)) return;
+            try { nm.notify(NOTIFICATION_ID, n); } catch (Exception ignored) {}
+        }
+    }
+    static boolean isShowing(NotificationManager nm, String tag, int id) {
+        if (Build.VERSION.SDK_INT < 23) return false;
+        try {
+            for (android.service.notification.StatusBarNotification s : nm.getActiveNotifications()) {
+                if (s.getId() == id && (tag == null ? s.getTag() == null : tag.equals(s.getTag()))) return true;
+            }
+        } catch (Exception ignored) { return true; }
+        return false;
+    }
+    /** Service shuru hone se pehle wala "Uploading (0%)" bhi hata na sake. */
+    private static volatile Notification startingNotif;
+    private static final Handler STARTING_GUARD = new Handler(Looper.getMainLooper());
+    private static final Runnable[] STARTING_TICK = new Runnable[1];
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private PowerManager.WakeLock wake;
     private volatile boolean stopped;
@@ -79,16 +114,36 @@ public class BackgroundUploadService extends Service {
             .setProgress(100, 0, true).setTimeoutAfter(15 * 60 * 1000L);
         Notification built = n.build();
         built.flags |= Notification.FLAG_NO_CLEAR | Notification.FLAG_ONGOING_EVENT;
+        startingNotif = built;
         nm.notify(NOTIFICATION_ID, built);
+        final Context app = c.getApplicationContext();
+        if (STARTING_TICK[0] != null) STARTING_GUARD.removeCallbacks(STARTING_TICK[0]);
+        final long startedAt = SystemClock.uptimeMillis();
+        STARTING_TICK[0] = new Runnable() {
+            @Override public void run() {
+                Notification s = startingNotif;
+                if (s == null || running || SystemClock.uptimeMillis() - startedAt > 15 * 60 * 1000L) return;
+                NotificationManager m = app.getSystemService(NotificationManager.class);
+                if (m != null && !isShowing(m, null, NOTIFICATION_ID)) {
+                    try { m.notify(NOTIFICATION_ID, s); } catch (Exception ignored) {}
+                }
+                STARTING_GUARD.postDelayed(this, 700);
+            }
+        };
+        STARTING_GUARD.postDelayed(STARTING_TICK[0], 700);
     }
     /** Upload shuru hone se pehle hi fail/cancel hua to starting notification hata do. */
     static void cancelStarting(Context c) {
+        startingNotif = null;
+        if (STARTING_TICK[0] != null) STARTING_GUARD.removeCallbacks(STARTING_TICK[0]);
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         if (nm != null && !running) nm.cancel(NOTIFICATION_ID);
     }
     @Override public void onCreate() {
         super.onCreate();
         running = true;
+        startingNotif = null;
+        if (STARTING_TICK[0] != null) STARTING_GUARD.removeCallbacks(STARTING_TICK[0]);
         if (Build.VERSION.SDK_INT >= 26) getSystemService(NotificationManager.class).createNotificationChannel(
             new NotificationChannel(CHANNEL, "Background media uploads", NotificationManager.IMPORTANCE_LOW));
         androidx.core.content.ContextCompat.registerReceiver(this, dismissed,
@@ -102,6 +157,8 @@ public class BackgroundUploadService extends Service {
         Notification n = notification("Pixelgram • Uploading", 0, false, "Preparing upload", "/profile");
         if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIFICATION_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
         else startForeground(NOTIFICATION_ID, n);
+        guard.removeCallbacks(guardTick);
+        guard.postDelayed(guardTick, 700);
         worker.execute(this::drain);
         return START_REDELIVER_INTENT;
     }
@@ -164,15 +221,17 @@ public class BackgroundUploadService extends Service {
             String url = "video".equals(last.optString("kind")) ? "/videos/" + last.optString("recordId")
                 : "reel".equals(last.optString("kind")) ? "/reels?r=" + last.optString("recordId")
                 : "post".equals(last.optString("kind")) ? "/post/" + last.optString("recordId") : "/stories";
-            uploadingNow = false;
-            // Progress wala hatao, aur ek hi "complete" message screen par pop-up ho.
-            stopForeground(STOP_FOREGROUND_REMOVE);
+            synchronized (notifLock) {
+                uploadingNow = false;
+                // Progress wala hatao, aur ek hi "complete" message screen par pop-up ho.
+                stopForeground(STOP_FOREGROUND_REMOVE);
+            }
             // Pehle jaisa: app ke purane alerts channel se awaaz ke saath screen par pop-up.
             UploadNotificationReceiver.show(this, 100,
                 success ? "Pixelgram • Upload Complete! 🎉" : "Pixelgram • Upload failed",
                 success ? last.optString("label") + " successfully share ho gaya! ✅" : last.optString("error"),
                 success ? url : "/profile", success ? "complete" : "error");
-        } else { uploadingNow = false; stopForeground(STOP_FOREGROUND_REMOVE); }
+        } else { synchronized (notifLock) { uploadingNow = false; stopForeground(STOP_FOREGROUND_REMOVE); } }
         stopSelfResult(startId);
     }
     private void progress(JSONObject job, int value) throws Exception {
@@ -185,7 +244,10 @@ public class BackgroundUploadService extends Service {
         String label = job.optString("label");
         String title = p >= 99 ? "Pixelgram • Publishing (99%)" : "Pixelgram • Uploading (" + p + "%)";
         String body = p >= 99 ? label + ": share ho raha hai…" : label + ": " + p + "% " + bar(p);
-        getSystemService(NotificationManager.class).notify(NOTIFICATION_ID, notification(title, p, false, body, "/profile"));
+        synchronized (notifLock) {
+            if (!uploadingNow) return;
+            getSystemService(NotificationManager.class).notify(NOTIFICATION_ID, notification(title, p, false, body, "/profile"));
+        }
     }
     private static String bar(int percent) {
         int filled = Math.min(10, Math.max(0, Math.round(percent / 10f)));
@@ -479,9 +541,11 @@ public class BackgroundUploadService extends Service {
         throw new InterruptedException();
     }
     // Android 15 data-sync limit: stop promptly, leave work durable for an explicit app return.
-    public void onTimeout(int startId, int fgsType) { stopped = true; worker.shutdownNow(); stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); }
+    public void onTimeout(int startId, int fgsType) { stopped = true; synchronized (notifLock) { uploadingNow = false; } guard.removeCallbacksAndMessages(null); worker.shutdownNow(); stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); }
     @Override public void onDestroy() {
-        running = false; stopped = true; uploadingNow = false;
+        running = false; stopped = true;
+        synchronized (notifLock) { uploadingNow = false; }
+        guard.removeCallbacksAndMessages(null);
         try { unregisterReceiver(dismissed); } catch (Exception ignored) {}
         worker.shutdownNow(); if (wake != null && wake.isHeld()) wake.release(); super.onDestroy();
     }
