@@ -97,6 +97,7 @@ const NativePageReady: React.FC = () => {
   useEffect(() => {
     if (loading || (pathname === '/' && user)) return;
     return signalAfterPaint(() => {
+      (window as any).__pgAppReady = true;
       try { (window as any).AndroidNotification?.setWebReady?.(); } catch {}
     }, requestAnimationFrame, cancelAnimationFrame);
   }, [pathname, loading, user?.id]);

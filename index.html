@@ -45,49 +45,111 @@
       }
     </style>
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+
+    <style id="pg-launch-style">
+      #pg-launch{--ic:url(data:image/png;base64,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);position:fixed;inset:0;z-index:2147483000;background:#07060c;overflow:hidden;pointer-events:auto;transition:opacity .45s ease}
+      #pg-launch.pgl-out{opacity:0;pointer-events:none}
+      #pg-launch .pgl-bg{position:absolute;inset:0;z-index:3;background:radial-gradient(480px 480px at 50% 50%,#1a1030 0,#09080d 70%);opacity:0;pointer-events:none;clip-path:circle(150% at 50% 40%);transition:opacity .3s}
+      #pg-launch .pgl-bg.on{opacity:1}
+      #pg-launch .pgl-ring{position:absolute;left:50%;top:50%;width:220px;height:220px;margin:-110px 0 0 -110px;border-radius:50%;border:2px solid #c13bd8;opacity:0}
+      #pg-launch .pgl-bg.pop .pgl-ring{animation:pgl-rg 1.3s cubic-bezier(.1,.7,.3,1) forwards}
+      #pg-launch .pgl-bg.pop .pgl-ring:nth-child(2){animation-delay:.12s;border-color:#ff5c8a}
+      #pg-launch .pgl-bg.pop .pgl-ring:nth-child(3){animation-delay:.24s;border-color:#6d3bff}
+      @keyframes pgl-rg{0%{transform:scale(.6);opacity:.9}100%{transform:scale(4.2);opacity:0}}
+      #pg-launch .pgl-flash{position:absolute;inset:0;background:radial-gradient(circle at 50% 50%,#fff 0,rgba(255,180,255,.5) 30%,transparent 65%);opacity:0}
+      #pg-launch .pgl-bg.pop .pgl-flash{animation:pgl-fl .8s ease-out}
+      @keyframes pgl-fl{0%{opacity:.9}100%{opacity:0}}
+      #pg-launch .pgl-aur{position:absolute;left:50%;top:50%;width:520px;height:520px;margin:-260px 0 0 -260px;border-radius:50%;background:conic-gradient(from 0deg,#6d3bff,#ff5c8a,#ffb86b,#c13bd8,#6d3bff);filter:blur(80px);opacity:0;transform:scale(.4);transition:opacity 1.4s,transform 1.4s cubic-bezier(.2,.85,.25,1)}
+      #pg-launch .pgl-bg.pop .pgl-aur{opacity:.5;transform:scale(1);animation:pgl-spn 10s linear infinite}
+      @keyframes pgl-spn{to{transform:scale(1) rotate(360deg)}}
+      #pg-launch .pgl-flare{position:absolute;left:50%;top:50%;height:2px;width:0;transform:translate(-50%,-50%);opacity:0;background:linear-gradient(90deg,transparent,#fff 35%,#e48bff 65%,transparent);box-shadow:0 0 26px 7px rgba(193,59,216,.7),0 0 70px 14px rgba(109,59,255,.45)}
+      #pg-launch .pgl-bg.on .pgl-flare{animation:pgl-fr 1.2s ease-out}
+      @keyframes pgl-fr{0%{width:0;opacity:1}50%{width:88%;opacity:1}100%{width:110%;opacity:0}}
+      #pg-launch canvas{position:absolute;inset:0;width:100%;height:100%;z-index:5;pointer-events:none}
+      @media(prefers-reduced-motion:reduce){#pg-launch *{animation-duration:.01s!important}}
+    </style>
 </head>
   <body class="text-foreground select-none">
+    <!-- Pixelgram launch animation: app khulte hi ye dikhega, phir app aa jayega -->
+    <div id="pg-launch" aria-hidden="true">
+      <div class="pgl-bg on" id="pg-launch-bg"><div class="pgl-ring"></div><div class="pgl-ring"></div><div class="pgl-ring"></div><div class="pgl-flash"></div><div class="pgl-aur"></div><div class="pgl-flare"></div></div>
+      <canvas id="pg-launch-cv"></canvas>
+    </div>
+    <script>
+    (function(){
+      var root=document.getElementById("pg-launch"),bg=document.getElementById("pg-launch-bg"),cv=document.getElementById("pg-launch-cv");
+      if(!root||!bg||!cv)return;
+      var ctx=cv.getContext("2d"),done=false,raf=0,pt=0;
+      // Purana native splash turant hatao, taaki ye naya launch dikhe
+      (function rel(n){try{if(window.AndroidNotification&&window.AndroidNotification.setWebReady){window.AndroidNotification.setWebReady();return}}catch(e){}if(n<80)setTimeout(function(){rel(n+1)},50)})(0);
+      var N=40,cells=[],sparks=[],img=new Image(),W,H,dpr,cx,cy,size,cs,T0=0;
+      function rr(c,x,y,w,h,r){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath()}
+      function build(){
+        var r=root.getBoundingClientRect();W=r.width;H=r.height;dpr=Math.min(window.devicePixelRatio||1,2);
+        cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);
+        cx=W/2;cy=H*.5;size=Math.min(W*.46,210);cs=size/N;
+        var o=document.createElement("canvas");o.width=o.height=N;var oc=o.getContext("2d");rr(oc,0,0,N,N,N*.24);oc.clip();oc.drawImage(img,0,0,N,N);
+        var d=oc.getImageData(0,0,N,N).data;cells=[];
+        for(var j=0;j<N;j++)for(var i=0;i<N;i++){var k=(j*N+i)*4;if(d[k+3]<60)continue;
+          var tx=cx-size/2+i*cs+cs/2,ty=cy-size/2+j*cs+cs/2,a=Math.random()*6.283,R=Math.max(W,H)*(.55+Math.random()*.6);
+          cells.push({r:d[k],g:d[k+1],b:d[k+2],tx:tx,ty:ty,sx:cx+Math.cos(a)*R,sy:cy+Math.sin(a)*R,d:Math.random()*520+(Math.abs(i-N/2)+Math.abs(j-N/2))*6,dur:950+Math.random()*350,u:(i+j)/(2*N)});
+        }
+        sparks=[];for(var q=0;q<26;q++)sparks.push({a:Math.random()*6.283,r:size*(.72+Math.random()*.7),ph:Math.random()*6,sp:.5+Math.random(),sz:2+Math.random()*3});
+      }
+      var TA=150,TPOP=2200,TEND=TPOP+1500;
+      function frame(){
+        if(done)return;
+        var e=performance.now()-T0;ctx.clearRect(0,0,W,H);
+        var sc=1,fy=0,sx=1,dk=1,k=(e-(TPOP-250))/900;
+        if(k>0&&k<1){var ek=1-Math.pow(1-k,3);sx=Math.cos((1-ek)*Math.PI*2);dk=.5+.5*Math.abs(sx)}
+        if(e>TPOP)sc=1+.11*Math.max(0,1-(e-TPOP)/450);
+        if(e>TPOP+500)fy=Math.sin(e/420)*3;
+        var band=(e-(TPOP+550))/850*1.5-.25,ax=Math.max(Math.abs(sx),.04);
+        ctx.lineCap="butt";
+        for(var n=0;n<cells.length;n++){
+          var c=cells[n],u=(e-TA-c.d)/c.dur;if(u<=0)continue;if(u>1)u=1;
+          var ea=1-Math.pow(1-u,4),inv=1-ea,al=Math.min(1,u*4),
+              rx=(c.sx-cx)*inv+(c.tx-cx)*ea,ry=(c.sy-cy)*inv+(c.ty-cy)*ea,an=inv*3.4,co=Math.cos(an),si=Math.sin(an),
+              x=cx+rx*co-ry*si,y=cy+rx*si+ry*co,s=cs*(1+inv*1.4)+.5;
+          x=cx+(x-cx)*sc*sx;y=cy+(y-cy)*sc+fy;
+          var r=c.r*dk,g=c.g*dk,b=c.b*dk;
+          if(e>TPOP+550&&e<TPOP+1700){var q=1-Math.abs(c.u-band)/.09;if(q>0){q*=.8;r+=(255-r)*q;g+=(255-g)*q;b+=(255-b)*q}}
+          var col="rgb("+(r|0)+","+(g|0)+","+(b|0)+")";
+          if(u<1&&c.px!==undefined){ctx.globalAlpha=al*.5;ctx.strokeStyle=col;ctx.lineWidth=s*.7;ctx.beginPath();ctx.moveTo(c.px,c.py);ctx.lineTo(x,y);ctx.stroke()}
+          c.px=x;c.py=y;
+          ctx.globalAlpha=al;ctx.fillStyle=col;var w=Math.max(1,s*ax);ctx.fillRect(x-w/2,y-s/2,w,s);
+        }
+        if(e>TPOP+500){
+          var f=Math.min(1,(e-TPOP-500)/700);ctx.fillStyle="#fff";
+          for(var z=0;z<sparks.length;z++){var p=sparks[z],an2=p.a+e/5000*p.sp,xx=cx+Math.cos(an2)*p.r,yy=cy+Math.sin(an2)*p.r*.85,tw=.25+.75*Math.abs(Math.sin(e/450*p.sp+p.ph));
+            ctx.globalAlpha=tw*f;ctx.fillRect(xx-p.sz,yy-.6,p.sz*2,1.2);ctx.fillRect(xx-.6,yy-p.sz,1.2,p.sz*2)}
+        }
+        ctx.globalAlpha=1;raf=requestAnimationFrame(frame);
+      }
+      // Animation khatam + app ka page ready hone ke baad launch screen hatao (max 10s)
+      function finish(){
+        if(done)return;done=true;clearTimeout(pt);
+        root.classList.add("pgl-out");
+        setTimeout(function(){cancelAnimationFrame(raf);if(root.parentNode)root.parentNode.removeChild(root);var st=document.getElementById("pg-launch-style");if(st&&st.parentNode)st.parentNode.removeChild(st)},500);
+      }
+      var start=performance.now();
+      (function waitReady(){
+        if(done)return;
+        var t=performance.now()-start;
+        if((t>=TEND&&window.__pgAppReady)||t>10000){finish();return}
+        setTimeout(waitReady,100);
+      })();
+      function run(){
+        try{build()}catch(e){}
+        T0=performance.now();
+        raf=requestAnimationFrame(frame);
+        pt=setTimeout(function(){bg.classList.add("pop");try{navigator.vibrate&&navigator.vibrate([12,30,18])}catch(e){}},TPOP);
+      }
+      img.onload=run;img.onerror=function(){finish()};
+      img.src=getComputedStyle(root).getPropertyValue("--ic").trim().replace(/^url\(["']?|["']?\)$/g,"");
+    })();
+    </script>
     <div id="root" style="min-height: 100vh;">
-      <!-- Instant 0ms Native App Shell (Instagram Style) -->
-      <div style="position: fixed; inset: 0; background-color: #0B0B0F; display: flex; flex-direction: column; justify-content: space-between; pointer-events: none; z-index: 1;">
-        <!-- Top Elevated Bar -->
-        <div style="padding-top: max(env(safe-area-inset-top, 0px), 8px); padding-left: 16px; padding-right: 16px; height: 56px; display: flex; align-items: center; justify-content: space-between;">
-          <div style="display: flex; align-items: center; gap: 8px;">
-            <div style="width: 8px; height: 8px; border-radius: 50%; background: #FF3D7F;"></div>
-            <span style="font-family: 'Bricolage Grotesque', sans-serif; font-weight: 700; font-size: 19px; color: #ffffff; letter-spacing: 0.5px;">रील्स</span>
-          </div>
-          <div style="width: 36px; height: 36px; border-radius: 50%; background: rgba(255, 255, 255, 0.08); display: flex; align-items: center; justify-content: center; font-size: 20px; color: rgba(255,255,255,0.7);">+</div>
-        </div>
-
-        <!-- Center Shimmer Placeholder Area -->
-        <div style="flex: 1; display: flex; flex-direction: column; justify-content: flex-end; padding: 20px; padding-bottom: 70px; gap: 12px; position: relative;">
-          <!-- Right Action Icons Skeleton -->
-          <div style="position: absolute; right: 14px; bottom: 85px; display: flex; flex-direction: column; align-items: center; gap: 18px;">
-            <div class="shell-shimmer" style="width: 38px; height: 38px; border-radius: 50%; background: rgba(255, 255, 255, 0.1);"></div>
-            <div class="shell-shimmer" style="width: 38px; height: 38px; border-radius: 50%; background: rgba(255, 255, 255, 0.1);"></div>
-            <div class="shell-shimmer" style="width: 38px; height: 38px; border-radius: 50%; background: rgba(255, 255, 255, 0.1);"></div>
-          </div>
-          <!-- User info skeleton -->
-          <div style="display: flex; align-items: center; gap: 10px;">
-            <div class="shell-shimmer" style="width: 40px; height: 40px; border-radius: 50%; background: rgba(255, 255, 255, 0.15);"></div>
-            <div style="display: flex; flex-direction: column; gap: 6px;">
-              <div class="shell-shimmer" style="width: 110px; height: 12px; border-radius: 6px; background: rgba(255, 255, 255, 0.15);"></div>
-              <div class="shell-shimmer" style="width: 70px; height: 9px; border-radius: 5px; background: rgba(255, 255, 255, 0.09);"></div>
-            </div>
-          </div>
-          <div class="shell-shimmer" style="width: 65%; height: 11px; border-radius: 6px; background: rgba(255, 255, 255, 0.1);"></div>
-          <div class="shell-shimmer" style="width: 130px; height: 18px; border-radius: 10px; background: rgba(255, 255, 255, 0.08);"></div>
-        </div>
-
-        <!-- Bottom Navigation Bar Skeleton -->
-        <div style="height: 54px; padding-bottom: max(env(safe-area-inset-bottom, 0px), 2px); display: flex; align-items: center; justify-content: space-around; border-top: 1px solid rgba(255, 255, 255, 0.08); background: rgba(11, 11, 15, 0.95);">
-          <div style="width: 22px; height: 22px; border-radius: 6px; background: #FF3D7F; opacity: 0.9;"></div>
-          <div class="shell-shimmer" style="width: 22px; height: 22px; border-radius: 6px; background: rgba(255, 255, 255, 0.15);"></div>
-          <div class="shell-shimmer" style="width: 26px; height: 26px; border-radius: 8px; background: rgba(255, 255, 255, 0.2);"></div>
-          <div class="shell-shimmer" style="width: 22px; height: 22px; border-radius: 6px; background: rgba(255, 255, 255, 0.15);"></div>
-          <div class="shell-shimmer" style="width: 24px; height: 24px; border-radius: 50%; background: rgba(255, 255, 255, 0.15);"></div>
-        </div>
-      </div>
     </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
