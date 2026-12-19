@@ -784,7 +784,11 @@ const ProfilePage: React.FC = () => {
                     onClick={() => setOpenPost(post)}
                     className="aspect-square w-full bg-background overflow-hidden group relative text-left"
                   >
-                    <SmartImage src={post.image_url} compact className="w-full h-full object-cover transition-transform group-hover:scale-105" />
+                    {/\.(mp4|mov|webm|avi|m4v)(\?|$)/i.test(post.image_url || '') ? (
+                      <LazyVideoThumb url={post.image_url} className="w-full h-full object-cover transition-transform group-hover:scale-105" />
+                    ) : (
+                      <SmartImage src={post.image_url} compact className="w-full h-full object-cover transition-transform group-hover:scale-105" />
+                    )}
                     <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors flex items-center justify-center gap-4 opacity-0 group-hover:opacity-100">
                       <span className="flex items-center gap-1 text-white text-sm font-semibold">
                         <Heart className="w-4 h-4 fill-white" />{post.likes_count || 0}

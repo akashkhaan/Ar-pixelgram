@@ -53,7 +53,7 @@ const FeedPostCard: React.FC<FeedPostCardProps> = ({ post }) => {
   const [showShareSheet, setShowShareSheet] = useState(false);
   const [showPhotoViewer, setShowPhotoViewer] = useState(false);
   const [isPlayingAudio, setIsPlayingAudio] = useState(false);
-  const [isVideoMuted, setIsVideoMuted] = useState(true);
+  const [isVideoMuted, setIsVideoMuted] = useState(false);
   const [seen, setSeen] = useState(false);
   const audioRef = useRef<HTMLAudioElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -117,7 +117,16 @@ const FeedPostCard: React.FC<FeedPostCardProps> = ({ post }) => {
         }
         if (videoRef.current && !videoRef.current.paused) videoRef.current.pause();
       } else if (videoRef.current && isVideo && videoRef.current.paused) {
-        videoRef.current.play().catch(() => {});
+        const v = videoRef.current;
+        v.play().catch(() => {
+          // Browser ne awaaz ke saath autoplay roka: muted chalao, pehle touch par awaaz on
+          if (hasMusic) return;
+          setIsVideoMuted(true);
+          v.muted = true;
+          v.play().catch(() => {});
+          const unmute = () => setIsVideoMuted(false);
+          window.addEventListener('pointerdown', unmute, { once: true });
+        });
       }
     };
     const observer = new IntersectionObserver((entries) => {
@@ -244,12 +253,9 @@ const FeedPostCard: React.FC<FeedPostCardProps> = ({ post }) => {
       }, 350);
       return;
     }
-    // Video: single tap -> music ya awaaz on/off
+    // Video: single tap -> music on/off (video ki awaaz hamesha on)
     if (hasMusic) toggleAudio(e);
-    else if (isVideo) setIsVideoMuted(m => !m);
   };
-
-  const soundOn = post.music_preview_url ? isPlayingAudio : !isVideoMuted;
 
   if (hidden) return null;
 
@@ -362,29 +368,7 @@ const FeedPostCard: React.FC<FeedPostCardProps> = ({ post }) => {
             >
               <FeedIcon name="heart" size={16} />
             </button>
-            <button
-              type="button"
-              className="pgf-ab"
-              onClick={(e) => { restart(e.currentTarget, 'pop'); setShowComments(true); }}
-              aria-label="Comments"
-            >
-              <FeedIcon name="chat" size={16} />
-              {commentsCount > 0 && <span>{commentsCount.toLocaleString()}</span>}
-            </button>
             <span className="pgf-sp" />
-            {(post.music_preview_url || isVideo) && (
-              <button
-                type="button"
-                className="pgf-ab"
-                onClick={(e) => {
-                  if (post.music_preview_url) toggleAudio(e);
-                  else setIsVideoMuted(m => !m);
-                }}
-                aria-label={soundOn ? 'Mute' : 'Unmute'}
-              >
-                <FeedIcon name={soundOn ? 'vol' : 'mute'} size={16} />
-              </button>
-            )}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button type="button" className="pgf-ab" aria-label="More post options">
