@@ -15,6 +15,7 @@ import type { Post } from '@/types/types';
 import FeedCommentsSheet from './FeedCommentsSheet';
 import FeedIcon from './FeedIcon';
 import './feed.css';
+import { isLaunchDone, onLaunchDone } from '@/lib/launchGate';
 
 interface FeedPostCardProps {
   post: Post;
@@ -64,6 +65,8 @@ function pickActiveFeedCard() {
     feedCards.forEach(c => c.sync());
   }
 }
+// Launch animation khatam hote hi jo card dikh raha hai uski video chalu ho
+onLaunchDone(() => feedCards.forEach(c => c.sync()));
 function schedulePick() {
   if (pickTicking) return;
   pickTicking = true;
@@ -141,7 +144,7 @@ const FeedPostCard: React.FC<FeedPostCardProps> = ({ post }) => {
     if (!el) return;
     let visible = false;
     const sync = () => {
-      const active = visible && el.dataset.covered !== '1' && (!isVideo || activeFeedCard === post.id);
+      const active = isLaunchDone() && visible && el.dataset.covered !== '1' && (!isVideo || activeFeedCard === post.id);
       if (!active) {
         if (playingRef.current) {
           audioRef.current?.pause();

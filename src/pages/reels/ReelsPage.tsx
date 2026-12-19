@@ -1,4 +1,5 @@
 import { reelPreload } from '@/lib/reelsStartup.js';
+import { useLaunchDone } from '@/lib/launchGate';
 import React, { useState, useRef, useEffect, useCallback, useLayoutEffect } from 'react';
 import { useStatusBarOverlay } from '@/lib/statusBarOverlay';
 import StoryRing from '@/components/common/StoryRing';
@@ -35,7 +36,10 @@ const ReelCard: React.FC<{
   manageable: boolean;
   autoOpenComments?: boolean;
   highlightCommentId?: string | null;
-}> = ({ reel, isActive, isNext, isNear, onDelete, onUpdate, manageable, autoOpenComments, highlightCommentId }) => {
+}> = ({ reel, isActive: isActiveProp, isNext, isNear, onDelete, onUpdate, manageable, autoOpenComments, highlightCommentId }) => {
+  // Launch animation khatam hone tak reel na chale, na awaaz aaye
+  const launchDone = useLaunchDone();
+  const isActive = isActiveProp && launchDone;
   const { user } = useAuth();
   const { t } = useLanguage();
   const navigate = useNavigate();
@@ -382,7 +386,7 @@ const ReelCard: React.FC<{
           loop
           playsInline
           poster={reel.thumbnail_url || undefined}
-          preload={reelPreload(isActive, isNext)}
+          preload={reelPreload(isActiveProp, isNext)}
           onLoadedData={() => {
             setVideoReady(true);
             setIsBuffering(false);

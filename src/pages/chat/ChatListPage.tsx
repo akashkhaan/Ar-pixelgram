@@ -102,6 +102,8 @@ const ChatListPage: React.FC = () => {
   const longPressFired = useRef(false);
   const [loading, setLoading] = useState(!cachedInbox);
   const [groups, setGroups] = useState<Awaited<ReturnType<typeof getMyGroups>>>(cachedInbox?.groups ?? []);
+  // Har group ka aakhri message kab aaya — isi se group inbox me upar jaata hai
+  const [groupLastAt, setGroupLastAt] = useState<Record<string, string>>({});
   const [activeGroupCalls, setActiveGroupCalls] = useState<Record<string, GroupCall>>({});
   const [chatFilter, setChatFilter] = useState<"all" | "unread" | "groups" | "requests">("all");
   const [onlineStatuses, setOnlineStatuses] = useState<Record<string, { is_online: boolean; last_seen_at?: string }>>({});
@@ -214,6 +216,30 @@ const ChatListPage: React.FC = () => {
       void getBlockedByUserIds(user.id).then((ids) => setBlockedByIds(new Set(ids))).catch(() => {});
 
       setGroups(groupList);
+      void Promise.all(
+        groupList.map(async ({ group }) => {
+          try {
+            const { data } = await withTimeout(Promise.resolve(supabase
+              .from("group_messages")
+              .select("created_at")
+              .eq("group_id", group.id)
+              .order("created_at", { ascending: false })
+              .limit(1)
+              .maybeSingle()), 10000);
+            return [group.id, (data as { created_at?: string } | null)?.created_at] as const;
+          } catch {
+            return [group.id, undefined] as const;
+          }
+        })
+      ).then((pairs) => {
+        setGroupLastAt((prev) => {
+          const next = { ...prev };
+          for (const [id, at] of pairs) {
+            if (at && (!next[id] || new Date(at).getTime() > new Date(next[id]).getTime())) next[id] = at;
+          }
+          return next;
+        });
+      });
 
       // Presence and notes are independent of the inbox's critical path.
       void withTimeout(getActiveGroupCallsForUser(user.id), 10000)
@@ -335,6 +361,26 @@ const ChatListPage: React.FC = () => {
       )
       .subscribe();
 
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, []);
+
+  // Group me naya message aate hi wo group upar aa jaye
+  useEffect(() => {
+    const channel = supabase
+      .channel("chatlist-group-messages-live")
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "group_messages" },
+        (payload) => {
+          const row = payload.new as { group_id?: string; created_at?: string };
+          if (!row?.group_id) return;
+          const at = row.created_at || new Date().toISOString();
+          setGroupLastAt((prev) => (prev[row.group_id!] && new Date(prev[row.group_id!]).getTime() >= new Date(at).getTime() ? prev : { ...prev, [row.group_id!]: at }));
+        }
+      )
+      .subscribe();
     return () => {
       supabase.removeChannel(channel);
     };
@@ -682,16 +728,22 @@ const ChatListPage: React.FC = () => {
     const dms = filteredConversations.map((conv) => ({ kind: "dm" as const, conv }));
     if (chatFilter !== "all" || searchQuery) return dms;
     const time = (r: InboxRow) => {
-      const raw = r.kind === "dm" ? r.conv.lastMessage?.created_at : (r.group.updated_at || r.group.created_at);
-      const t = raw ? new Date(raw).getTime() : NaN;
-      return Number.isFinite(t) ? t : -Infinity;
+      if (r.kind === "dm") {
+        const raw = r.conv.lastMessage?.created_at;
+        const t = raw ? new Date(raw).getTime() : NaN;
+        return Number.isFinite(t) ? t : -Infinity;
+      }
+      const times = [groupLastAt[r.group.id], r.group.updated_at, r.group.created_at]
+        .map((raw) => (raw ? new Date(raw).getTime() : NaN))
+        .filter((t) => Number.isFinite(t));
+      return times.length ? Math.max(...times) : -Infinity;
     };
     const rows: InboxRow[] = [...dms, ...filteredGroups.map(({ group }) => ({ kind: "group" as const, group }))];
     return rows
       .map((r, i) => ({ r, i, t: time(r) }))
       .sort((a, b) => (b.t === a.t ? a.i - b.i : b.t - a.t))
       .map((x) => x.r);
-  }, [chatFilter, unreadConversations, filteredConversations, filteredGroups, searchQuery]);
+  }, [chatFilter, unreadConversations, filteredConversations, filteredGroups, searchQuery, groupLastAt]);
 
   const renderGroupRow = ({ group }: { group: (typeof filteredGroups)[number]["group"] }) => {
     const activeCall = activeGroupCalls[group.id];
