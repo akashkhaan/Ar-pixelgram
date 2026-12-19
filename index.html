@@ -20,7 +20,7 @@
     <title>Pixelgram</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
     <meta name="description" content="Pixelgram - Short videos, reels, calls, and chats" />
     <meta property="og:title" content="Pixelgram" />
     <meta property="og:description" content="Pixelgram - Short videos, reels, calls, and chats" />
@@ -44,7 +44,7 @@
         animation: pulseSlow 1.5s ease-in-out infinite;
       }
     </style>
-    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 
     <style id="pg-launch-style">
       #pg-launch{--ic:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAMAAAD04JH5AAABgFBMVEX//////v/+/f769vzw3vTWh93TcN7XbtjRbuDba8/VbNjPbODKa+PhZsLdZ8rYZ9HTZ9jMaODIZ+PGZ+TDZuP2W5nvXabpYbLqXK3kY7vkYLneYsPkXLfeXL/3WJXwVp7sV6brUqPlV7HfV7vlUq3fUrfXYs/EY+O/Y+a9YefAYuPUWcnTUse9XeTCU9q4X+O3XOe1Wua2WOWwWOavVOmzVOOpUuypUuDkTaveS7PaTLvZR7nTS8PTRsDSQ8LOQsbIRszJQc3IP87LQMnDPNTBO9bFPdHHPs6wTt+zRdW2Qtu5P9mvPt29Oti7Otm/O9a5OtqwO921OdyzOd2yON23OdqsOOCrN+CvON+wONukTe2fSu6eR+2ZRvClSuukSd2YQu6gQOOSQfCQPfCmOuSlNuOhN+WoN+KkOdCQOvCVN+KJOvSEN/WKOOiaNOmXNOqeNeeeNdyWMuGPNO6RNOKNMu2ML92EM/SAM/aHMfGAMPWDL+Z7Mfh7L/d2LvpxLfnmuXwfAAAKa0lEQVR42sXY91dTXRYG4JsmRaRExkEgE6nRBKIgKCVIkxLKhw3GpUjgwwJRAWkiS/z+9Tn97FNuSWANr+AvutZ+1rtv7r0nTioVj8cbeG7iVFajVFRXyFRVVInUstySuSvyb5kmlDsg/5L5D4hDAHE4/2blDZwKmKoqL8Fdm0AH3PEExGEBFKAKKgIKmtUO/AUIkLI34A+wCZqbywCkdEBl5SUE6hKa/AQMwEpQAe7XgYegGXSgA5IWgQpo0AAqwVNgW4JeQTKZ9ABYK1AENkCtpQFBaDIFdsBtBqip4fMlwC6odV0CBDBBk6UDDUAENb6AiiBXgUVwx0MAAPGaGiqodBfUeXUQsAJV4KRVQI0LAN2b0W91nUXQ0nKrBQiaPQVJXcAAnoIbZDZNHYkiaMG51dKiClpbrYKkFABAIxPUuAo0ADbUKgCquGsImpqsgqQKwIJ4/LZWASBUVxuCqrpag0AqaG7mAF1wT85Pigqc+6QC3MFtvQIkqDQEdTKWDlpAAa2EIAD3UO6gX0lQAFRQowt4D9U2gQ2QSCiAVhVwDwCSHIAiAFaBOh9WUNdtASQUQLufgAL0CvQSKvn0ehQI6O62CBIA0Nre1K4BVIHzAAvuN+oCdkPCf92Ugvp6RdBd5w9obW9vchUkBYBXoHYAguby+VDQrXeQSFBBaysQtHsInAcuFVgEMnA+MagNqIL2dk6wAJII8IBXoF6IXgJ1vCJIsDQr86ngnkXAAff5DoJ1oM3v7tbnJxKtmqAdCtoUgLoEpQT+ikLeVcoUtIsIQFtbmwIwBXEpIAbyvqZdBnaAFHSYAIsAAICAP5oalCiA+m49WgGJjo4OTdDZ2SnmcwEFAEFj2YKMCuig0QCdEkAFzqNHD7QtNAoBODQ2pFIN2Ww9/qnPWGNUIACeAgR4ZO0grgpiXkGvaplMT09PxtgBNSiATjGfCASACcj9oLFRCoghVRNxPBIKR6LRaCzWjQ0moEMFIEKbCAGogpQpiKcaIqGQ45tINJbJZTwEHHBPAzABI8C7Ik0q2xhxPAGhUDgcxv8jGusWBD6+q6tLBXTKBtooQBeklCsh5Q/gqwijGmI9Oa2ALkHoNAgMoApSNLdvo1Mb+pNKZ9OBAMSAWqjKGRVQQmenIeAA9ULgBJZ09mFQACFEYmMZvQFdIAB9moAS0uUDHAeVEBtLWAUSMCQAfRqACNJpaCgRgEtAgg4D0AVWMMQEzuM+awcIkBaE3hIB+ENRlevpSOiALggYYoDHZgcPcAUktICSAWgL0VxPj9GAFAyRUAASmIR0WhLKADh4CVLQpQmGhhQAFHBCryCk0uneeRMQBgnZlhDJiA663ABDDKAICKEXhxN6bQCNE7JU8Aw9n0Y6OkZGRqBgGAKGGEAVPKLzhaH3oQkIRWHoZ8+4CnJYQCLHo4D5Q0POwIAp6JUCZOi1AcL5HZBsLGIIQk7VWE+OAUa6mGGYEFSAFEhDrxIb4OGOknxUF6AdjCMAF/AahodVAQZIgqghCCAPggi6AO1gLJfTBMPDdsCAAMBFiPTbAHhuFmUCBRPyEe0qcSI9SNCTy3kKGAAS+gxB//ygBZCVwYSdmFYBugjGczgSMDIswwFPnkhCn4vABkhDABbsVBs7iFGAC0EAgEAS+qBgcP6pD4B0oP0fBJg2AboAA2yCftpBPykgACDrCYAEbQsE8ES/EPrRD82jEgDRQABNQAGKABP6+7kAJwgg692AEIyOjCoCBtAIyng74KEByJp3oumJnIWgCARACKihDEDM+BRU2ACjo4rAeeciAITBYADzZpxRALkxNl4ROO+kABAGBgYhoOAPyN8w7kPRCRWABKOGAAHe2UoYeDwANuAPWMzqhzf0LNhBd2k4f2xsVEQBWAUDjwdR6AZ0QAgD5sH4xZtR45XJiZkAU0ABLoSBQRo7gD2MUFKxqKPPR88itAEAGGPRBAZAMbgB1DeiSNgx5vMNmAKtAw7wFFgA+huq5bU4QwET42oDQIAJzvt3FoK2BxsAvBPbvjoQBSDA+HhuXM7XBM779xaCNt+3AdtBPcsBWDA+/uzZM6sAA2wEuIb5pyUD8EcgPwfmE4EwAAEFSIGFUAYAL2BnbmJC6QASDIAXoXQAmZ+f0+bbBQJgE1DAfImAMJs/qzdAAZrA+fDBFGy8UwglAfB3NDF8UJgFgOlpVwECCIE0bKAIAvoQFAoBAfiGEMVnljwDTE4qAnMLGGAKNmioICggRI7JkRg5KOVXZmcnQaaVEoCAAD6sQ8EGn48E2DC/YQOE9ZB/j8boQS2/+FwBTE+7CSjgw7okgPk8wRqIRGPswIjnI8Ds7NTklJ+AATCBGzZMwFbB+3iOvygWp1X0lFxceU4F2OAtEABCWLcLDAB6HBdOd6zB48l8IUA1TDGARQAARLD+Hv2UDyDjFxdnZp4LwhTJ5JSLwPn7w6YqIIgAAPt4Mh8LDIKLwPkbZVMXoPgBnpqz8/mFhUUBAIK5uak5NwEBWAkAsPXDCigswSzgLALAzPMZQEAIq4ADPEuwAwpgMA8HrKzM6CW4dMAAWMAQ6wZhywOwsGAFYMGKLrB2wAGYwGvQCVtbRTfAghtALcGjAwmgBGTY1AjrdsCPwpJXBYvLK5Tg04GzbQg2NYE3QDMsCsIyF8x4duBsb29rAqYIDkCCJaOCv/5aXoYluHWAAVbCpiS4ALbMT6EOWPbvwPn6dXtbQZiCQABOkABIcO8AATwEm56Aj5rg5cuXSPAKTX+BwgR+HWAAJ9gE2BAUsLT0+hXOC5pgHVCA3oJKKKGBl69fI8SLVUHw7YADuIAbFEHx2A7AUQWvXxPBq1erq0gRpAMBkAJi0ABbroCPSgGsAiJYDdLBtAR4EDwBayhLa2y8FKwSgX8Hzrdv/gRPACWsrb2VAEJYDdYBAkDC7jaMBBRNwOGPj6pg7e1bhHj75s0bKPDrgAAkYRfFJNgAhUPRgBBgAgohBO2AAVTC7vYuJOwXT4uREP4mhCccQoAfn90FwTtwzjQAI/Bsb+9SgH4OK5wCwJcviuBNCR04Z2dnngIcBIhGtBROi5+h4Es5HSABBhgl6IDvx6fHp2qKh0UA+ELyX5zSOpijAEn4ZhV8/35q5LB48JlEAqAgcAcMcKZdiyrgyBQcCsDnT58+fkIpswPntyawdXBkCI6PiwKACRZBwA6c378B4Sds4Wj3SACQ4BimiOYfHKiA8jrAAEb4+fPnN/pL539Fc8lwFkzY38ezi/vFvb0DLGCIT+V3QAGSQPP1Fxao2QfZwzlguVwHHMD2IAi/SFwJAQUBOnD+/LEKftkER5pg7wo6QIA/Xh2ceK7hCjrAgD9iDefn0sA6+HVycnTi2sHlrwMCIISLiwssOD87P1PXcHJyYm3hKq6DGQ5AhAuScxqlA0wAiqvtwPmHCy4ughKutAPnHzfBOQRcTuDVAQJ4CQJ1sHeZDjDAVXD+f+iAAK6zAwq4tg6WOeD6OuCAa+tAAK6rAwm4pg4A4Ho6gIBr6UABXEcHKqCUDk6upgMNcJkO4DvS5wPluMAEa0Igv8T5H554v1OgtUowAAAAAElFTkSuQmCC);position:fixed;inset:0;z-index:2147483000;background:#000;display:flex;justify-content:center;overflow:hidden;pointer-events:auto;transition:opacity .45s ease;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#fff;color-scheme:dark}
@@ -131,7 +131,11 @@
         ctx.globalAlpha=1;raf=requestAnimationFrame(frame);
       }
       // Animation khatam + app ka page ready hone ke baad launch screen hatao (max 10s)
+      // Animation poori: ab app ka bundle load ho sakta hai (main.tsx isko sunta hai)
+      var animSent=false;
+      function animDone(){if(animSent)return;animSent=true;window.__pgLaunchAnimDone=true;try{window.dispatchEvent(new Event("pg-launch-anim-done"))}catch(e){}}
       function finish(){
+        animDone();
         if(done)return;done=true;clearTimeout(pt);
         root.classList.add("pgl-out");
         setTimeout(function(){cancelAnimationFrame(raf);if(root.parentNode)root.parentNode.removeChild(root);var st=document.getElementById("pg-launch-style");if(st&&st.parentNode)st.parentNode.removeChild(st);
@@ -148,9 +152,13 @@
       function run(){
         try{build()}catch(e){}
         bg.className="pgl-bg";void bg.offsetWidth;bg.className="pgl-bg on";
-        T0=performance.now();
-        raf=requestAnimationFrame(frame);
-        pt=setTimeout(function(){bg.classList.add("pop");try{navigator.vibrate&&navigator.vibrate([12,30,18])}catch(e){}},TPOP);
+        // Pehla frame screen par aane ke baad hi timing shuru karo, taaki shuru ka hissa skip na ho
+        raf=requestAnimationFrame(function(){
+          T0=performance.now();
+          pt=setTimeout(function(){bg.classList.add("pop");try{navigator.vibrate&&navigator.vibrate([12,30,18])}catch(e){}},TPOP);
+          setTimeout(animDone,TEND);
+          frame();
+        });
       }
       img.onload=run;img.onerror=function(){finish()};
       img.src=getComputedStyle(root).getPropertyValue("--ic").trim().replace(/^url\(["']?|["']?\)$/g,"");
