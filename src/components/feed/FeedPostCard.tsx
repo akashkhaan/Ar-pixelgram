@@ -38,6 +38,38 @@ function restart(el: Element | null, ...classes: string[]) {
  * (like, double-tap like, comment, share, save, music, video, photo full screen,
  * story ring, profile link) — sirf dikhne ka tareeka naya hai.
  */
+// Ek time par sirf ek video chale: jo card screen par sabse zyada dikh raha hai (neeche wale card
+// se dhaka hua hissa chhod kar), sirf wahi play hoga aur usi ki awaaz aayegi.
+const feedCards = new Map<string, { el: HTMLElement; sync: () => void }>();
+let activeFeedCard: string | null = null;
+let pickTicking = false;
+function visiblePx(el: HTMLElement) {
+  const r = el.getBoundingClientRect();
+  let bottom = Math.min(r.bottom, window.innerHeight);
+  const next = el.nextElementSibling as HTMLElement | null;
+  if (next && next.classList.contains('pgf-post')) bottom = Math.min(bottom, next.getBoundingClientRect().top);
+  return Math.max(0, bottom - Math.max(r.top, 0));
+}
+function pickActiveFeedCard() {
+  pickTicking = false;
+  let best: string | null = null;
+  let bestPx = 0;
+  feedCards.forEach((c, id) => {
+    if (c.el.dataset.covered === '1') return;
+    const px = visiblePx(c.el);
+    if (px > bestPx) { bestPx = px; best = id; }
+  });
+  if (best !== activeFeedCard) {
+    activeFeedCard = best;
+    feedCards.forEach(c => c.sync());
+  }
+}
+function schedulePick() {
+  if (pickTicking) return;
+  pickTicking = true;
+  requestAnimationFrame(pickActiveFeedCard);
+}
+
 const FeedPostCard: React.FC<FeedPostCardProps> = ({ post }) => {
   const { user } = useAuth();
   const [liked, setLiked] = useState(post.is_liked || false);
@@ -109,7 +141,7 @@ const FeedPostCard: React.FC<FeedPostCardProps> = ({ post }) => {
     if (!el) return;
     let visible = false;
     const sync = () => {
-      const active = visible && el.dataset.covered !== '1';
+      const active = visible && el.dataset.covered !== '1' && (!isVideo || activeFeedCard === post.id);
       if (!active) {
         if (playingRef.current) {
           audioRef.current?.pause();
@@ -135,14 +167,23 @@ const FeedPostCard: React.FC<FeedPostCardProps> = ({ post }) => {
         if (entry.isIntersecting && entry.intersectionRatio >= 0.12) setSeen(true);
         sync();
       });
+      schedulePick();
     }, { threshold: [0, 0.12, 0.25] });
     observer.observe(el);
-    el.addEventListener('pgf-cover', sync);
+    const onCover = () => { sync(); schedulePick(); };
+    el.addEventListener('pgf-cover', onCover);
+    feedCards.set(post.id, { el, sync });
+    if (feedCards.size === 1) window.addEventListener('scroll', schedulePick, { passive: true });
+    schedulePick();
     return () => {
       observer.disconnect();
-      el.removeEventListener('pgf-cover', sync);
+      el.removeEventListener('pgf-cover', onCover);
+      feedCards.delete(post.id);
+      if (activeFeedCard === post.id) activeFeedCard = null;
+      if (feedCards.size === 0) window.removeEventListener('scroll', schedulePick);
+      else schedulePick();
     };
-  }, [isVideo]);
+  }, [isVideo, post.id]);
 
   useEffect(() => () => {
     if (singleTapTimerRef.current) clearTimeout(singleTapTimerRef.current);
@@ -296,7 +337,7 @@ const FeedPostCard: React.FC<FeedPostCardProps> = ({ post }) => {
               src={post.image_url}
               loop
               playsInline
-              autoPlay
+              preload="metadata"
               muted={hasMusic ? true : isVideoMuted}
             />
           ) : (
