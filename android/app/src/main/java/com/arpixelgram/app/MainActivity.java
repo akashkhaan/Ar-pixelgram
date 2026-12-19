@@ -204,6 +204,15 @@ public class MainActivity extends BridgeActivity {
         final long appBootTime = System.currentTimeMillis();
         // Release as soon as the resolved route paints; timeout is only crash recovery.
         splashScreen.setKeepOnScreenCondition(() -> !isWebReady && (System.currentTimeMillis() - appBootTime < 8000));
+        // Neeche ki navigation bar hamesha dark rahe (launch ke time white patti na dikhe)
+        try {
+            android.view.Window win = getWindow();
+            win.setNavigationBarColor(Color.parseColor("#0B0B0F"));
+            if (Build.VERSION.SDK_INT >= 26) {
+                android.view.View dv = win.getDecorView();
+                dv.setSystemUiVisibility(dv.getSystemUiVisibility() & ~android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+            }
+        } catch (Exception ignored) {}
         instance = this;
         createNotificationChannels();
         // App band ho tab bhi naya update aate hi notification aaye
