@@ -7,6 +7,7 @@
 //   POST /b2-media {action:"sign",     key, uploadId, parts:[n]}  -> { urls: { n: signedPutUrl } }
 //   POST /b2-media {action:"complete", key, uploadId, parts:[{n,etag}]}
 //   POST /b2-media {action:"abort",    key, uploadId}
+//   POST /b2-media {action:"rendition", key}  (service role only: server-made quality copies)
 //   POST /b2-media {action:"delete",   keys:[...]}   (B2_CLEANUP_TOKEN only, used by the cleanup cron)
 //
 // Secrets (Supabase function secrets, never in code): B2_KEY_ID, B2_APPLICATION_KEY, B2_ENDPOINT, B2_BUCKET_NAME, B2_CLEANUP_TOKEN.
@@ -124,6 +125,15 @@ Deno.serve(async (req) => {
     const k = String(body?.key || '');
     if (!/^posts\/[0-9a-f-]{36}\/cover_[A-Za-z0-9_-]{1,120}\.jpg$/.test(k)) return json({ error: 'Invalid media key' }, 400);
     return json({ url: await presign('PUT', k, 600), publicUrl: `${SUPABASE_URL}/functions/v1/b2-media/${k}` });
+  }
+
+  // Server-side video quality copies (360p/480p/720p...): service role only, quality MP4s only.
+  if (action === 'rendition') {
+    const auth = req.headers.get('authorization') || '';
+    if (SERVICE_ROLE.length < 32 || auth !== `Bearer ${SERVICE_ROLE}`) return json({ error: 'Forbidden' }, 403);
+    const k = String(body?.key || '');
+    if (!/^videos\/[0-9a-f-]{36}\/q(144|240|360|480|720|1080|1440)_[A-Za-z0-9._-]{1,150}\.mp4$/.test(k)) return json({ error: 'Invalid media key' }, 400);
+    return json({ url: await presign('PUT', k, 3600), publicUrl: `${SUPABASE_URL}/functions/v1/b2-media/${k}` });
   }
 
   if (action === 'delete') {

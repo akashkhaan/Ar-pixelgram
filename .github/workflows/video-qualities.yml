@@ -1,0 +1,38 @@
+name: Video quality copies
+
+# Har video ki 360p/480p/720p/1080p copies (YouTube jaisa Quality menu ke liye).
+# Purane + naye dono: jis video ka quality_urls khali hai, uski copies ban jaati hain.
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: video-qualities
+  cancel-in-progress: false
+
+jobs:
+  qualities:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+      - name: Check pending videos
+        id: check
+        env:
+          SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          CHECK_ONLY: '1'
+        run: python3 scripts/video_qualities.py
+      - name: Install ffmpeg
+        if: steps.check.outputs.pending != '0'
+        run: |
+          if ! command -v ffmpeg >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; fi
+      - name: Make quality copies
+        if: steps.check.outputs.pending != '0'
+        env:
+          SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python3 scripts/video_qualities.py
