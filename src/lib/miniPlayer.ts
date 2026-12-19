@@ -72,11 +72,34 @@ function disposeEl(el: HTMLVideoElement) {
   el.remove();
 }
 
+/** Haath se khiska hua box wapas apni default jagah (neeche right). */
+function resetMiniPosition() {
+  if (!host) return;
+  host.style.left = '';
+  host.style.top = '';
+  host.style.right = '';
+  host.style.bottom = '';
+}
+
+/** Mini box ko haath se kahin bhi khiskao — upar, neeche, left, right. */
+export function moveMiniPlayer(left: number, top: number) {
+  if (!host) return;
+  host.style.right = 'auto';
+  host.style.bottom = 'auto';
+  host.style.left = `${left}px`;
+  host.style.top = `${top}px`;
+}
+
+export function getMiniHost(): HTMLDivElement | null {
+  return host;
+}
+
 export function closeMiniPlayer() {
   if (!state) return;
   disposeEl(state.el);
   state = null;
   if (host) host.style.display = 'none';
+  resetMiniPosition();
   emit();
 }
 
@@ -89,6 +112,7 @@ export function takeMiniElement(videoId: string | undefined): HTMLVideoElement |
   const el = state.el;
   state = null;
   if (host) host.style.display = 'none';
+  resetMiniPosition();
   emit();
   return el;
 }

@@ -29,7 +29,7 @@
 .pg-glossy-avatar {background:var(--pg-avatar);color:var(--pg-on-accent);border-radius:50%;font-weight:800;box-shadow:inset -5px -7px 12px var(--pg-shadow),inset 4px 4px 9px var(--pg-shine);position:relative;overflow:hidden}
 .pg-glossy-avatar::after {content:'';position:absolute;left:15%;top:7%;width:56%;height:32%;border-radius:50%;background:linear-gradient(var(--pg-shine),transparent);pointer-events:none}
 /* Header and filters above Notes intentionally retain their original CSS and markup. */
-.msg-root-body .act.pg-chat-system {background:var(--pg-bg);gap:16px;padding:30px 16px 10px;align-items:flex-end}
+.msg-root-body .act.pg-chat-system {background:var(--pg-bg);gap:16px;padding:14px 16px 10px;align-items:flex-end}
 .msg-root-body .act.pg-chat-system button {color:var(--pg-sub);font-family:var(--pg-font)}
 .msg-root-body .act.pg-chat-system .av .ph {border-color:var(--pg-bg)}
 .msg-root-body .rows.pg-chat-system {background:var(--pg-bg);padding:5px 8px 32px}

@@ -1645,7 +1645,7 @@ export const MessengerGroupSettings: React.FC<MessengerGroupSettingsProps> = ({
           display: flex;
           align-items: center;
           justify-content: space-between;
-          padding: 14px 14px 10px;
+          padding: calc(14px + var(--pg-status-bar, env(safe-area-inset-top, 0px))) 14px 10px;
           background: var(--scrim);
           backdrop-filter: blur(14px);
           -webkit-backdrop-filter: blur(14px);

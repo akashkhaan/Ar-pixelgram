@@ -2835,6 +2835,7 @@
 .pgv-lcard{content-visibility:auto;contain-intrinsic-size:auto 330px}
 .pgv-mini-ui,.pgv-mini-tap{position:absolute;inset:0}
 .pgv-mini-tap{cursor:pointer}
+.pgv-mini,.pgv-mini *{touch-action:none}
 
 /* Poore app me: button/link dabate hi turant chale (double-tap zoom ka intezaar nahi), aur scroll smooth */
 a,button,[role="button"],label,summary,input,select,textarea{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
