@@ -307,7 +307,7 @@ const PostCard: React.FC<PostCardProps> = ({ post, onDelete, onCaptionChange, hi
             muted={hasMusic ? true : isVideoMuted}
           />
         ) : (
-          <SmartImage src={post.image_url} alt={post.caption || 'Post'} />
+          <SmartImage src={post.image_url} alt={post.caption || 'Post'} className="object-contain bg-black" />
         )}
 
         {/* Video badge in top-left */}

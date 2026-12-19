@@ -790,7 +790,7 @@ const StoriesPage: React.FC = () => {
               key={currentStory.id}
               ref={videoViewerRef}
               src={currentStory.image_url}
-              className="absolute inset-0 w-full h-full object-cover"
+              className="absolute inset-0 w-full h-full object-contain bg-black"
               autoPlay
               playsInline
               preload="auto"
@@ -814,7 +814,7 @@ const StoriesPage: React.FC = () => {
               ref={el => { if (el?.complete && el.naturalWidth > 0) setReadyStoryId(currentStory.id); }}
               onLoad={() => setReadyStoryId(currentStory.id)}
               onError={() => setReadyStoryId(currentStory.id)}
-              className="absolute inset-0 w-full h-full object-cover"
+              className="absolute inset-0 w-full h-full object-contain bg-black"
             />
           )}
           <StoryTextLayer overlays={currentStory.text_overlays} />

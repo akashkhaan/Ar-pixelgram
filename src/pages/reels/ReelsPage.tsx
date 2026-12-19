@@ -368,7 +368,7 @@ const ReelCard: React.FC<{
             <img
               src={reel.thumbnail_url}
               alt=""
-              className="w-full h-full object-cover"
+              className="w-full h-full object-contain bg-black"
             />
           ) : null}
         </div>
@@ -376,7 +376,7 @@ const ReelCard: React.FC<{
         <video
           ref={videoRef}
           src={reel.video_url}
-          className="absolute inset-0 w-full h-full object-cover z-0"
+          className="absolute inset-0 w-full h-full object-contain bg-black z-0"
           muted={muteOriginal}
           autoPlay={isActive}
           loop
