@@ -137,6 +137,8 @@
       function finish(){
         animDone();
         if(done)return;done=true;clearTimeout(pt);
+        // App (Android) me launch ke time chhupi navigation bar wapas lao
+        try{window.AndroidStatusBar&&window.AndroidStatusBar.setLaunchDone&&window.AndroidStatusBar.setLaunchDone()}catch(e){}
         root.classList.add("pgl-out");
         setTimeout(function(){cancelAnimationFrame(raf);if(root.parentNode)root.parentNode.removeChild(root);var st=document.getElementById("pg-launch-style");if(st&&st.parentNode)st.parentNode.removeChild(st);
           // App poori khul gayi: ab video/reel chal sakti hai

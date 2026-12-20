@@ -179,6 +179,29 @@ public class MainActivity extends BridgeActivity {
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) forceDarkNavBar();
+        if (hasFocus && launchNavHidden) applyLaunchNavHidden(true);
+    }
+
+    /** App khulte waqt (launch animation) neeche ki navigation bar patti chhupi rahe; launch khatam hote hi wapas. */
+    private volatile boolean launchNavHidden = false;
+    private static final int LAUNCH_NAV_FLAGS = android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+        | android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+        | android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+        | android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
+
+    private void applyLaunchNavHidden(boolean hide) {
+        try {
+            android.view.View dv = getWindow().getDecorView();
+            int flags = dv.getSystemUiVisibility();
+            dv.setSystemUiVisibility(hide ? (flags | LAUNCH_NAV_FLAGS) : (flags & ~LAUNCH_NAV_FLAGS));
+        } catch (Exception ignored) {}
+    }
+
+    private void endLaunchNavHidden() {
+        if (!launchNavHidden) return;
+        launchNavHidden = false;
+        applyLaunchNavHidden(false);
+        forceDarkNavBar();
     }
 
     /** Navigation bar ko dark (#0B0B0F) aur light-icons-off rakho; splash ke baad system/theme reset kare to bhi. */
@@ -231,6 +254,10 @@ public class MainActivity extends BridgeActivity {
         splashScreen.setKeepOnScreenCondition(() -> !isWebReady && (System.currentTimeMillis() - appBootTime < 8000));
         // Neeche ki navigation bar hamesha dark rahe (launch ke time white patti na dikhe)
         forceDarkNavBar();
+        // Launch animation ke dauraan neeche ki white patti na dikhe: nav bar chhupao (max 12s safety)
+        launchNavHidden = true;
+        applyLaunchNavHidden(true);
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(this::endLaunchNavHidden, 12000);
         try {
             getWindow().getDecorView().setBackgroundColor(Color.parseColor("#0B0B0F"));
         } catch (Exception ignored) {}
@@ -491,6 +518,12 @@ public class MainActivity extends BridgeActivity {
                     }
                 } catch (Exception ignored) {}
             });
+        }
+
+        /** Launch animation khatam: navigation bar wapas normal. */
+        @JavascriptInterface
+        public void setLaunchDone() {
+            runOnUiThread(() -> endLaunchNavHidden());
         }
 
         @JavascriptInterface
