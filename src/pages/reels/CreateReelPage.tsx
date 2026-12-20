@@ -884,12 +884,10 @@ const CreateReelPage: React.FC = () => {
     if (nativeUpload) {
       // In-app 0% pill turant, page turant badlo (purana page tab tak dikhe jab tak naya ready — white flash nahi).
       const uiId = startUpload(currentMode, `${modeLabel} Upload`, coverPreview || mediaPreview || undefined, coverPreview || currentFile.type.startsWith('image') ? 'image' : 'video', 0, true);
-      toast.success(`${modeLabel} upload shuru ho gaya... (1 se 100% count upar dekhein) 🚀`);
       startTransition(() => navigate(destination));
       try {
         await savePersistentJob(persistentJob);
         await startNativeBackgroundUpload(persistentJob, uiId);
-        toast.success(`${modeLabel} successfully upload ho gaya! 🎉`);
       } catch (error) {
         await deletePersistentJob(persistentJobId);
         const message = error instanceof Error ? error.message : 'Upload fail ho gaya';
@@ -903,7 +901,6 @@ const CreateReelPage: React.FC = () => {
     }
 
     await savePersistentJob(persistentJob);
-    toast.success(`${modeLabel} upload shuru ho gaya... (1 se 100% count upar dekhein) 🚀`);
     startTransition(() => navigate(destination));
 
     runBackgroundUpload({
@@ -978,7 +975,6 @@ const CreateReelPage: React.FC = () => {
         unmarkJobActive(persistentJobId);
         clearUploadActiveInSession(persistentJobId);
         void deletePersistentJob(persistentJobId);
-        toast.success(`${modeLabel} successfully upload ho gaya! 🎉`);
       },
       onError: (err) => {
         unmarkJobActive(persistentJobId);

@@ -135,7 +135,6 @@ const UploadVideoPage: React.FC = () => {
     try {
       const native = await startNativeBackgroundUpload(persistentJob, uploadId);
       if (native) {
-        toast.success("Video upload ho gaya!");
         navigate(`/videos/${native.recordId}`, { replace: true });
         return;
       }
@@ -164,7 +163,6 @@ const UploadVideoPage: React.FC = () => {
       await deletePersistentJob(persistentJobId);
       clearUploadActiveInSession(persistentJobId);
       finishUpload(uploadId, undefined, `/videos/${created.id}`);
-      toast.success('Video upload ho gaya!');
       navigate(`/videos/${created.id}`, { replace: true });
     } catch (e) {
       console.error('video upload failed', e);

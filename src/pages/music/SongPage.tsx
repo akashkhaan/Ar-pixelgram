@@ -1,10 +1,10 @@
 import useGoBack from '@/hooks/use-go-back';
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import MobileLayout from '@/components/layouts/MobileLayout';
+import InstagramShareSheet from '@/components/common/InstagramShareSheet';
 import { getReelsByMusic, getReelById, type Reel } from '@/services/api';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { ArrowLeft, Loader2, Music2, Play, Pause, Bookmark, Eye, Film } from 'lucide-react';
+import { ArrowLeft, Loader2, Music2, Play, Pause, Bookmark, Eye, BadgeCheck, Send, TrendingUp, MoreHorizontal, Link as LinkIcon } from 'lucide-react';
 import { getSavedSongs, saveSong, unsaveSong } from '@/services/savedSongs';
 import type { MusicTrack } from '@/services/music';
 import { useAudioPlayer } from '@/hooks/useAudioPlayer';
@@ -23,6 +23,9 @@ const SongPage: React.FC = () => {
   const audioRef = React.useRef<HTMLAudioElement>(null);
 
   const [sourceReel, setSourceReel] = useState<Reel | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [mediaDurationMs, setMediaDurationMs] = useState<number | null>(null);
 
   // "original__<reelId>" => reel ka apna original audio (Instagram jaisa)
   const isOriginal = !!trackId?.startsWith('original__');
@@ -56,7 +59,26 @@ const SongPage: React.FC = () => {
     ? (owner?.avatar_url || ownerReel?.thumbnail_url || undefined)
     : (first?.music_artwork_url || undefined);
   const preview = isOriginal ? (ownerReel?.video_url || undefined) : (first?.music_preview_url || undefined);
-  const totalViews = reels.reduce((sum, r) => sum + (r.views_count || 0), 0);
+
+  // Instagram jaisa audio length (0:12) — original audio ke liye video ki length padho
+  useEffect(() => {
+    setMediaDurationMs(null);
+    if (!preview) return;
+    const el = document.createElement(isOriginal ? 'video' : 'audio');
+    el.preload = 'metadata';
+    (el as HTMLMediaElement).muted = true;
+    const onMeta = () => {
+      if (Number.isFinite(el.duration) && el.duration > 0) setMediaDurationMs(el.duration * 1000);
+    };
+    el.addEventListener('loadedmetadata', onMeta);
+    el.src = preview;
+    return () => {
+      el.removeEventListener('loadedmetadata', onMeta);
+      el.removeAttribute('src');
+      el.load();
+    };
+  }, [preview, isOriginal]);
+  const durationMs = (!isOriginal && first?.music_duration_ms) || mediaDurationMs;
 
   const asTrack = (): MusicTrack | null => {
     if (!trackId || !preview) return null;
@@ -111,121 +133,193 @@ const SongPage: React.FC = () => {
     }
   };
 
+  const fmtDur = (ms: number | null) => {
+    if (!ms || !Number.isFinite(ms) || ms <= 0) return null;
+    const total = Math.round(ms / 1000);
+    return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+  };
+  const fmtCount = (n: number) =>
+    n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`
+      : n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, '')}K`
+        : n.toLocaleString('en-IN');
+  const durText = fmtDur(durationMs);
+  const reelsText = `${fmtCount(reels.length)} ${reels.length === 1 ? 'reel' : 'reels'}`;
+  const shareUrl = typeof window !== 'undefined' ? `${window.location.origin}/song/${trackId}` : '';
+
+  const copyLink = async () => {
+    setMenuOpen(false);
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      toast.success('Link copy ho gaya');
+    } catch {
+      toast.error('Link copy nahi hua');
+    }
+  };
+
   return (
-    <MobileLayout>
-      <div className="page-transition pb-24">
-        {/* Header */}
-        <div className="flex items-center gap-3 px-4 py-3 border-b border-border/40">
-          <button onClick={goBack} className="p-1.5 rounded-full hover:bg-muted/60">
-            <ArrowLeft className="w-5 h-5 text-foreground" />
-          </button>
-          <h1 className="font-bold text-foreground">{isOriginal ? 'Original audio' : 'Audio'}</h1>
-        </div>
-
-        {loading ? (
-          <div className="flex justify-center py-16"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>
-        ) : (
-          <>
-            {/* Song info */}
-            <div className="flex items-center gap-4 px-4 py-5">
-              <div className="relative w-20 h-20 rounded-2xl overflow-hidden bg-muted shrink-0">
-                {artwork ? (
-                  <img src={artwork} alt={title} className="w-full h-full object-cover" />
-                ) : (
-                  <div className="w-full h-full flex items-center justify-center">
-                    <Music2 className="w-8 h-8 text-muted-foreground" />
-                  </div>
-                )}
-                {preview && (
-                  <button
-                    onClick={togglePlay}
-                    className="absolute inset-0 flex items-center justify-center bg-black/35 text-white"
-                  >
-                    {isThisPlaying ? <Pause className="w-6 h-6" /> : <Play className="w-6 h-6" />}
+    <div
+      className="fixed inset-0 z-[60] bg-[#0b0d12] text-white overflow-y-auto overscroll-contain"
+      style={{ colorScheme: 'dark' }}
+    >
+      {/* Top bar — back, Trending, more */}
+      <div
+        className="sticky top-0 z-10 flex items-center justify-between px-3 pb-2 bg-[#0b0d12]/95 backdrop-blur"
+        style={{ paddingTop: 'max(env(safe-area-inset-top), 10px)' }}
+      >
+        <button onClick={goBack} aria-label="Back" className="p-2 rounded-full active:bg-white/10">
+          <ArrowLeft className="w-6 h-6" />
+        </button>
+        <div className="flex items-center gap-2">
+          {reels.length > 1 && (
+            <span className="flex items-center gap-1.5 h-9 px-3.5 rounded-full bg-white/10 text-[15px] font-medium">
+              <TrendingUp className="w-4 h-4" /> Trending
+            </span>
+          )}
+          <div className="relative">
+            <button onClick={() => setMenuOpen(v => !v)} aria-label="More" className="p-2 rounded-full active:bg-white/10">
+              <MoreHorizontal className="w-6 h-6" />
+            </button>
+            {menuOpen && (
+              <>
+                <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} />
+                <div className="absolute right-0 top-11 z-20 w-44 rounded-xl bg-[#262a33] shadow-xl overflow-hidden text-[15px]">
+                  <button onClick={copyLink} className="flex items-center gap-3 w-full px-4 py-3 active:bg-white/10">
+                    <LinkIcon className="w-4 h-4" /> Copy link
                   </button>
-                )}
-              </div>
-              <div className="min-w-0">
-                <h2 className="font-bold text-foreground text-lg truncate">{title}</h2>
-                <p className="text-sm text-muted-foreground truncate">{artist}</p>
-                <div className="flex items-center gap-3 mt-1 text-xs text-muted-foreground">
-                  <span className="flex items-center gap-1"><Film className="w-3.5 h-3.5" />{reels.length} {reels.length === 1 ? 'reel' : 'reels'} used</span>
-                  <span className="flex items-center gap-1"><Eye className="w-3.5 h-3.5" />{totalViews > 999 ? `${(totalViews / 1000).toFixed(1)}k` : totalViews} views</span>
+                  <button
+                    onClick={() => { setMenuOpen(false); setShareOpen(true); }}
+                    className="flex items-center gap-3 w-full px-4 py-3 active:bg-white/10"
+                  >
+                    <Send className="w-4 h-4" /> Share
+                  </button>
                 </div>
-              </div>
-            </div>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
 
-            {/* Use audio + Save — Instagram jaisa */}
-            <div className="flex items-center gap-2 px-4 pb-4">
-              <button
-                onClick={useAudio}
-                className="flex-1 h-11 rounded-xl font-bold text-white text-sm active:scale-[0.98] transition-transform"
-                style={{ background: 'linear-gradient(135deg, hsl(var(--p1)), hsl(var(--p2)))' }}
-              >
-                Use audio
-              </button>
+      {loading ? (
+        <div className="flex justify-center py-20"><Loader2 className="w-7 h-7 animate-spin text-white/70" /></div>
+      ) : (
+        <>
+          {/* Cover + title + owner */}
+          <div className="flex items-center gap-4 px-4 pt-3">
+            <div className="relative w-[104px] h-[104px] rounded-2xl overflow-hidden bg-white/10 shrink-0">
+              {artwork ? (
+                <img src={artwork} alt={title} className="w-full h-full object-cover" />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center">
+                  <Music2 className="w-9 h-9 text-white/50" />
+                </div>
+              )}
+              {preview && (
+                <button
+                  onClick={togglePlay}
+                  aria-label={isThisPlaying ? 'Pause' : 'Play'}
+                  className="absolute inset-0 flex items-center justify-center"
+                >
+                  <span className="w-14 h-14 rounded-full border-[3px] border-white/90 bg-black/30 flex items-center justify-center">
+                    {isThisPlaying
+                      ? <Pause className="w-6 h-6 fill-white text-white" />
+                      : <Play className="w-6 h-6 fill-white text-white ml-0.5" />}
+                  </span>
+                </button>
+              )}
+            </div>
+            <div className="min-w-0 flex-1">
+              <h2 className="font-bold text-[22px] leading-tight truncate">{title}</h2>
+              {owner ? (
+                <button
+                  onClick={() => navigate(`/profile/${owner.user_id}`)}
+                  className="flex items-center gap-2 mt-2 max-w-full text-left"
+                >
+                  <Avatar className="w-7 h-7 shrink-0">
+                    <AvatarImage src={owner.avatar_url || undefined} />
+                    <AvatarFallback className="bg-white/15 text-white text-xs font-bold">
+                      {owner.username?.[0]?.toUpperCase()}
+                    </AvatarFallback>
+                  </Avatar>
+                  <span className="text-[17px] truncate">{owner.username}</span>
+                  {owner.is_verified && <BadgeCheck className="w-5 h-5 shrink-0 fill-[#3897f0] text-[#0b0d12]" />}
+                </button>
+              ) : (
+                <p className="text-[17px] text-white/80 mt-2 truncate">{artist}</p>
+              )}
+            </div>
+          </div>
+
+          {/* Duration · reels  +  Save / Send */}
+          <div className="flex items-center justify-between gap-3 px-4 mt-5">
+            <p className="text-[17px] text-white/90 truncate">
+              {durText ? `${durText} · ` : ''}{reelsText}
+            </p>
+            <div className="flex items-center gap-3 shrink-0">
               <button
                 onClick={toggleSave}
-                aria-label="Save song"
-                className={`w-11 h-11 rounded-xl flex items-center justify-center border border-border/60 active:scale-95 ${saved ? 'bg-primary/15 text-primary' : 'bg-muted/50 text-foreground'}`}
+                aria-label="Save audio"
+                className="w-[52px] h-[52px] rounded-full bg-white/10 flex items-center justify-center active:scale-95 transition-transform"
               >
-                <Bookmark className={`w-5 h-5 ${saved ? 'fill-current' : ''}`} />
+                <Bookmark className={`w-6 h-6 ${saved ? 'fill-white' : ''}`} />
+              </button>
+              <button
+                onClick={() => setShareOpen(true)}
+                aria-label="Share audio"
+                className="w-[52px] h-[52px] rounded-full bg-white/10 flex items-center justify-center active:scale-95 transition-transform"
+              >
+                <Send className="w-6 h-6" />
               </button>
             </div>
+          </div>
 
-            
+          {/* Use Audio — full width (Use on Edits nahi) */}
+          <div className="px-4 mt-5 mb-4">
+            <button
+              onClick={useAudio}
+              className="w-full h-12 rounded-xl bg-[#4a5df9] font-semibold text-[17px] active:scale-[0.98] transition-transform"
+            >
+              Use Audio
+            </button>
+          </div>
 
-            {/* Original owner */}
-            {owner && (
-              <button
-                onClick={() => navigate(`/profile/${owner.user_id}`)}
-                className="flex items-center gap-3 w-full px-4 py-3 border-y border-border/40 text-left"
-              >
-                <Avatar className="w-10 h-10">
-                  <AvatarImage src={owner.avatar_url || undefined} />
-                  <AvatarFallback className="bg-primary/20 text-primary text-sm font-bold">
-                    {owner.username?.[0]?.toUpperCase()}
-                  </AvatarFallback>
-                </Avatar>
-                <div className="min-w-0">
-                  <p className="text-xs text-muted-foreground">Original audio by</p>
-                  <p className="font-semibold text-sm text-foreground truncate">
-                    @{owner.username} {owner.is_verified && <span className="text-primary">✓</span>}
-                  </p>
-                </div>
-              </button>
-            )}
+          {/* Reels grid */}
+          {reels.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-16 text-center px-6">
+              <Music2 className="w-10 h-10 text-white/40 mb-2" />
+              <p className="text-sm text-white/60">इस audio पर अभी कोई reel नहीं</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-3 gap-[2px] pb-8" style={{ paddingBottom: 'max(env(safe-area-inset-bottom), 24px)' }}>
+              {reels.map(reel => (
+                <button
+                  key={reel.id}
+                  onClick={() => navigate(`/reels?r=${reel.id}`)}
+                  className="relative aspect-[9/16] bg-[#1a1d24] overflow-hidden"
+                >
+                  {reel.thumbnail_url ? (
+                    <img src={reel.thumbnail_url} alt="" loading="lazy" className="w-full h-full object-cover" />
+                  ) : (
+                    <video src={firstFrameSrc(reel.video_url)} className="w-full h-full object-cover" muted playsInline preload="metadata" />
+                  )}
+                  <span className="absolute bottom-2 left-2 flex items-center gap-1 text-white text-[15px] font-semibold drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]">
+                    <Eye className="w-4 h-4" /> {fmtCount(reel.views_count || 0)}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </>
+      )}
 
-            {/* Reels grid */}
-            {reels.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-16 text-center px-6">
-                <span className="text-4xl mb-2">🎵</span>
-                <p className="text-sm text-muted-foreground">इस audio पर अभी कोई reel नहीं</p>
-              </div>
-            ) : (
-              <div className="grid grid-cols-3 gap-0.5 mt-0.5">
-                {reels.map(reel => (
-                  <button
-                    key={reel.id}
-                    onClick={() => navigate(`/reels?r=${reel.id}`)}
-                    className="relative aspect-[9/16] bg-black overflow-hidden"
-                  >
-                    {reel.thumbnail_url ? (
-                      <img src={reel.thumbnail_url} alt="" className="w-full h-full object-cover" />
-                    ) : (
-                      <video src={firstFrameSrc(reel.video_url)} className="w-full h-full object-cover" muted playsInline preload="metadata" />
-                    )}
-                    <span className="absolute bottom-1 left-1 text-white text-[10px] font-semibold drop-shadow">
-                      ▶ {reel.views_count || 0}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </>
-        )}
-      </div>
-    </MobileLayout>
+      <InstagramShareSheet
+        open={shareOpen}
+        onClose={() => setShareOpen(false)}
+        url={shareUrl}
+        title={title}
+        mediaType="reel"
+        thumbnailUrl={artwork}
+      />
+    </div>
   );
 };
 

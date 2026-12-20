@@ -569,7 +569,6 @@ const StoriesPage: React.FC = () => {
       await createStory(url, captionText.trim() || null, musicPayload);
       await deletePersistentJob(persistentJobId);
       clearUploadActiveInSession(persistentJobId);
-      toast.success(t("newStory") + " posted! ✨");
       const updated = await getFeedStories(user.id);
       setStories(updated);
       void refreshStoryUsers(user.id);

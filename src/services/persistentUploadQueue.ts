@@ -204,7 +204,6 @@ export async function executePersistentJob(job: PersistentUploadJob): Promise<vo
       finishUpload(uploadId, undefined, doneUrlFor('reel', reelId));
       await deletePersistentJob(job.id);
       clearUploadActiveInSession(job.id);
-      toast.success('Aapka Reel successfully upload ho gaya! 🎬🎉');
     } else if (job.kind === 'story') {
       const mediaUrl = await uploadMediaWithProgress('stories', file, job.userId, (p) => {
         updateUpload(uploadId, p);
@@ -214,7 +213,6 @@ export async function executePersistentJob(job: PersistentUploadJob): Promise<vo
       finishUpload(uploadId);
       await deletePersistentJob(job.id);
       clearUploadActiveInSession(job.id);
-      toast.success('Aapki Story successfully add ho gayi! 🌟🎉');
     } else if (job.kind === 'post') {
       const mediaUrl = await uploadMediaWithProgress('posts', file, job.userId, (p) => {
         updateUpload(uploadId, p);
@@ -224,7 +222,6 @@ export async function executePersistentJob(job: PersistentUploadJob): Promise<vo
       finishUpload(uploadId, undefined, doneUrlFor('post', postId));
       await deletePersistentJob(job.id);
       clearUploadActiveInSession(job.id);
-      toast.success('Aapka Post successfully share ho gaya! 📷🎉');
     } else if (job.kind === 'video') {
       const videoUrl = await uploadVideoFile(file, job.userId, (p) => {
         updateUpload(uploadId, p);
@@ -253,7 +250,6 @@ export async function executePersistentJob(job: PersistentUploadJob): Promise<vo
       finishUpload(uploadId, undefined, doneUrlFor('video', createdVideo?.id));
       await deletePersistentJob(job.id);
       clearUploadActiveInSession(job.id);
-      toast.success('Aapka Video successfully upload ho gaya! 🎥🎉');
     }
   } catch (err) {
     console.error('Persistent job execution failed:', err);
