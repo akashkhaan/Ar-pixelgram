@@ -241,7 +241,7 @@ export const MessengerDirectSettings: React.FC<MessengerDirectSettingsProps> = (
         .dark .direct-settings-root .direct-settings-accent{color:#c5aaff}
       `}</style>
       {/* 1. TOP BAR */}
-      <header className="direct-settings-header sticky top-0 z-20 flex shrink-0 items-center justify-between border-b border-border bg-background/95 px-3 pb-2.5 backdrop-blur" style={{ paddingTop: 'calc(10px + var(--pg-status-bar, env(safe-area-inset-top, 0px)))' }}>
+      <header className="direct-settings-header sticky top-0 z-20 flex shrink-0 items-center justify-between border-b border-border bg-background/95 px-3 pb-2.5 backdrop-blur" style={{ paddingTop: 'calc(var(--pg-status-bar, env(safe-area-inset-top, 0px)) - 4px)' }}>
         <button
           type="button"
           onClick={onClose}
