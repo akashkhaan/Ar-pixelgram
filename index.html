@@ -86,7 +86,7 @@
       var ctx=cv.getContext("2d"),done=false,raf=0,pt=0;
       // Purana native splash turant hatao, taaki ye naya launch dikhe
       (function rel(n){try{if(window.AndroidNotification&&window.AndroidNotification.setWebReady){window.AndroidNotification.setWebReady();return}}catch(e){}if(n<80)setTimeout(function(){rel(n+1)},50)})(0);
-      var N=40,cells=[],sparks=[],img=new Image(),W,H,dpr,cx,cy,size,cs,T0=0;
+      var N=40,cells=[],sparks=[],logo=null,allIn=1e9,lb=0,lx=0,ly=0,img=new Image(),W,H,dpr,cx,cy,size,cs,T0=0;
       function rr(c,x,y,w,h,r){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath()}
       function build(){
         var r=phone.getBoundingClientRect();W=r.width;H=r.height;dpr=Math.min(window.devicePixelRatio||1,2);
@@ -96,8 +96,13 @@
         var d=oc.getImageData(0,0,N,N).data;cells=[];
         for(var j=0;j<N;j++)for(var i=0;i<N;i++){var k=(j*N+i)*4;if(d[k+3]<60)continue;
           var tx=cx-size/2+i*cs+cs/2,ty=cy-size/2+j*cs+cs/2,a=Math.random()*6.283,R=Math.max(W,H)*(.55+Math.random()*.6);
-          cells.push({r:d[k],g:d[k+1],b:d[k+2],tx:tx,ty:ty,sx:cx+Math.cos(a)*R,sy:cy+Math.sin(a)*R,d:Math.random()*520+(Math.abs(i-N/2)+Math.abs(j-N/2))*6,dur:950+Math.random()*350,u:(i+j)/(2*N)});
+          cells.push({col:"rgb("+d[k]+","+d[k+1]+","+d[k+2]+")",r:d[k],g:d[k+1],b:d[k+2],tx:tx,ty:ty,sx:cx+Math.cos(a)*R,sy:cy+Math.sin(a)*R,d:Math.random()*520+(Math.abs(i-N/2)+Math.abs(j-N/2))*6,dur:950+Math.random()*350,u:(i+j)/(2*N)});
         }
+        // Sab pixels jud jaane ke baad logo ek hi image se banao (har frame 1600 tukde na banane pade = smooth)
+        allIn=0;for(var m=0;m<cells.length;m++){var en=TA+cells[m].d+cells[m].dur;if(en>allIn)allIn=en}
+        var s1=cs+.5;lb=size+s1*2;lx=cx-lb/2;ly=cy-lb/2;
+        logo=document.createElement("canvas");logo.width=Math.ceil(lb*dpr);logo.height=Math.ceil(lb*dpr);var lc=logo.getContext("2d");lc.setTransform(dpr,0,0,dpr,-lx*dpr,-ly*dpr);
+        for(var m2=0;m2<cells.length;m2++){var c2=cells[m2];lc.fillStyle=c2.col;lc.fillRect(c2.tx-s1/2,c2.ty-s1/2,s1,s1)}
         sparks=[];for(var q=0;q<26;q++)sparks.push({a:Math.random()*6.283,r:size*(.72+Math.random()*.7),ph:Math.random()*6,sp:.5+Math.random(),sz:2+Math.random()*3});
       }
       var TA=150,TPOP=2200,TEND=TPOP+1900;
@@ -110,16 +115,27 @@
         if(e>TPOP+500)fy=Math.sin(e/420)*3;
         var band=(e-(TPOP+550))/850*1.5-.25,ax=Math.max(Math.abs(sx),.04);
         ctx.lineCap="butt";
+        var shim=e>TPOP+550&&e<TPOP+1700,fast=logo&&e>=allIn;
+        if(fast){
+          // Jude hue logo ko ek baar me draw karo (wahi flip/zoom/float), phir andhera (flip) aur chamak sirf us patti ke pixels par
+          var sxc=(sx<0?-1:1)*ax;
+          ctx.save();ctx.setTransform(dpr*sc*sxc,0,0,dpr*sc,dpr*(cx-cx*sc*sxc),dpr*(cy-cy*sc+fy));ctx.drawImage(logo,lx,ly,lb,lb);
+          if(dk<1){ctx.globalCompositeOperation="source-atop";ctx.fillStyle="rgba(0,0,0,"+(1-dk)+")";ctx.fillRect(lx,ly,lb,lb);ctx.globalCompositeOperation="source-over"}
+          ctx.restore();
+        }
         for(var n=0;n<cells.length;n++){
-          var c=cells[n],u=(e-TA-c.d)/c.dur;if(u<=0)continue;if(u>1)u=1;
+          var c=cells[n];
+          if(fast&&(!shim||Math.abs(c.u-band)>=.09))continue;
+          var u=(e-TA-c.d)/c.dur;if(u<=0)continue;if(u>1)u=1;
           var ea=1-Math.pow(1-u,4),inv=1-ea,al=Math.min(1,u*4),
               rx=(c.sx-cx)*inv+(c.tx-cx)*ea,ry=(c.sy-cy)*inv+(c.ty-cy)*ea,an=inv*3.4,co=Math.cos(an),si=Math.sin(an),
               x=cx+rx*co-ry*si,y=cy+rx*si+ry*co,s=cs*(1+inv*1.4)+.5;
           x=cx+(x-cx)*sc*sx;y=cy+(y-cy)*sc+fy;
-          var r=c.r*dk,g=c.g*dk,b=c.b*dk;
-          if(e>TPOP+550&&e<TPOP+1700){var q=1-Math.abs(c.u-band)/.09;if(q>0){q*=.8;r+=(255-r)*q;g+=(255-g)*q;b+=(255-b)*q}}
-          var col="rgb("+(r|0)+","+(g|0)+","+(b|0)+")";
-          if(u<1&&c.px!==undefined){ctx.globalAlpha=al*.5;ctx.strokeStyle=col;ctx.lineWidth=s*.7;ctx.beginPath();ctx.moveTo(c.px,c.py);ctx.lineTo(x,y);ctx.stroke()}
+          var col=c.col,q=shim?1-Math.abs(c.u-band)/.09:0;
+          if(dk!==1||q>0){var r=c.r*dk,g=c.g*dk,b=c.b*dk;
+          if(q>0){q*=.8;r+=(255-r)*q;g+=(255-g)*q;b+=(255-b)*q}
+          col="rgb("+(r|0)+","+(g|0)+","+(b|0)+")";}
+          if(u<1&&c.px!==undefined&&Math.abs(x-c.px)+Math.abs(y-c.py)>1.5){ctx.globalAlpha=al*.5;ctx.strokeStyle=col;ctx.lineWidth=s*.7;ctx.beginPath();ctx.moveTo(c.px,c.py);ctx.lineTo(x,y);ctx.stroke()}
           c.px=x;c.py=y;
           ctx.globalAlpha=al;ctx.fillStyle=col;var w=Math.max(1,s*ax);ctx.fillRect(x-w/2,y-s/2,w,s);
         }
