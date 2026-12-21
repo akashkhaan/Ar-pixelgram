@@ -14,6 +14,7 @@ import {
 } from '@/services/api';
 import type { Story, Profile, Post } from '@/types/types';
 import PostFeed from '@/components/feed/PostFeed';
+import { setFeedMediaSuspended } from '@/components/feed/FeedPostCard';
 import '@/components/feed/feed.css';
 import PullToRefresh from '@/components/common/PullToRefresh';
 import { Button } from '@/components/ui/button';
@@ -477,6 +478,13 @@ const StoriesPage: React.FC = () => {
     storyFileInputRef.current?.click();
   };
 
+  // Story gallery ya editor khula ho to feed ki post video ki awaaz na aaye
+  const storyComposerOpen = storyGalleryOpen || showUpload;
+  useEffect(() => {
+    setFeedMediaSuspended(storyComposerOpen);
+  }, [storyComposerOpen]);
+  useEffect(() => () => setFeedMediaSuspended(false), []);
+
   const handleMediaSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -789,7 +797,7 @@ const StoriesPage: React.FC = () => {
               key={currentStory.id}
               ref={videoViewerRef}
               src={currentStory.image_url}
-              className="absolute inset-0 w-full h-full object-contain bg-black"
+              className="absolute inset-0 w-full h-full object-cover"
               autoPlay
               playsInline
               preload="auto"
@@ -813,7 +821,7 @@ const StoriesPage: React.FC = () => {
               ref={el => { if (el?.complete && el.naturalWidth > 0) setReadyStoryId(currentStory.id); }}
               onLoad={() => setReadyStoryId(currentStory.id)}
               onError={() => setReadyStoryId(currentStory.id)}
-              className="absolute inset-0 w-full h-full object-contain bg-black"
+              className="absolute inset-0 w-full h-full object-cover"
             />
           )}
           <StoryTextLayer overlays={currentStory.text_overlays} />

@@ -53,7 +53,7 @@ export default function SharedStoryVideo({
         ref={videoRef}
         src={src}
         poster={poster || undefined}
-        className={fullscreen ? 'h-full w-full object-contain bg-black' : 'h-full w-full object-cover'}
+        className="h-full w-full object-cover"
         autoPlay
         playsInline
         preload="auto"

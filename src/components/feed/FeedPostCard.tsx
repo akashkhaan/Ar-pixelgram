@@ -67,6 +67,13 @@ function pickActiveFeedCard() {
 }
 // Launch animation khatam hote hi jo card dikh raha hai uski video chalu ho
 onLaunchDone(() => feedCards.forEach(c => c.sync()));
+// Story ki gallery/editor khule ho to peeche feed ki video/awaaz band rahe
+let feedSuspended = false;
+export function setFeedMediaSuspended(on: boolean) {
+  if (feedSuspended === on) return;
+  feedSuspended = on;
+  feedCards.forEach(c => c.sync());
+}
 function schedulePick() {
   if (pickTicking) return;
   pickTicking = true;
@@ -144,7 +151,7 @@ const FeedPostCard: React.FC<FeedPostCardProps> = ({ post }) => {
     if (!el) return;
     let visible = false;
     const sync = () => {
-      const active = isLaunchDone() && visible && el.dataset.covered !== '1' && (!isVideo || activeFeedCard === post.id);
+      const active = !feedSuspended && isLaunchDone() && visible && el.dataset.covered !== '1' && (!isVideo || activeFeedCard === post.id);
       if (!active) {
         if (playingRef.current) {
           audioRef.current?.pause();
