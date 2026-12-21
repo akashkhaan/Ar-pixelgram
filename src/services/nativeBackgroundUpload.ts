@@ -21,6 +21,7 @@ interface UploadPlugin {
   acknowledge(data: { id: string }): Promise<void>;
   markNotified(data: { id: string }): Promise<void>;
   announce(data: { label: string }): Promise<void>;
+  stagingProgress(data: { label: string; progress: number }): Promise<void>;
   unannounce(): Promise<void>;
 }
 const NativeUpload = registerPlugin<UploadPlugin>('BackgroundUpload');
@@ -45,7 +46,7 @@ function blobToBase64(blob: Blob): Promise<string> {
 }
 const nextTick = () => new Promise<void>((r) => setTimeout(r, 0));
 
-async function copyBlob(id: string, part: 'media' | 'cover', blob: Blob) {
+async function copyBlob(id: string, part: 'media' | 'cover', blob: Blob, onBytes?: (done: number) => void) {
   // Bounded bridge messages, never one enormous base64 allocation for a video.
   const chunkBytes = 512 * 1024;
   let next: Promise<string> | null = blob.size > 0 ? blobToBase64(blob.slice(0, chunkBytes)) : null;
@@ -55,6 +56,7 @@ async function copyBlob(id: string, part: 'media' | 'cover', blob: Blob) {
     // Agla tukda padhna saath-saath shuru, taki copy jaldi ho.
     next = after < blob.size ? blobToBase64(blob.slice(after, after + chunkBytes)) : null;
     await NativeUpload.appendChunk({ id, part, data });
+    onBytes?.(Math.min(blob.size, after));
     // Har tukde ke baad UI ko saans lene do (scroll/tap smooth rahe).
     await nextTick();
   }
@@ -80,11 +82,34 @@ export async function startNativeBackgroundUpload(job: PersistentUploadJob, exis
   }
 }
 
+/**
+ * Upload dabate hi 1% se count shuru: file phone ke upload folder me copy hone wala hissa
+ * pehle 1–20% hai, phir asli network upload 20–100% (Android service wahi se aage gine).
+ */
+export const STAGING_SHARE = 20;
+function makeStageReporter(label: string, uiId?: string) {
+  let last = 0;
+  let lastNativeAt = 0;
+  return (percent: number) => {
+    const p = Math.max(1, Math.min(STAGING_SHARE, Math.round(percent)));
+    if (p <= last) return;
+    last = p;
+    if (uiId) updateUpload(uiId, p);
+    const now = Date.now();
+    if (now - lastNativeAt < 250 && p < STAGING_SHARE) return;
+    lastNativeAt = now;
+    void NativeUpload.stagingProgress({ label, progress: p }).catch(() => {});
+  };
+}
+
 async function startNativeBackgroundUploadInner(job: PersistentUploadJob, existingUiId?: string): Promise<{ recordId: string }> {
+  const stage = makeStageReporter(job.label, existingUiId);
+  stage(1);
   // Awaaz/video ko saath-saath rakh do taki reel bina atke chale (quality same, re-encode nahi).
   const original = new File([job.fileBlob], job.fileName || 'media', { type: job.fileType || job.fileBlob.type });
   const media = await optimizeMp4ForStreaming(original);
   if (media !== original) job = { ...job, fileBlob: media };
+  stage(2);
   const { data, error } = await supabase.auth.getSession();
   const session = data.session;
   if (error || !session?.access_token || session.user.id !== job.userId) throw new Error('Dobara login karke upload karein');
@@ -110,8 +135,11 @@ async function startNativeBackgroundUploadInner(job: PersistentUploadJob, existi
     coverBucket, coverPath, coverSize: job.coverBlob?.size || 0, recordId, ...publishing,
     caption: job.caption || '', visibility: job.videoVisibility || 'public' });
   try {
-    await copyBlob(id, 'media', job.fileBlob);
-    if (job.coverBlob) await copyBlob(id, 'cover', job.coverBlob);
+    const total = job.fileBlob.size + (job.coverBlob?.size || 0) || 1;
+    await copyBlob(id, 'media', job.fileBlob, (done) => stage(2 + (done / total) * (STAGING_SHARE - 2)));
+    const mediaSize = job.fileBlob.size;
+    if (job.coverBlob) await copyBlob(id, 'cover', job.coverBlob, (done) => stage(2 + ((mediaSize + done) / total) * (STAGING_SHARE - 2)));
+    stage(STAGING_SHARE);
     // Only after all bytes/metadata are owned by Android can the WebView disappear safely.
     await NativeUpload.enqueue({ id });
   } catch (error) {
@@ -143,10 +171,12 @@ async function readNativeUploads(): Promise<Set<string>> {
       if (job.userId !== userId) continue;
       claimed.add(job.persistentJobId);
       if (job.status === 'staging') continue;
-      const uiId = uiIds.get(job.id) || startUpload(job.kind, job.label, undefined, undefined, job.progress, true);
+      // Taiyari (copy) poori ho chuki hai, isliye count kabhi 20% se neeche wapas na jaye.
+      const shown = Math.max(STAGING_SHARE, job.progress || 0);
+      const uiId = uiIds.get(job.id) || startUpload(job.kind, job.label, undefined, undefined, shown, true);
       uiIds.set(job.id, uiId);
       if (job.status === 'queued' || job.status === 'uploading') {
-        updateUpload(uiId, job.progress);
+        updateUpload(uiId, shown);
         continue;
       }
       const queue = await import('./persistentUploadQueue');

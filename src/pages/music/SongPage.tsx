@@ -20,7 +20,6 @@ const SongPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const { currentTrack: activeTrack, isPlaying, playTrack, pause, resume } = useAudioPlayer();
   const [saved, setSaved] = useState(false);
-  const audioRef = React.useRef<HTMLAudioElement>(null);
 
   const [sourceReel, setSourceReel] = useState<Reel | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -158,37 +157,35 @@ const SongPage: React.FC = () => {
 
   return (
     <div
-      className="fixed inset-0 z-[60] bg-[#0b0d12] text-white overflow-y-auto overscroll-contain"
-      style={{ colorScheme: 'dark' }}
+      className="fixed inset-0 z-[60] bg-background text-foreground overflow-y-auto overscroll-contain"
     >
       {/* Top bar — back, Trending, more */}
       <div
-        className="sticky top-0 z-10 flex items-center justify-between px-3 pb-2 bg-[#0b0d12]/95 backdrop-blur"
-        style={{ paddingTop: 'max(env(safe-area-inset-top), 10px)' }}
+        className="sticky top-0 z-10 flex items-center justify-between h-12 px-2 bg-background/95 backdrop-blur"
       >
-        <button onClick={goBack} aria-label="Back" className="p-2 rounded-full active:bg-white/10">
+        <button onClick={goBack} aria-label="Back" className="p-2 rounded-full active:bg-foreground/10">
           <ArrowLeft className="w-6 h-6" />
         </button>
         <div className="flex items-center gap-2">
           {reels.length > 1 && (
-            <span className="flex items-center gap-1.5 h-9 px-3.5 rounded-full bg-white/10 text-[15px] font-medium">
-              <TrendingUp className="w-4 h-4" /> Trending
+            <span className="flex items-center gap-1 h-7 px-3 rounded-full bg-foreground/10 text-[13px] font-medium">
+              <TrendingUp className="w-3.5 h-3.5" /> Trending
             </span>
           )}
           <div className="relative">
-            <button onClick={() => setMenuOpen(v => !v)} aria-label="More" className="p-2 rounded-full active:bg-white/10">
-              <MoreHorizontal className="w-6 h-6" />
+            <button onClick={() => setMenuOpen(v => !v)} aria-label="More" className="p-2 rounded-full active:bg-foreground/10">
+              <MoreHorizontal className="w-5 h-5" />
             </button>
             {menuOpen && (
               <>
                 <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} />
-                <div className="absolute right-0 top-11 z-20 w-44 rounded-xl bg-[#262a33] shadow-xl overflow-hidden text-[15px]">
-                  <button onClick={copyLink} className="flex items-center gap-3 w-full px-4 py-3 active:bg-white/10">
+                <div className="absolute right-0 top-11 z-20 w-44 rounded-xl bg-popover text-popover-foreground border border-border shadow-xl overflow-hidden text-sm">
+                  <button onClick={copyLink} className="flex items-center gap-3 w-full px-4 py-3 active:bg-foreground/10">
                     <LinkIcon className="w-4 h-4" /> Copy link
                   </button>
                   <button
                     onClick={() => { setMenuOpen(false); setShareOpen(true); }}
-                    className="flex items-center gap-3 w-full px-4 py-3 active:bg-white/10"
+                    className="flex items-center gap-3 w-full px-4 py-3 active:bg-foreground/10"
                   >
                     <Send className="w-4 h-4" /> Share
                   </button>
@@ -200,17 +197,17 @@ const SongPage: React.FC = () => {
       </div>
 
       {loading ? (
-        <div className="flex justify-center py-20"><Loader2 className="w-7 h-7 animate-spin text-white/70" /></div>
+        <div className="flex justify-center py-20"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>
       ) : (
         <>
           {/* Cover + title + owner */}
-          <div className="flex items-center gap-4 px-4 pt-3">
-            <div className="relative w-[104px] h-[104px] rounded-2xl overflow-hidden bg-white/10 shrink-0">
+          <div className="flex items-center gap-3.5 px-4 pt-2">
+            <div className="relative w-[78px] h-[78px] rounded-xl overflow-hidden bg-muted shrink-0">
               {artwork ? (
                 <img src={artwork} alt={title} className="w-full h-full object-cover" />
               ) : (
                 <div className="w-full h-full flex items-center justify-center">
-                  <Music2 className="w-9 h-9 text-white/50" />
+                  <Music2 className="w-7 h-7 text-muted-foreground" />
                 </div>
               )}
               {preview && (
@@ -219,64 +216,64 @@ const SongPage: React.FC = () => {
                   aria-label={isThisPlaying ? 'Pause' : 'Play'}
                   className="absolute inset-0 flex items-center justify-center"
                 >
-                  <span className="w-14 h-14 rounded-full border-[3px] border-white/90 bg-black/30 flex items-center justify-center">
+                  <span className="w-10 h-10 rounded-full border-2 border-white/90 bg-black/30 flex items-center justify-center">
                     {isThisPlaying
-                      ? <Pause className="w-6 h-6 fill-white text-white" />
-                      : <Play className="w-6 h-6 fill-white text-white ml-0.5" />}
+                      ? <Pause className="w-4 h-4 fill-white text-white" />
+                      : <Play className="w-4 h-4 fill-white text-white ml-0.5" />}
                   </span>
                 </button>
               )}
             </div>
             <div className="min-w-0 flex-1">
-              <h2 className="font-bold text-[22px] leading-tight truncate">{title}</h2>
+              <h2 className="font-bold text-base leading-tight truncate">{title}</h2>
               {owner ? (
                 <button
                   onClick={() => navigate(`/profile/${owner.user_id}`)}
-                  className="flex items-center gap-2 mt-2 max-w-full text-left"
+                  className="flex items-center gap-1.5 mt-1.5 max-w-full text-left"
                 >
-                  <Avatar className="w-7 h-7 shrink-0">
+                  <Avatar className="w-5 h-5 shrink-0">
                     <AvatarImage src={owner.avatar_url || undefined} />
-                    <AvatarFallback className="bg-white/15 text-white text-xs font-bold">
+                    <AvatarFallback className="bg-muted text-foreground text-[10px] font-bold">
                       {owner.username?.[0]?.toUpperCase()}
                     </AvatarFallback>
                   </Avatar>
-                  <span className="text-[17px] truncate">{owner.username}</span>
-                  {owner.is_verified && <BadgeCheck className="w-5 h-5 shrink-0 fill-[#3897f0] text-[#0b0d12]" />}
+                  <span className="text-sm truncate">{owner.username}</span>
+                  {owner.is_verified && <BadgeCheck className="w-4 h-4 shrink-0 fill-[#3897f0] text-background" />}
                 </button>
               ) : (
-                <p className="text-[17px] text-white/80 mt-2 truncate">{artist}</p>
+                <p className="text-sm text-muted-foreground mt-1.5 truncate">{artist}</p>
               )}
             </div>
           </div>
 
           {/* Duration · reels  +  Save / Send */}
-          <div className="flex items-center justify-between gap-3 px-4 mt-5">
-            <p className="text-[17px] text-white/90 truncate">
+          <div className="flex items-center justify-between gap-3 px-4 mt-3">
+            <p className="text-sm text-foreground/90 truncate">
               {durText ? `${durText} · ` : ''}{reelsText}
             </p>
-            <div className="flex items-center gap-3 shrink-0">
+            <div className="flex items-center gap-2 shrink-0">
               <button
                 onClick={toggleSave}
                 aria-label="Save audio"
-                className="w-[52px] h-[52px] rounded-full bg-white/10 flex items-center justify-center active:scale-95 transition-transform"
+                className="w-10 h-10 rounded-full bg-foreground/10 flex items-center justify-center active:scale-95 transition-transform"
               >
-                <Bookmark className={`w-6 h-6 ${saved ? 'fill-white' : ''}`} />
+                <Bookmark className={`w-5 h-5 ${saved ? 'fill-current' : ''}`} />
               </button>
               <button
                 onClick={() => setShareOpen(true)}
                 aria-label="Share audio"
-                className="w-[52px] h-[52px] rounded-full bg-white/10 flex items-center justify-center active:scale-95 transition-transform"
+                className="w-10 h-10 rounded-full bg-foreground/10 flex items-center justify-center active:scale-95 transition-transform"
               >
-                <Send className="w-6 h-6" />
+                <Send className="w-5 h-5" />
               </button>
             </div>
           </div>
 
           {/* Use Audio — full width (Use on Edits nahi) */}
-          <div className="px-4 mt-5 mb-4">
+          <div className="px-4 mt-3 mb-3">
             <button
               onClick={useAudio}
-              className="w-full h-12 rounded-xl bg-[#4a5df9] font-semibold text-[17px] active:scale-[0.98] transition-transform"
+              className="w-full h-8 rounded-lg bg-[#4a5df9] text-white font-semibold text-sm active:scale-[0.98] transition-transform"
             >
               Use Audio
             </button>
@@ -285,8 +282,8 @@ const SongPage: React.FC = () => {
           {/* Reels grid */}
           {reels.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-16 text-center px-6">
-              <Music2 className="w-10 h-10 text-white/40 mb-2" />
-              <p className="text-sm text-white/60">इस audio पर अभी कोई reel नहीं</p>
+              <Music2 className="w-10 h-10 text-muted-foreground mb-2" />
+              <p className="text-sm text-muted-foreground">इस audio पर अभी कोई reel नहीं</p>
             </div>
           ) : (
             <div className="grid grid-cols-3 gap-[2px] pb-8" style={{ paddingBottom: 'max(env(safe-area-inset-bottom), 24px)' }}>
@@ -294,15 +291,15 @@ const SongPage: React.FC = () => {
                 <button
                   key={reel.id}
                   onClick={() => navigate(`/reels?r=${reel.id}`)}
-                  className="relative aspect-[9/16] bg-[#1a1d24] overflow-hidden"
+                  className="relative aspect-[9/16] bg-muted overflow-hidden"
                 >
                   {reel.thumbnail_url ? (
                     <img src={reel.thumbnail_url} alt="" loading="lazy" className="w-full h-full object-cover" />
                   ) : (
                     <video src={firstFrameSrc(reel.video_url)} className="w-full h-full object-cover" muted playsInline preload="metadata" />
                   )}
-                  <span className="absolute bottom-2 left-2 flex items-center gap-1 text-white text-[15px] font-semibold drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]">
-                    <Eye className="w-4 h-4" /> {fmtCount(reel.views_count || 0)}
+                  <span className="absolute bottom-1.5 left-1.5 flex items-center gap-1 text-white text-xs font-semibold drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]">
+                    <Eye className="w-3.5 h-3.5" /> {fmtCount(reel.views_count || 0)}
                   </span>
                 </button>
               ))}

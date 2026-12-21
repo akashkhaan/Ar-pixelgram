@@ -83,68 +83,74 @@
       if(!root||!phone||!bg||!cv)return;
       // Launch chal raha hai: tab tak koi video/reel na chale (app isse padhta hai)
       window.__pgLaunchDone=false;
-      var ctx=cv.getContext("2d"),done=false,raf=0,pt=0;
+      var done=false,raf=0,pt=0,stopAnim=function(){};
       // Purana native splash turant hatao, taaki ye naya launch dikhe
       (function rel(n){try{if(window.AndroidNotification&&window.AndroidNotification.setWebReady){window.AndroidNotification.setWebReady();return}}catch(e){}if(n<80)setTimeout(function(){rel(n+1)},50)})(0);
-      var N=40,cells=[],sparks=[],logo=null,allIn=1e9,lb=0,lx=0,ly=0,img=new Image(),W,H,dpr,cx,cy,size,cs,T0=0;
-      function rr(c,x,y,w,h,r){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath()}
-      function build(){
-        var r=phone.getBoundingClientRect();W=r.width;H=r.height;dpr=Math.min(window.devicePixelRatio||1,2);
-        cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);
-        cx=W/2;cy=H*.5;size=Math.min(W*.46,210);cs=size/N;
-        var o=document.createElement("canvas");o.width=o.height=N;var oc=o.getContext("2d");rr(oc,0,0,N,N,N*.24);oc.clip();oc.drawImage(img,0,0,N,N);
-        var d=oc.getImageData(0,0,N,N).data;cells=[];
-        for(var j=0;j<N;j++)for(var i=0;i<N;i++){var k=(j*N+i)*4;if(d[k+3]<60)continue;
-          var tx=cx-size/2+i*cs+cs/2,ty=cy-size/2+j*cs+cs/2,a=Math.random()*6.283,R=Math.max(W,H)*(.55+Math.random()*.6);
-          cells.push({col:"rgb("+d[k]+","+d[k+1]+","+d[k+2]+")",r:d[k],g:d[k+1],b:d[k+2],tx:tx,ty:ty,sx:cx+Math.cos(a)*R,sy:cy+Math.sin(a)*R,d:Math.random()*520+(Math.abs(i-N/2)+Math.abs(j-N/2))*6,dur:950+Math.random()*350,u:(i+j)/(2*N)});
+      var img=new Image(),T0=0,TPOP=2200,TEND=TPOP+1900;
+      // Animation ka saara drawing code ek function me — phone par ye alag thread (Worker) me chalta hai,
+      // taki app peeche se load ho aur animation bilkul na atke. Purane phone par yahi main thread par.
+      function PGANIM(o){
+        var ctx=o.ctx,W=o.W,H=o.H,dpr=o.dpr,img=o.img,mk=o.mk,raf=o.raf,now=o.now;
+        var N=40,cells=[],sparks=[],logo=null,allIn=1e9,lb=0,lx=0,ly=0,cx,cy,size,cs,T0=0,stop=false;
+        var TA=150,TPOP=2200;
+        function rr(c,x,y,w,h,r){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath()}
+        function build(){
+          ctx.setTransform(dpr,0,0,dpr,0,0);
+          cx=W/2;cy=H*.5;size=Math.min(W*.46,210);cs=size/N;
+          var oc=mk(N,N).getContext("2d");rr(oc,0,0,N,N,N*.24);oc.clip();oc.drawImage(img,0,0,N,N);
+          var d=oc.getImageData(0,0,N,N).data;cells=[];
+          for(var j=0;j<N;j++)for(var i=0;i<N;i++){var k=(j*N+i)*4;if(d[k+3]<60)continue;
+            var tx=cx-size/2+i*cs+cs/2,ty=cy-size/2+j*cs+cs/2,a=Math.random()*6.283,R=Math.max(W,H)*(.55+Math.random()*.6);
+            cells.push({col:"rgb("+d[k]+","+d[k+1]+","+d[k+2]+")",r:d[k],g:d[k+1],b:d[k+2],tx:tx,ty:ty,sx:cx+Math.cos(a)*R,sy:cy+Math.sin(a)*R,d:Math.random()*520+(Math.abs(i-N/2)+Math.abs(j-N/2))*6,dur:950+Math.random()*350,u:(i+j)/(2*N)});
+          }
+          allIn=0;for(var m=0;m<cells.length;m++){var en=TA+cells[m].d+cells[m].dur;if(en>allIn)allIn=en}
+          var s1=cs+.5;lb=size+s1*2;lx=cx-lb/2;ly=cy-lb/2;
+          logo=mk(Math.ceil(lb*dpr),Math.ceil(lb*dpr));var lc=logo.getContext("2d");lc.setTransform(dpr,0,0,dpr,-lx*dpr,-ly*dpr);
+          for(var m2=0;m2<cells.length;m2++){var c2=cells[m2];lc.fillStyle=c2.col;lc.fillRect(c2.tx-s1/2,c2.ty-s1/2,s1,s1)}
+          sparks=[];for(var q=0;q<26;q++)sparks.push({a:Math.random()*6.283,r:size*(.72+Math.random()*.7),ph:Math.random()*6,sp:.5+Math.random(),sz:2+Math.random()*3});
         }
-        // Sab pixels jud jaane ke baad logo ek hi image se banao (har frame 1600 tukde na banane pade = smooth)
-        allIn=0;for(var m=0;m<cells.length;m++){var en=TA+cells[m].d+cells[m].dur;if(en>allIn)allIn=en}
-        var s1=cs+.5;lb=size+s1*2;lx=cx-lb/2;ly=cy-lb/2;
-        logo=document.createElement("canvas");logo.width=Math.ceil(lb*dpr);logo.height=Math.ceil(lb*dpr);var lc=logo.getContext("2d");lc.setTransform(dpr,0,0,dpr,-lx*dpr,-ly*dpr);
-        for(var m2=0;m2<cells.length;m2++){var c2=cells[m2];lc.fillStyle=c2.col;lc.fillRect(c2.tx-s1/2,c2.ty-s1/2,s1,s1)}
-        sparks=[];for(var q=0;q<26;q++)sparks.push({a:Math.random()*6.283,r:size*(.72+Math.random()*.7),ph:Math.random()*6,sp:.5+Math.random(),sz:2+Math.random()*3});
-      }
-      var TA=150,TPOP=2200,TEND=TPOP+1900;
-      function frame(){
-        if(done)return;
-        var e=performance.now()-T0;ctx.clearRect(0,0,W,H);
-        var sc=1,fy=0,sx=1,dk=1,k=(e-(TPOP-250))/900;
-        if(k>0&&k<1){var ek=1-Math.pow(1-k,3);sx=Math.cos((1-ek)*Math.PI*2);dk=.5+.5*Math.abs(sx)}
-        if(e>TPOP)sc=1+.11*Math.max(0,1-(e-TPOP)/450);
-        if(e>TPOP+500)fy=Math.sin(e/420)*3;
-        var band=(e-(TPOP+550))/850*1.5-.25,ax=Math.max(Math.abs(sx),.04);
-        ctx.lineCap="butt";
-        var shim=e>TPOP+550&&e<TPOP+1700,fast=logo&&e>=allIn;
-        if(fast){
-          // Jude hue logo ko ek baar me draw karo (wahi flip/zoom/float), phir andhera (flip) aur chamak sirf us patti ke pixels par
-          var sxc=(sx<0?-1:1)*ax;
-          ctx.save();ctx.setTransform(dpr*sc*sxc,0,0,dpr*sc,dpr*(cx-cx*sc*sxc),dpr*(cy-cy*sc+fy));ctx.drawImage(logo,lx,ly,lb,lb);
-          if(dk<1){ctx.globalCompositeOperation="source-atop";ctx.fillStyle="rgba(0,0,0,"+(1-dk)+")";ctx.fillRect(lx,ly,lb,lb);ctx.globalCompositeOperation="source-over"}
-          ctx.restore();
+        function frame(){
+          if(stop)return;
+          var e=now()-T0;ctx.clearRect(0,0,W,H);
+          var sc=1,fy=0,sx=1,dk=1,k=(e-(TPOP-250))/900;
+          if(k>0&&k<1){var ek=1-Math.pow(1-k,3);sx=Math.cos((1-ek)*Math.PI*2);dk=.5+.5*Math.abs(sx)}
+          if(e>TPOP)sc=1+.11*Math.max(0,1-(e-TPOP)/450);
+          if(e>TPOP+500)fy=Math.sin(e/420)*3;
+          var band=(e-(TPOP+550))/850*1.5-.25,ax=Math.max(Math.abs(sx),.04);
+          ctx.lineCap="butt";
+          var shim=e>TPOP+550&&e<TPOP+1700,fast=logo&&e>=allIn;
+          if(fast){
+            var sxc=(sx<0?-1:1)*ax;
+            ctx.save();ctx.setTransform(dpr*sc*sxc,0,0,dpr*sc,dpr*(cx-cx*sc*sxc),dpr*(cy-cy*sc+fy));ctx.drawImage(logo,lx,ly,lb,lb);
+            if(dk<1){ctx.globalCompositeOperation="source-atop";ctx.fillStyle="rgba(0,0,0,"+(1-dk)+")";ctx.fillRect(lx,ly,lb,lb);ctx.globalCompositeOperation="source-over"}
+            ctx.restore();
+          }
+          for(var n=0;n<cells.length;n++){
+            var c=cells[n];
+            if(fast&&(!shim||Math.abs(c.u-band)>=.09))continue;
+            var u=(e-TA-c.d)/c.dur;if(u<=0)continue;if(u>1)u=1;
+            var ea=1-Math.pow(1-u,4),inv=1-ea,al=Math.min(1,u*4),
+                rx=(c.sx-cx)*inv+(c.tx-cx)*ea,ry=(c.sy-cy)*inv+(c.ty-cy)*ea,an=inv*3.4,co=Math.cos(an),si=Math.sin(an),
+                x=cx+rx*co-ry*si,y=cy+rx*si+ry*co,s=cs*(1+inv*1.4)+.5;
+            x=cx+(x-cx)*sc*sx;y=cy+(y-cy)*sc+fy;
+            var col=c.col,q=shim?1-Math.abs(c.u-band)/.09:0;
+            if(dk!==1||q>0){var r=c.r*dk,g=c.g*dk,b=c.b*dk;
+            if(q>0){q*=.8;r+=(255-r)*q;g+=(255-g)*q;b+=(255-b)*q}
+            col="rgb("+(r|0)+","+(g|0)+","+(b|0)+")";}
+            if(u<1&&c.px!==undefined&&Math.abs(x-c.px)+Math.abs(y-c.py)>1.5){ctx.globalAlpha=al*.5;ctx.strokeStyle=col;ctx.lineWidth=s*.7;ctx.beginPath();ctx.moveTo(c.px,c.py);ctx.lineTo(x,y);ctx.stroke()}
+            c.px=x;c.py=y;
+            ctx.globalAlpha=al;ctx.fillStyle=col;var w=Math.max(1,s*ax);ctx.fillRect(x-w/2,y-s/2,w,s);
+          }
+          if(e>TPOP+500){
+            var f=Math.min(1,(e-TPOP-500)/700);ctx.fillStyle="#fff";
+            for(var z=0;z<sparks.length;z++){var p=sparks[z],an2=p.a+e/5000*p.sp,xx=cx+Math.cos(an2)*p.r,yy=cy+Math.sin(an2)*p.r*.85,tw=.25+.75*Math.abs(Math.sin(e/450*p.sp+p.ph));
+              ctx.globalAlpha=tw*f;ctx.fillRect(xx-p.sz,yy-.6,p.sz*2,1.2);ctx.fillRect(xx-.6,yy-p.sz,1.2,p.sz*2)}
+          }
+          ctx.globalAlpha=1;raf(frame);
         }
-        for(var n=0;n<cells.length;n++){
-          var c=cells[n];
-          if(fast&&(!shim||Math.abs(c.u-band)>=.09))continue;
-          var u=(e-TA-c.d)/c.dur;if(u<=0)continue;if(u>1)u=1;
-          var ea=1-Math.pow(1-u,4),inv=1-ea,al=Math.min(1,u*4),
-              rx=(c.sx-cx)*inv+(c.tx-cx)*ea,ry=(c.sy-cy)*inv+(c.ty-cy)*ea,an=inv*3.4,co=Math.cos(an),si=Math.sin(an),
-              x=cx+rx*co-ry*si,y=cy+rx*si+ry*co,s=cs*(1+inv*1.4)+.5;
-          x=cx+(x-cx)*sc*sx;y=cy+(y-cy)*sc+fy;
-          var col=c.col,q=shim?1-Math.abs(c.u-band)/.09:0;
-          if(dk!==1||q>0){var r=c.r*dk,g=c.g*dk,b=c.b*dk;
-          if(q>0){q*=.8;r+=(255-r)*q;g+=(255-g)*q;b+=(255-b)*q}
-          col="rgb("+(r|0)+","+(g|0)+","+(b|0)+")";}
-          if(u<1&&c.px!==undefined&&Math.abs(x-c.px)+Math.abs(y-c.py)>1.5){ctx.globalAlpha=al*.5;ctx.strokeStyle=col;ctx.lineWidth=s*.7;ctx.beginPath();ctx.moveTo(c.px,c.py);ctx.lineTo(x,y);ctx.stroke()}
-          c.px=x;c.py=y;
-          ctx.globalAlpha=al;ctx.fillStyle=col;var w=Math.max(1,s*ax);ctx.fillRect(x-w/2,y-s/2,w,s);
-        }
-        if(e>TPOP+500){
-          var f=Math.min(1,(e-TPOP-500)/700);ctx.fillStyle="#fff";
-          for(var z=0;z<sparks.length;z++){var p=sparks[z],an2=p.a+e/5000*p.sp,xx=cx+Math.cos(an2)*p.r,yy=cy+Math.sin(an2)*p.r*.85,tw=.25+.75*Math.abs(Math.sin(e/450*p.sp+p.ph));
-            ctx.globalAlpha=tw*f;ctx.fillRect(xx-p.sz,yy-.6,p.sz*2,1.2);ctx.fillRect(xx-.6,yy-p.sz,1.2,p.sz*2)}
-        }
-        ctx.globalAlpha=1;raf=requestAnimationFrame(frame);
+        try{build()}catch(e){}
+        raf(function(){T0=now();if(o.onStart)o.onStart();frame()});
+        return function(){stop=true};
       }
       // Animation khatam + app ka page ready hone ke baad launch screen hatao (max 10s)
       // Animation poori: ab app ka bundle load ho sakta hai (main.tsx isko sunta hai)
@@ -156,7 +162,7 @@
         // App (Android) me launch ke time chhupi navigation bar wapas lao
         try{window.AndroidStatusBar&&window.AndroidStatusBar.setLaunchDone&&window.AndroidStatusBar.setLaunchDone()}catch(e){}
         root.classList.add("pgl-out");
-        setTimeout(function(){cancelAnimationFrame(raf);if(root.parentNode)root.parentNode.removeChild(root);var st=document.getElementById("pg-launch-style");if(st&&st.parentNode)st.parentNode.removeChild(st);
+        setTimeout(function(){cancelAnimationFrame(raf);try{stopAnim()}catch(e){}if(root.parentNode)root.parentNode.removeChild(root);var st=document.getElementById("pg-launch-style");if(st&&st.parentNode)st.parentNode.removeChild(st);
           // App poori khul gayi: ab video/reel chal sakti hai
           window.__pgLaunchDone=true;try{window.dispatchEvent(new Event("pg-launch-done"))}catch(e){}},500);
       }
@@ -167,19 +173,47 @@
         if((T0&&now-T0>=TEND&&window.__pgAppReady)||now-start>10000){finish();return}
         setTimeout(waitReady,100);
       })();
-      function run(){
-        try{build()}catch(e){}
-        bg.className="pgl-bg";void bg.offsetWidth;bg.className="pgl-bg on";
-        // Pehla frame screen par aane ke baad hi timing shuru karo, taaki shuru ka hissa skip na ho
-        raf=requestAnimationFrame(function(){
-          T0=performance.now();
-          pt=setTimeout(function(){bg.classList.add("pop");try{navigator.vibrate&&navigator.vibrate([12,30,18])}catch(e){}},TPOP);
-          setTimeout(animDone,TEND);
-          frame();
-        });
+
+      function onStart(){
+        T0=performance.now();
+        pt=setTimeout(function(){bg.classList.add("pop");try{navigator.vibrate&&navigator.vibrate([12,30,18])}catch(e){}},TPOP);
+        setTimeout(animDone,TEND);
       }
-      img.onload=run;img.onerror=function(){finish()};
-      img.src=getComputedStyle(root).getPropertyValue("--ic").trim().replace(/^url\(["']?|["']?\)$/g,"");
+      function size(){var r=phone.getBoundingClientRect();return {W:r.width,H:r.height,dpr:Math.min(window.devicePixelRatio||1,2)}}
+      function runMain(){
+        var z=size();cv.width=z.W*z.dpr;cv.height=z.H*z.dpr;
+        stopAnim=PGANIM({ctx:cv.getContext("2d"),W:z.W,H:z.H,dpr:z.dpr,img:img,
+          mk:function(w,h){var c=document.createElement("canvas");c.width=w;c.height=h;return c},
+          raf:function(fn){raf=requestAnimationFrame(fn)},now:function(){return performance.now()},onStart:onStart});
+      }
+      function runWorker(src){
+        var z=size(),off=cv.transferControlToOffscreen();off.width=z.W*z.dpr;off.height=z.H*z.dpr;
+        var code="var PGANIM="+PGANIM.toString()+";var stop=null;self.onmessage=function(m){var d=m.data;if(d.stop){if(stop)stop();self.close();return}"+
+          "fetch(d.src).then(function(r){return r.blob()}).then(createImageBitmap).then(function(img){"+
+          "stop=PGANIM({ctx:d.canvas.getContext('2d'),W:d.W,H:d.H,dpr:d.dpr,img:img,mk:function(w,h){return new OffscreenCanvas(w,h)},"+
+          "raf:function(fn){(self.requestAnimationFrame?self.requestAnimationFrame.bind(self):function(f){setTimeout(f,16)})(fn)},now:function(){return performance.now()},onStart:function(){self.postMessage('start')}})"+
+          "}).catch(function(){self.postMessage('fail')})}";
+        var wk=new Worker(URL.createObjectURL(new Blob([code],{type:"text/javascript"})));
+        wk.onmessage=function(m){if(m.data==="start")onStart();else finish()};
+        wk.onerror=function(){finish()};
+        wk.postMessage({canvas:off,W:z.W,H:z.H,dpr:z.dpr,src:src},[off]);
+        stopAnim=function(){try{wk.postMessage({stop:1})}catch(e){}};
+        // Animation alag thread par hai: app ko abhi se load hone do (khatam hote hi turant dikhe, heng nahi)
+        window.__pgLaunchAnimOffThread=true;
+        try{window.dispatchEvent(new Event("pg-launch-offthread"))}catch(e){}
+      }
+      function run(){
+        bg.className="pgl-bg";void bg.offsetWidth;bg.className="pgl-bg on";
+        runMain();
+      }
+      var icon=getComputedStyle(root).getPropertyValue("--ic").trim().replace(/^url\(["']?|["']?\)$/g,"");
+      var canOff=false;
+      try{canOff=!!(cv.transferControlToOffscreen&&window.Worker&&window.OffscreenCanvas&&window.createImageBitmap&&window.Blob&&window.URL)}catch(e){}
+      if(canOff){
+        try{bg.className="pgl-bg";void bg.offsetWidth;bg.className="pgl-bg on";runWorker(icon)}
+        catch(e){if(cv.width>0&&!window.__pgLaunchAnimOffThread){try{runMain();canOff=true}catch(e2){finish();canOff=true}}else{finish();canOff=true}}
+      }
+      if(!canOff){img.onload=run;img.onerror=function(){finish()};img.src=icon}
     })();
     </script>
     <div id="root" style="min-height: 100vh;">

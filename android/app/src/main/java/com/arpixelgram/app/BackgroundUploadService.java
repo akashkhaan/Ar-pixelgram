@@ -97,7 +97,13 @@ public class BackgroundUploadService extends Service {
         return n.build();
     }
     /** Upload button dabate hi (file copy shuru hone se pehle) turant phone notification. */
-    static void showStarting(Context c, String label) {
+    static void showStarting(Context c, String label) { showStarting(c, label, 0, true); }
+    /** Taiyari (file copy) wala hissa 1–20% — upload dabate hi count chalne lage. */
+    static void updateStarting(Context c, String label, int progress) {
+        if (running) return;
+        showStarting(c, label, Math.max(0, Math.min(STAGING_SHARE, progress)), false);
+    }
+    private static void showStarting(Context c, String label, int p, boolean fresh) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         if (nm == null || running) return; // service pehle se progress dikha raha hai
         if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(
@@ -108,14 +114,15 @@ public class BackgroundUploadService extends Service {
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         String name = label == null || label.isEmpty() ? "Upload" : label;
         NotificationCompat.Builder n = new NotificationCompat.Builder(c, CHANNEL)
-            .setSmallIcon(R.mipmap.ic_launcher).setContentTitle("Pixelgram • Uploading (0%)")
-            .setContentText(name + ": 0% □□□□□□□□□□")
+            .setSmallIcon(R.mipmap.ic_launcher).setContentTitle("Pixelgram • Uploading (" + p + "%)")
+            .setContentText(name + ": " + p + "% " + bar(p))
             .setContentIntent(pending).setOnlyAlertOnce(true).setOngoing(true)
-            .setProgress(100, 0, true).setTimeoutAfter(15 * 60 * 1000L);
+            .setProgress(100, p, p <= 0).setTimeoutAfter(15 * 60 * 1000L);
         Notification built = n.build();
         built.flags |= Notification.FLAG_NO_CLEAR | Notification.FLAG_ONGOING_EVENT;
         startingNotif = built;
         nm.notify(NOTIFICATION_ID, built);
+        if (!fresh && STARTING_TICK[0] != null) return; // guard pehle se chal raha hai, sirf count badla
         final Context app = c.getApplicationContext();
         if (STARTING_TICK[0] != null) STARTING_GUARD.removeCallbacks(STARTING_TICK[0]);
         final long startedAt = SystemClock.uptimeMillis();
@@ -154,7 +161,7 @@ public class BackgroundUploadService extends Service {
         uploadingNow = true;
         // App ka pehle wala "Uploading" notification hatao — sirf ye ek notification rahe.
         UploadNotificationReceiver.clearIfActive(this);
-        Notification n = notification("Pixelgram • Uploading", 0, false, "Preparing upload", "/profile");
+        Notification n = notification("Pixelgram • Uploading (" + STAGING_SHARE + "%)", STAGING_SHARE, false, "Upload: " + STAGING_SHARE + "% " + bar(STAGING_SHARE), "/profile");
         if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIFICATION_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
         else startForeground(NOTIFICATION_ID, n);
         guard.removeCallbacks(guardTick);
@@ -234,8 +241,11 @@ public class BackgroundUploadService extends Service {
         } else { synchronized (notifLock) { uploadingNow = false; stopForeground(STOP_FOREGROUND_REMOVE); } }
         stopSelfResult(startId);
     }
+    /** Pehle 20% file ki taiyari (app me hi gin li jaati hai); network upload 20% se 99% tak. */
+    static final int STAGING_SHARE = 20;
     private void progress(JSONObject job, int value) throws Exception {
-        int p = Math.min(99, Math.max(0, value));
+        int raw = Math.min(99, Math.max(0, value));
+        int p = raw >= 99 ? 99 : STAGING_SHARE + Math.round(raw * (98 - STAGING_SHARE) / 98f);
         long now = SystemClock.uptimeMillis();
         // 1% 2% 3% ... 100 tak count — har badlav par update (Android limit ke liye ~250ms gap).
         if (p == lastShownProgress || (p < 98 && now - lastShownAt < 250)) return;

@@ -8,10 +8,13 @@ function startApp() {
   import('./boot');
 }
 
-if (w.__pgLaunchAnimDone || !document.getElementById('pg-launch')) {
+// Animation alag thread (Worker) par chal rahi ho to app ko abhi se load karo — animation
+// khatam hote hi app turant dikhe, beech me heng/atkna nahi.
+if (w.__pgLaunchAnimDone || w.__pgLaunchAnimOffThread || !document.getElementById('pg-launch')) {
   startApp();
 } else {
   window.addEventListener('pg-launch-anim-done', startApp, { once: true });
+  window.addEventListener('pg-launch-offthread', startApp, { once: true });
   // Safety: animation kisi wajah se na chale to bhi app khule
   setTimeout(startApp, 6000);
 }

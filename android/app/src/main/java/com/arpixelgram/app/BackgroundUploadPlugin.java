@@ -24,6 +24,11 @@ public class BackgroundUploadPlugin extends Plugin {
         try { BackgroundUploadService.showStarting(getContext(), call.getString("label", "Upload")); } catch (Exception ignored) {}
         call.resolve();
     }
+    /** File copy (upload ki taiyari) ke dauraan bhi notification me 1%, 2%, 3%… count. */
+    @PluginMethod public void stagingProgress(PluginCall call) {
+        try { BackgroundUploadService.updateStarting(getContext(), call.getString("label", "Upload"), call.getInt("progress", 0)); } catch (Exception ignored) {}
+        call.resolve();
+    }
     @PluginMethod public void unannounce(PluginCall call) {
         try { BackgroundUploadService.cancelStarting(getContext()); } catch (Exception ignored) {}
         call.resolve();
