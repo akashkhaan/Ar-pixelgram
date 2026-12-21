@@ -114,7 +114,7 @@ export interface NotificationMediaItem {
   video_url?: string | null;
   media_type?: 'image' | 'video';
   caption?: string | null;
-  kind?: 'post' | 'reel' | 'story';
+  kind?: 'post' | 'reel' | 'story' | 'video';
 }
 
 export interface Notification {

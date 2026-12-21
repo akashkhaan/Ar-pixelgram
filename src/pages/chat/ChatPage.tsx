@@ -77,7 +77,12 @@ const ChatPage: React.FC = () => {
   const { user } = useAuth();
   useStatusBarOverlay(true);
   const navigate = useNavigate();
-  const goBack = () => navigate('/chat', { replace: true });
+  const goBack = () => {
+    // Ek hi back me pichhli screen (Messages list) par, wahi jagah jahan se aaye the
+    const idx = (window.history.state as { idx?: number } | null)?.idx;
+    if (typeof idx === 'number' && idx > 0) navigate(-1);
+    else navigate('/messages', { replace: true });
+  };
   const { startCall } = useCall();
   const [messages, setMessages] = useState<Message[]>([]);
   const [otherProfile, setOtherProfile] = useState<Profile | null>(null);

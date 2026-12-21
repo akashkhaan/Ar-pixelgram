@@ -102,10 +102,12 @@ const MediaThumbnail: React.FC<{
   onOpenReel: (notif: Notification, e: React.MouseEvent) => void;
   onOpenPost: (notif: Notification, e: React.MouseEvent) => void;
   onOpenStory: (notif: Notification, e: React.MouseEvent) => void;
-}> = ({ notif, onOpenReel, onOpenPost, onOpenStory }) => {
+  onOpenVideo: (notif: Notification, e: React.MouseEvent) => void;
+}> = ({ notif, onOpenReel, onOpenPost, onOpenStory, onOpenVideo }) => {
   const [imgError, setImgError] = useState(false);
 
-  const isReel =
+  const isLongVideo = notif.media_item?.kind === 'video';
+  const isReel = !isLongVideo && (
     notif.type === 'reel_like' ||
     notif.type === 'reel_comment_like' ||
     notif.type === 'reel_mention' ||
@@ -113,7 +115,7 @@ const MediaThumbnail: React.FC<{
     notif.type === 'new_reel' ||
     notif.media_item?.kind === 'reel' ||
     (notif.type === 'like' && notif.media_item?.media_type === 'video') ||
-    (notif.type === 'comment' && notif.media_item?.media_type === 'video');
+    (notif.type === 'comment' && notif.media_item?.media_type === 'video'));
 
   const isStory =
     notif.type === 'story_like' ||
@@ -132,12 +134,14 @@ const MediaThumbnail: React.FC<{
     notif.media_item?.video_url ||
     (isReel ? notif.media_item?.video_url : null);
 
-  const hasAnyMedia = !!(imageUrl || videoUrl || notif.post_id || notif.media_item || notif.post);
-  if (!hasAnyMedia) return null;
+  // Jiska photo/video hi nahi (jaise delete ho chuki story) uske liye khaali dabba mat dikhao
+  if (!imageUrl && !videoUrl) return null;
 
   const handleClick = (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (isReel) {
+    if (isLongVideo) {
+      onOpenVideo(notif, e);
+    } else if (isReel) {
       onOpenReel(notif, e);
     } else if (isStory) {
       onOpenStory(notif, e);
@@ -505,6 +509,7 @@ const NotificationsPage: React.FC = () => {
         if (notif.post_id) navigate(`/reels?r=${notif.post_id}&comments=1${notif.comment_id ? `&c=${notif.comment_id}` : ''}`);
         else navigate('/reels');
         return;
+      case 'new_video':
       case 'video_comment_like':
       case 'video_mention':
         if (notif.post_id) {
@@ -609,6 +614,7 @@ const NotificationsPage: React.FC = () => {
 
   // Determine whether this notification should show a reel thumbnail
   const isReelNotification = (notif: Notification) => {
+    if (notif.media_item?.kind === 'video') return false;
     return (
       notif.type === 'reel_like' ||
       notif.type === 'reel_comment_like' ||
@@ -805,6 +811,10 @@ const NotificationsPage: React.FC = () => {
               e.stopPropagation();
               if (n.post_id) navigate(`/stories?id=${n.post_id}`);
               else if (n.actor_id) navigate(`/stories?u=${n.actor_id}`);
+            }}
+            onOpenVideo={(n, e) => {
+              e.stopPropagation();
+              if (n.post_id) navigate(`/videos/${n.post_id}`);
             }}
           />
         )}

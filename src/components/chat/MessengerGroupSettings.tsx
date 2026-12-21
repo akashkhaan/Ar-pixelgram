@@ -2406,7 +2406,7 @@ export const MessengerGroupSettings: React.FC<MessengerGroupSettingsProps> = ({
               </div>
 
               <h2>{group.name}</h2>
-              <E2EELabel className="sub" />
+              <E2EELabel className="sub" info="group" />
               <p className="sub">Active now · {members.length} members</p>
 
               {/* Members Stack */}

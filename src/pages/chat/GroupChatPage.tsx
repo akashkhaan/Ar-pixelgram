@@ -48,6 +48,7 @@ import { groupInviteShareUrl } from '@/lib/shareLinks';
 import { fetchGroupNicknames, saveGroupNickname } from '@/services/groupNicknames';
 import { cn } from '@/lib/utils';
 import { useStatusBarOverlay } from '@/lib/statusBarOverlay';
+import { markGroupSeen } from '@/services/groupInbox';
 import { uploadChatMedia } from '@/services/api';
 import {
   addGroupMember,
@@ -305,8 +306,21 @@ const GroupChatPage: React.FC = () => {
   const callPanelRef = useRef<GroupCallPanelHandle>(null);
   const groupCall = useGroupCall();
 
-  const goBack = () => navigate('/chat', { replace: true });
+  const goBack = () => {
+    // Ek hi back me pichhli screen (Messages list) par, wahi jagah jahan se aaye the
+    const idx = (window.history.state as { idx?: number } | null)?.idx;
+    if (typeof idx === 'number' && idx > 0) navigate(-1);
+    else navigate('/messages', { replace: true });
+  };
   const handleBack = () => { goBack(); };
+
+  // Group khula hai to naye message bhi padhe hue maane jaayein (Messages list me unread na dikhe)
+  useEffect(() => {
+    if (!group?.id || !user?.id) return;
+    markGroupSeen(user.id, group.id);
+    const gid = group.id; const uid = user.id;
+    return () => markGroupSeen(uid, gid);
+  }, [group?.id, user?.id, messages.length]);
 
   const currentMember = useMemo(() => {
     const found = members.find(member => member.user_id === user?.id);

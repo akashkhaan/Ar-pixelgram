@@ -26,3 +26,7 @@
 @keyframes gs-fade{from{opacity:0}to{opacity:1}}
 @keyframes gs-shimmer{to{background-position:-200% 0}}
 @media(prefers-reduced-motion:reduce){.gs-sheet,.gs-backdrop{transition:none}.gs-img,.gs-skeleton{animation:none}}
+/* Story gallery: poori screen, sabse upar */
+.gs-full{z-index:2147483000}
+.gs-full .gs-sheet{top:0;height:auto;border-radius:0;padding-top:env(safe-area-inset-top,0px);padding-top:max(env(safe-area-inset-top,0px),var(--pg-status-bar,0px))}
+.gs-full .gs-handle{display:none}

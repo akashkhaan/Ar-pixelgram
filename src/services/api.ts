@@ -807,7 +807,9 @@ export async function getNotifications(userId: string, page = 0): Promise<Notifi
   const actorIds = Array.from(new Set(filteredRows.map(n => n.actor_id).filter(Boolean))) as string[];
   const postIds = Array.from(new Set(filteredRows.map(n => n.post_id).filter(Boolean))) as string[];
 
-  const [profsRes, postsRes, reelsRes, storiesRes] = await Promise.all([
+  const videoIds = Array.from(new Set(filteredRows.filter(n => n.post_id && String(n.type || '').includes('video')).map(n => n.post_id))) as string[];
+
+  const [profsRes, postsRes, reelsRes, storiesRes, videosRes] = await Promise.all([
     actorIds.length > 0
       ? supabase.from('profiles').select('*').in('user_id', actorIds)
       : Promise.resolve({ data: [] }),
@@ -821,7 +823,12 @@ export async function getNotifications(userId: string, page = 0): Promise<Notifi
     postIds.length > 0
       ? supabase.from('stories').select('id, user_id, image_url, media_type').in('id', postIds)
       : Promise.resolve({ data: [] }),
+    // Long videos (Videos tab) ka cover — notification ke side me photo
+    videoIds.length > 0
+      ? supabase.from('videos').select('id, video_url, thumbnail_url').in('id', videoIds)
+      : Promise.resolve({ data: [] }),
   ]);
+  const byVideoId = new Map((videosRes.data || []).map((v: any) => [v.id, v]));
 
   const byActorId = new Map((profsRes.data || []).map((pr: any) => [pr.user_id, pr]));
   const byPostId = new Map((postsRes.data || []).map((p: any) => [p.id, p]));
@@ -850,7 +857,17 @@ export async function getNotifications(userId: string, page = 0): Promise<Notifi
     let media_item: any = undefined;
     let postObj: any = undefined;
 
-    if (n.post_id) {
+    const longVideo = n.post_id && String(n.type || '').includes('video') ? byVideoId.get(n.post_id) : undefined;
+    if (longVideo) {
+      media_item = {
+        id: longVideo.id,
+        thumbnail_url: longVideo.thumbnail_url || null,
+        image_url: longVideo.thumbnail_url || null,
+        video_url: longVideo.video_url || null,
+        media_type: 'video',
+        kind: 'video',
+      };
+    } else if (n.post_id) {
       if (n.type === 'reel_like' || n.type === 'reel_comment' || n.type === 'comment_reply' || n.type === 'new_reel') {
         const reel = byReelId.get(n.post_id);
         if (reel) {

@@ -9,7 +9,7 @@ import { proDashboardEnabled, summarizeProfessionalStats } from "@/lib/profile/p
 import { previewShareUrl } from "@/lib/shareLinks";
 import { useStatusBarOverlay } from "@/lib/statusBarOverlay";
 import AccountLockedUnlockModal from '@/components/auth/AccountLockedUnlockModal';
-import { ArrowLeft, BadgeCheck, Camera, ChevronDown, FileText, Film, Flag, Grid3X3, Heart, Link2, Loader2, Lock, MessageCircle, MoreHorizontal, Play, Search, Settings, UserX, Video as VideoIcon, X } from 'lucide-react';
+import { BadgeCheck, Camera, ChevronDown, FileText, Film, Flag, Grid3X3, Heart, Link2, Loader2, Lock, MessageCircle, MoreHorizontal, Play, Search, Settings, UserX, Video as VideoIcon, X } from 'lucide-react';
 import { readScreenCache, writeScreenCache } from '@/lib/screenCache';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -22,7 +22,6 @@ import { Button } from '@/components/ui/button';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { supabase } from '@/db/supabase';
-import useGoBack from '@/hooks/use-go-back';
 import { isLegacyMediaUrl } from '@/lib/mediaUrl';
 import { withTimeout } from '@/lib/withTimeout';
 import type { Reel } from '@/services/api';
@@ -61,7 +60,6 @@ const ProfilePage: React.FC = () => {
   const { user, profile: myProfile } = useAuth();
   const { t } = useLanguage();
   const navigate = useNavigate();
-  const goBack = useGoBack("/home");
 
   const [resolvedUserId, setResolvedUserId] = useState<string | null>(null);
   const [resolvingQuery, setResolvingQuery] = useState<boolean>(!!queryId);
@@ -515,14 +513,7 @@ const ProfilePage: React.FC = () => {
           }`}
         >
           <div className="flex items-center gap-2 min-w-0">
-            <button
-              type="button"
-              onClick={goBack}
-              className={`w-9 h-9 -ml-1 rounded-full active:scale-95 flex items-center justify-center transition-all shrink-0 ${headerSolid ? 'hover:bg-muted text-foreground' : 'bg-black/40 text-white backdrop-blur-sm'}`}
-              aria-label="Go back"
-            >
-              <ArrowLeft className="w-5 h-5" />
-            </button>
+            {/* Back button hata diya (owner ke kehne par) — phone ka back kaam karta hai */}
             <h1 className={`font-bold text-base text-foreground truncate flex items-center gap-1.5 transition-opacity ${headerSolid ? 'opacity-100' : 'opacity-0'}`}>
               {profile.username}
               {profile.is_verified && <BadgeCheck className="w-4 h-4 text-primary shrink-0" />}

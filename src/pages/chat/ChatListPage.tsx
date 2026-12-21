@@ -25,7 +25,7 @@ import {
 } from "lucide-react";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useNavigationType, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import PullToRefresh from "@/components/common/PullToRefresh";
 import MobileLayout from "@/components/layouts/MobileLayout";
@@ -47,6 +47,7 @@ import {
 } from "@/services/api";
 import { getActiveGroupCallsForUser, getMyGroups, createGroup, addGroupMember } from "@/services/groups";
 import { getGroupNumericUid } from "@/services/groupUid";
+import { getGroupSeen, loadGroupPreview, type GroupPreview } from "@/services/groupInbox";
 import {
   getFeedNotes,
   NoteAudioManager,
@@ -60,6 +61,17 @@ import type { Message, Profile } from "@/types/types";
 import GlassSearch from '@/components/common/GlassSearch';
 import { readScreenCache, writeScreenCache } from '@/lib/screenCache';
 import { RESTRICTED_DISPLAY_NAME, isAccountRestricted } from '@/lib/accountStatus';
+
+// Group khol ke padh liya ho to purani (cache wali) unread ginti turant hata do
+function groupUnread(userId: string | undefined, groupId: string, preview?: GroupPreview): number {
+  if (!preview || preview.unread <= 0 || !userId) return 0;
+  const seen = getGroupSeen(userId, groupId);
+  if (seen && new Date(seen).getTime() >= new Date(preview.createdAt).getTime()) return 0;
+  return preview.unread;
+}
+
+// Chat kholke wapas aane par list wahi se dikhe jahan chhodi thi
+let savedInboxScroll = 0;
 
 interface ConversationItem {
   profile: Profile;
@@ -101,9 +113,28 @@ const ChatListPage: React.FC = () => {
   const pressStart = useRef<{ x: number; y: number } | null>(null);
   const longPressFired = useRef(false);
   const [loading, setLoading] = useState(!cachedInbox);
+  const navType = useNavigationType();
+  useEffect(() => {
+    // Sirf back karke aaye ho tab purani jagah; naya khola to upar se
+    const y = navType === 'POP' ? savedInboxScroll : 0;
+    savedInboxScroll = y;
+    const restore = () => { if (y > 0) window.scrollTo(0, y); };
+    const raf = requestAnimationFrame(restore);
+    const t1 = window.setTimeout(restore, 60);
+    const t2 = window.setTimeout(restore, 250);
+    const onScroll = () => { savedInboxScroll = window.scrollY; };
+    const startListen = window.setTimeout(() => window.addEventListener('scroll', onScroll, { passive: true }), 300);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.clearTimeout(t1); window.clearTimeout(t2); window.clearTimeout(startListen);
+      window.removeEventListener('scroll', onScroll);
+    };
+  }, []);
   const [groups, setGroups] = useState<Awaited<ReturnType<typeof getMyGroups>>>(cachedInbox?.groups ?? []);
   // Har group ka aakhri message kab aaya — isi se group inbox me upar jaata hai
   const [groupLastAt, setGroupLastAt] = useState<Record<string, string>>({});
+  // Har group ka aakhri message (text, bhejne wala, time) aur unread count
+  const [groupPreview, setGroupPreview] = useState<Record<string, GroupPreview>>(() => readScreenCache<Record<string, GroupPreview>>(user ? `chats-groups:${user.id}` : null) ?? {});
   const [activeGroupCalls, setActiveGroupCalls] = useState<Record<string, GroupCall>>({});
   const [chatFilter, setChatFilter] = useState<"all" | "unread" | "groups" | "requests">("all");
   const [onlineStatuses, setOnlineStatuses] = useState<Record<string, { is_online: boolean; last_seen_at?: string }>>({});
@@ -219,19 +250,21 @@ const ChatListPage: React.FC = () => {
       void Promise.all(
         groupList.map(async ({ group }) => {
           try {
-            const { data } = await withTimeout(Promise.resolve(supabase
-              .from("group_messages")
-              .select("created_at")
-              .eq("group_id", group.id)
-              .order("created_at", { ascending: false })
-              .limit(1)
-              .maybeSingle()), 10000);
-            return [group.id, (data as { created_at?: string } | null)?.created_at] as const;
+            const preview = await withTimeout(loadGroupPreview(user.id, group.id), 10000);
+            return [group.id, preview?.createdAt, preview] as const;
           } catch {
-            return [group.id, undefined] as const;
+            return [group.id, undefined, null] as const;
           }
         })
       ).then((pairs) => {
+        setGroupPreview((prev) => {
+          const next = { ...prev };
+          for (const [id, , preview] of pairs) if (preview) next[id] = preview;
+          return next;
+        });
+        const toCache: Record<string, GroupPreview> = {};
+        for (const [id, , preview] of pairs) if (preview) toCache[id] = preview;
+        writeScreenCache(`chats-groups:${user.id}`, toCache);
         setGroupLastAt((prev) => {
           const next = { ...prev };
           for (const [id, at] of pairs) {
@@ -378,13 +411,19 @@ const ChatListPage: React.FC = () => {
           if (!row?.group_id) return;
           const at = row.created_at || new Date().toISOString();
           setGroupLastAt((prev) => (prev[row.group_id!] && new Date(prev[row.group_id!]).getTime() >= new Date(at).getTime() ? prev : { ...prev, [row.group_id!]: at }));
+          const gid = row.group_id;
+          if (user?.id) {
+            void loadGroupPreview(user.id, gid).then((preview) => {
+              if (preview) setGroupPreview((prev) => ({ ...prev, [gid]: preview }));
+            }).catch(() => {});
+          }
         }
       )
       .subscribe();
     return () => {
       supabase.removeChannel(channel);
     };
-  }, []);
+  }, [user?.id]);
 
   // Realtime subscription for group call start/end
   useEffect(() => {
@@ -750,11 +789,13 @@ const ChatListPage: React.FC = () => {
     const isCurrentUserInThisCall =
       groupCall.active && groupCall.groupId === group.id;
     const groupUid = getGroupNumericUid(group.id);
+    const preview = groupPreview[group.id];
+    const unreadCount = groupUnread(user?.id, group.id, preview);
 
     return (
       <div
         key={group.id}
-        className="row"
+        className={`row ${unreadCount > 0 ? "unread" : ""}`}
         onClick={() => navigate(`/messages/t/${groupUid}`)}
       >
         <div className="av">
@@ -785,10 +826,14 @@ const ChatListPage: React.FC = () => {
               </span>
             ) : null}
           </div>
-          
+          <div className="lm">
+            {preview ? <>{preview.senderName}: {preview.content}</> : "No messages yet"}
+          </div>
         </div>
 
         <div className="meta">
+          <span>{preview ? formatMessageTime(preview.createdAt) : ""}</span>
+          {unreadCount > 0 ? <div className="badge">{unreadCount > 99 ? "99+" : unreadCount}</div> : null}
         </div>
       </div>
     );
@@ -1653,11 +1698,13 @@ const ChatListPage: React.FC = () => {
                       const isCurrentUserInThisCall =
                         groupCall.active && groupCall.groupId === group.id;
                       const groupUid = getGroupNumericUid(group.id);
+                      const preview = groupPreview[group.id];
+    const unreadCount = groupUnread(user?.id, group.id, preview);
 
                       return (
                         <div
                           key={group.id}
-                          className="row"
+                          className={`row ${unreadCount > 0 ? "unread" : ""}`}
                           onClick={() => navigate(`/messages/t/${groupUid}`)}
                         >
                           <div className="av">
@@ -1688,10 +1735,14 @@ const ChatListPage: React.FC = () => {
                                 </span>
                               ) : null}
                             </div>
-                            
+                            <div className="lm">
+                              {preview ? <>{preview.senderName}: {preview.content}</> : "No messages yet"}
+                            </div>
                           </div>
 
                           <div className="meta">
+                            <span>{preview ? formatMessageTime(preview.createdAt) : ""}</span>
+                            {unreadCount > 0 ? <div className="badge">{unreadCount > 99 ? "99+" : unreadCount}</div> : null}
                             <div className="flex items-center gap-1.5">
                               <button
                                 type="button"

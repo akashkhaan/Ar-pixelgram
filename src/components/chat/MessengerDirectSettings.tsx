@@ -337,7 +337,7 @@ export const MessengerDirectSettings: React.FC<MessengerDirectSettingsProps> = (
           </h1>
           {!hideIdentity && profile.is_verified && <BadgeCheck className="h-5 w-5 text-sky-500 shrink-0" />}
         </div>
-        <E2EELabel className="mt-0.5 text-muted-foreground" />
+        <E2EELabel className="mt-0.5 text-muted-foreground" info="direct" name={hideIdentity ? undefined : shownName} />
 
         {!hideIdentity && (
           <p className="direct-settings-status mt-0.5 text-xs text-muted-foreground font-medium">

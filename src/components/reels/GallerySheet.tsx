@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { FolderOpen, Loader2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -19,6 +20,8 @@ interface Props {
   onPick: (file: File, type: 'image' | 'video') => void;
   /** Phone ka apna picker (files / Google Photos) */
   onBrowseFiles: () => void;
+  /** Story ke liye: poori screen par, sab cheezon ke upar (feed ke peeche na chhupe) */
+  fullscreen?: boolean;
 }
 
 type Filter = 'all' | 'video' | 'image';
@@ -66,7 +69,7 @@ function Thumb({ item, onPick, busy }: { item: GalleryItem; onPick: (item: Galle
   );
 }
 
-export default function GallerySheet({ open, onClose, only, onPick, onBrowseFiles }: Props) {
+export default function GallerySheet({ open, onClose, only, onPick, onBrowseFiles, fullscreen = false }: Props) {
   const [items, setItems] = useState<GalleryItem[] | null>(() => getCachedGallery());
   const [filter, setFilter] = useState<Filter>(only ?? 'all');
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -130,8 +133,8 @@ export default function GallerySheet({ open, onClose, only, onPick, onBrowseFile
 
   const filters: Filter[] = only ? [only] : ['all', 'video', 'image'];
 
-  return (
-    <div className={`gs-root ${visible ? 'gs-open' : ''}`}>
+  const sheet = (
+    <div className={`gs-root ${fullscreen ? 'gs-full' : ''} ${visible ? 'gs-open' : ''}`}>
       <button type="button" className="gs-backdrop" aria-label="Close gallery" onClick={onClose} />
       <section className="gs-sheet" role="dialog" aria-modal="true" aria-label="Gallery">
         <div className="gs-handle" />
@@ -192,4 +195,7 @@ export default function GallerySheet({ open, onClose, only, onPick, onBrowseFile
       </section>
     </div>
   );
+
+  if (fullscreen && typeof document !== 'undefined') return createPortal(sheet, document.body);
+  return sheet;
 }

@@ -1,4 +1,4 @@
-import { ArrowLeft, BadgeCheck, Search, UserCheck, UserPlus } from 'lucide-react';
+import { ArrowLeft, Loader2 } from 'lucide-react';
 // Followers / Following list — Instagram स्टाइल
 import StoryRing from '@/components/common/StoryRing';
 import React, { useEffect, useState } from 'react';
@@ -14,6 +14,7 @@ import { followUser, getFollowers, getFollowing, getFollowStatus, unfollowUser }
 import type { Profile } from '@/types/types';
 import GlassSearch from '@/components/common/GlassSearch';
 import { RESTRICTED_DISPLAY_NAME, isAccountRestricted } from '@/lib/accountStatus';
+import { PEOPLE_ACCOUNTS_CSS, PlusIcon, VerifiedIcon, hueOf, playFollowFx, playProfileOpen, replayBtnAnim } from '@/pages/people/peopleAccounts';
 
 // प्रत्येक username से unique gradient
 function userGradient(username: string) {
@@ -39,6 +40,8 @@ const FollowListPage: React.FC = () => {
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [followingIds, setFollowingIds] = useState<Set<string>>(new Set());
+  const [pendingIds, setPendingIds] = useState<Set<string>>(new Set());
+  const [busyIds, setBusyIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     if (!userId) return;
@@ -57,6 +60,7 @@ const FollowListPage: React.FC = () => {
         ));
         const ids = new Set(statuses.filter(x => x.s === 'accepted').map(x => x.id));
         setFollowingIds(ids);
+        setPendingIds(new Set(statuses.filter(x => x.s === 'pending').map(x => x.id)));
       }
       setLoading(false);
     })();
@@ -70,21 +74,39 @@ const FollowListPage: React.FC = () => {
     ));
   }, [search, list]);
 
-  const handleToggleFollow = async (profile: Profile) => {
-    if (!user) return;
-    const isFollowing = followingIds.has(profile.user_id);
-    if (isFollowing) {
-      await unfollowUser(profile.user_id, user.id);
-      setFollowingIds(prev => { const s = new Set(prev); s.delete(profile.user_id); return s; });
-      toast.success(`${profile.username} को unfollow किया`);
-    } else {
-      await followUser(profile.user_id, profile.is_private);
-      if (!profile.is_private) {
-        setFollowingIds(prev => new Set([...prev, profile.user_id]));
-        toast.success(`${profile.username} को follow किया`);
+  const handleToggleFollow = async (profile: Profile, btn?: HTMLButtonElement | null) => {
+    if (!user || busyIds.has(profile.user_id)) return;
+    const id = profile.user_id;
+    const wasOn = followingIds.has(id) || pendingIds.has(id);
+    const card = btn?.closest('.acc-item') as HTMLElement | null;
+    const avatar = card?.querySelector('.acc-avatar') as HTMLElement | null;
+    setBusyIds(prev => new Set(prev).add(id));
+    let nowOn = wasOn;
+    try {
+      if (wasOn) {
+        await unfollowUser(id, user.id);
+        setFollowingIds(prev => { const s = new Set(prev); s.delete(id); return s; });
+        setPendingIds(prev => { const s = new Set(prev); s.delete(id); return s; });
+        nowOn = false;
+        toast.success(`${profile.username} को unfollow किया`);
       } else {
-        toast.success('Follow request भेजी गई');
+        await followUser(id, profile.is_private);
+        if (btn) playFollowFx(btn, avatar, card, hueOf(profile.username || id));
+        if (!profile.is_private) {
+          setFollowingIds(prev => new Set([...prev, id]));
+          toast.success(`${profile.username} को follow किया`);
+        } else {
+          setPendingIds(prev => new Set([...prev, id]));
+          toast.success('Follow request भेजी गई');
+        }
+        nowOn = true;
       }
+    } catch (err) {
+      console.error('Follow action failed:', err);
+      toast.error('Action failed, please try again');
+    } finally {
+      setBusyIds(prev => { const s = new Set(prev); s.delete(id); return s; });
+      requestAnimationFrame(() => replayBtnAnim(btn ?? null, nowOn));
     }
   };
 
@@ -92,6 +114,7 @@ const FollowListPage: React.FC = () => {
 
   return (
     <MobileLayout>
+      <style>{PEOPLE_ACCOUNTS_CSS}</style>
       <div className="page-transition">
         {/* Header */}
         <div className="flex items-center gap-3 px-4 py-3.5 border-b border-border sticky top-0 bg-background/95 backdrop-blur-sm z-10">
@@ -136,78 +159,79 @@ const FollowListPage: React.FC = () => {
             </p>
           </div>
         ) : (
-          <div>
+          <div className="people-accounts">
+          <main className="acc-list pt-2" aria-label={type === 'followers' ? 'Followers' : 'Following'}>
             {filtered.map(profile => {
               const isMe = profile.user_id === user?.id;
               const isFollowing = followingIds.has(profile.user_id);
+              const isPending = pendingIds.has(profile.user_id);
+              const isBusy = busyIds.has(profile.user_id);
               // Suspended/locked account => Instagram jaisa "Pixelgram User"
               const hideIdentity = isAccountRestricted(profile);
+              const shownUser = hideIdentity ? RESTRICTED_DISPLAY_NAME : profile.username;
+              const displayName = hideIdentity ? '' : (profile.full_name || `@${profile.username}`);
+              const initial = (profile.full_name || profile.username || '?').charAt(0).toUpperCase();
+              const hue = hueOf(profile.username || profile.user_id);
               return (
-                <div key={profile.id} className="flex items-center gap-3 px-4 py-3 border-b border-border/40 hover:bg-muted/30 transition-colors">
-                  {/* Avatar */}
-<StoryRing userId={profile.user_id}>
-                  <button onClick={() => navigate(`/profile/${profile.user_id}`)} className="shrink-0 relative group">
-                    <div className="p-[2px] rounded-full dynamic-rainbow-border shadow-[0_0_12px_rgba(168,85,247,0.7)] group-hover:scale-105 transition-transform">
-                      {profile.avatar_url ? (
-                        <img src={profile.avatar_url} alt={profile.username}
-                          className="w-12 h-12 rounded-full object-cover border-2 border-background"
-                          onError={(e) => { (e.target as HTMLElement).style.display = 'none'; }}
-                        />
-                      ) : (
-                        <div className="w-12 h-12 rounded-full flex items-center justify-center text-white font-black text-lg shrink-0 border-2 border-background"
-                          style={{ background: userGradient(profile.username) }}>
-                          {profile.username[0]?.toUpperCase()}
-                        </div>
-                      )}
-                    </div>
-                  </button>
-                  </StoryRing>
-
-                  {/* Name */}
-                  <button className="flex-1 min-w-0 text-left"  onClick={() => navigate(`/profile/${profile.user_id}`)}>
-                    <div className="flex items-center gap-1">
-                      <span className="text-sm font-bold truncate dynamic-rainbow-text">
-                        {hideIdentity ? RESTRICTED_DISPLAY_NAME : profile.username}
-                      </span>
-                      {!hideIdentity && profile.is_verified && <BadgeCheck className="w-4 h-4 text-primary shrink-0" />}
-                    </div>
-                    {!hideIdentity && profile.full_name && (
-                      <p className="text-xs text-muted-foreground truncate">{profile.full_name}</p>
-                    )}
-                  </button>
-
-                  {/* Follow button — Dynamic Rainbow Button */}
-                  {!isMe && (
+                <div
+                  key={profile.id || profile.user_id}
+                  className="acc-item"
+                  onClick={e => playProfileOpen(e.currentTarget, hue, () => navigate(`/profile/${profile.user_id}`))}
+                >
+                  <StoryRing userId={profile.user_id}>
                     <button
                       type="button"
-                      onClick={() => handleToggleFollow(profile)}
-                      className="relative shrink-0 rounded-full p-[1.5px] dynamic-rainbow-border shadow-[0_0_14px_rgba(129,140,248,0.7),0_0_24px_rgba(217,70,239,0.45)] hover:scale-105 active:scale-95 transition-all group"
+                      className={`acc-avatar${!hideIdentity && profile.avatar_url ? ' has-photo' : ''}`}
+                      style={{ '--h': hue } as React.CSSProperties}
+                      aria-label={`View ${shownUser}'s profile`}
                     >
-                      <div className={`flex items-center gap-1 px-3.5 py-1 rounded-full transition-all ${
-                        isFollowing
-                          ? 'bg-background/90 text-foreground font-bold text-xs'
-                          : 'bg-transparent text-white font-bold text-xs shadow-sm'
-                      }`}>
-                        {isFollowing ? (
-                          <>
-                            <UserCheck className="w-3.5 h-3.5 text-emerald-400 mr-1" />
-                            <span>Following</span>
-                          </>
+                      {!hideIdentity && profile.avatar_url ? (
+                        <img src={profile.avatar_url} alt={shownUser} loading="lazy" />
+                      ) : (
+                        <span aria-hidden="true">{initial}</span>
+                      )}
+                    </button>
+                  </StoryRing>
+
+                  <button type="button" className="acc-who">
+                    <div className="acc-user">
+                      <span>{shownUser}</span>
+                      {!hideIdentity && profile.is_verified && <VerifiedIcon />}
+                    </div>
+                    {displayName && <div className="acc-name">{displayName}</div>}
+                  </button>
+
+                  {!isMe ? (
+                    <button
+                      type="button"
+                      className={`acc-btn ${isFollowing ? 'is-on' : isPending ? 'is-pending' : ''}`}
+                      onClick={e => { e.stopPropagation(); handleToggleFollow(profile, e.currentTarget); }}
+                      disabled={isBusy}
+                      aria-pressed={isFollowing || isPending}
+                      aria-label={`${isFollowing || isPending ? 'Unfollow' : 'Follow'} ${shownUser}`}
+                    >
+                      <span className="in">
+                        {isBusy ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : isFollowing ? (
+                          <span>Following</span>
+                        ) : isPending ? (
+                          <span>Requested</span>
                         ) : (
                           <>
-                            <UserPlus className="w-3.5 h-3.5 mr-1" />
+                            <PlusIcon />
                             <span>Follow</span>
                           </>
                         )}
-                      </div>
+                      </span>
                     </button>
-                  )}
-                  {isMe && isOwnProfile && (
-                    <span className="text-xs text-muted-foreground shrink-0 pr-1">You</span>
-                  )}
+                  ) : isOwnProfile ? (
+                    <span className="acc-state shrink-0 pr-1">You</span>
+                  ) : null}
                 </div>
               );
             })}
+          </main>
           </div>
         )}
       </div>

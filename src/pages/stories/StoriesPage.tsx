@@ -625,6 +625,7 @@ const StoriesPage: React.FC = () => {
               onChange={handleMediaSelect}
             />
             <GallerySheet
+              fullscreen
               open={storyGalleryOpen}
               onClose={() => setStoryGalleryOpen(false)}
               onPick={(file, type) => { setStoryGalleryOpen(false); acceptStoryFile(file, type); }}
