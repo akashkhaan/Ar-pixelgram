@@ -891,12 +891,34 @@ export const GroupCallProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const acceptIncomingRef = useRef<(() => Promise<void>) | null>(null);
   acceptIncomingRef.current = acceptIncoming;
+
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  const joinFromNotificationRef = useRef<((gid: string, cid?: string, k?: CallKind) => Promise<void>) | null>(null);
+  joinFromNotificationRef.current = async (gid: string, cid?: string, k: CallKind = 'audio') => {
+    if (!user) return;
+    let name = 'Group Call';
+    let avatar: string | null = null;
+    try {
+      const { data } = await supabase.from('groups').select('name, avatar_url').eq('id', gid).maybeSingle();
+      if (data) { name = (data as { name?: string }).name || name; avatar = (data as { avatar_url?: string | null }).avatar_url || null; }
+    } catch { /* join anyway */ }
+    const inc = incoming && incoming.callId === cid ? incoming : null;
+    await joinCall(gid, name, avatar, cid || undefined, (inc?.kind as CallKind) || k, inc?.startedAt);
+  };
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const onAction = (event: Event) => {
-      const detail = (event as CustomEvent<{ action?: string; groupId?: string }>).detail || {};
+      const detail = (event as CustomEvent<{ action?: string; groupId?: string; callId?: string; kind?: string }>).detail || {};
       if (detail.action === 'join') {
-        void acceptIncomingRef.current?.();
+        // Opened from the phone notification: the app may not be on that group
+        // and may not have received the in-app invite yet, so join the call
+        // straight from the notification's groupId / callId.
+        if (detail.groupId && !activeRef.current) {
+          void joinFromNotificationRef.current?.(detail.groupId, detail.callId, detail.kind === 'video' ? 'video' : 'audio');
+        } else {
+          void acceptIncomingRef.current?.();
+        }
       } else if (detail.action === 'decline') {
         setIncoming(null);
       }
