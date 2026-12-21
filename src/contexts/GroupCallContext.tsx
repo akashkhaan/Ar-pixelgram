@@ -562,21 +562,24 @@ export const GroupCallProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
       const otherMembers = targetMembers.filter(m => m.user_id !== user.id);
       otherMembers.forEach(m => {
-        sendPushTo(m.user_id, {
-          title: `${targetGroupName || 'Group'} 📞`,
-          body: `${callerName} started a group ${requestedKind} call`,
-          url: `/group/${targetGroupId}`,
-          icon: targetAvatarUrl || '/images/logo/logo-icon.svg',
-          tag: `group_call_${targetGroupId}`,
-          isCall: true,
-          channelId: 'calls',
-          senderName: callerName,
-          senderAvatar: callerAvatar,
-          callType: requestedKind,
-          groupId: targetGroupId,
-          groupName: targetGroupName,
-          callId: newCallId,
-        }).catch(() => {});
+        void sendPushTo(
+          m.user_id,
+          `${targetGroupName || 'Group'} 📞`,
+          `${callerName} started a group ${requestedKind} call`,
+          `/group/${targetGroupId}`,
+          `group_call_${targetGroupId}`,
+          targetAvatarUrl || '/images/logo/logo-icon.svg',
+          {
+            type: 'group_call',
+            kind: requestedKind,
+            groupId: targetGroupId,
+            groupName: targetGroupName || undefined,
+            callerName,
+            callerAvatar: callerAvatar || undefined,
+            peerId: user.id,
+            callId: newCallId,
+          },
+        );
 
         createNotification({
           user_id: m.user_id,
