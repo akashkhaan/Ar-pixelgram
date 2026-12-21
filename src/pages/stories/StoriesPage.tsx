@@ -478,8 +478,8 @@ const StoriesPage: React.FC = () => {
     storyFileInputRef.current?.click();
   };
 
-  // Story gallery ya editor khula ho to feed ki post video ki awaaz na aaye
-  const storyComposerOpen = storyGalleryOpen || showUpload;
+  // Story gallery, editor ya story play ho rahi ho to feed ki post video ki awaaz na aaye
+  const storyComposerOpen = storyGalleryOpen || showUpload || !!viewerUserId;
   useEffect(() => {
     setFeedMediaSuspended(storyComposerOpen);
   }, [storyComposerOpen]);
