@@ -23,6 +23,16 @@ import { retryMediaOnError, isLegacyMediaUrl } from '@/lib/mediaUrl';
 
 // Only render video for active ± 1 reels — prevents loading all videos at once
 const RENDER_WINDOW = 1;
+
+/**
+ * Instagram jaisa: khada (vertical) video poori screen bhar de, lekin aada/chauda
+ * (landscape ya square) video zoom na ho — poora video dikhe, upar-neeche kaala.
+ * Width/height ratio 0.7 se zyada ho to "contain".
+ */
+type ReelFit = 'cover' | 'contain';
+const reelFitCache = new Map<string, ReelFit>();
+const fitFor = (w: number, h: number): ReelFit | null =>
+  w > 0 && h > 0 ? (w / h > 0.7 ? 'contain' : 'cover') : null;
 const FEED_PAGE = 20;
 
 const ReelCard: React.FC<{
@@ -62,6 +72,13 @@ const ReelCard: React.FC<{
   const [videoReady, setVideoReady] = useState(false);
   const [isBuffering, setIsBuffering] = useState(false);
   const bufferTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const [fit, setFitState] = useState<ReelFit>(() => reelFitCache.get(reel.id) || 'cover');
+  const setFit = (w: number, h: number) => {
+    const f = fitFor(w, h);
+    if (!f) return;
+    reelFitCache.set(reel.id, f);
+    setFitState(f);
+  };
 
   useEffect(() => {
     let alive = true;
@@ -111,11 +128,14 @@ const ReelCard: React.FC<{
     if (!v) return;
     if (isActive) {
       let isCancelled = false;
+      v.muted = muteOriginal;
       const tryPlay = () => {
         if (isCancelled) return;
         const p = v.play();
         if (p !== undefined) {
           p.catch(() => {
+            // Scroll ke beech pause hua to dobara mat chalao (warna do awaaz saath)
+            if (isCancelled) return;
             if (!v.muted) {
               v.muted = true;
               v.play().catch(() => {});
@@ -130,12 +150,13 @@ const ReelCard: React.FC<{
         isCancelled = true;
         v.removeEventListener('canplay', tryPlay);
         v.removeEventListener('loadeddata', tryPlay);
-        try { v.pause(); } catch {}
+        try { v.muted = true; v.pause(); } catch {}
       };
     } else {
-      try { v.pause(); } catch {}
+      // Jo reel screen par nahi, uski awaaz hamesha band — chahe galti se chal bhi jaye
+      try { v.muted = true; v.pause(); } catch {}
     }
-  }, [isActive]);
+  }, [isActive, muteOriginal]);
 
   // Reel ka gana — strictly synchronized: ONLY plays when video is actually rendered & playing
   useEffect(() => {
@@ -144,6 +165,7 @@ const ReelCard: React.FC<{
     if (!a || !hasMusic) return;
     if (isActive && videoReady) {
       let isCancelled = false;
+      a.muted = false;
       try {
         if (Math.abs(a.currentTime - musicStart) > 1) {
           a.currentTime = musicStart;
@@ -181,12 +203,14 @@ const ReelCard: React.FC<{
           v.removeEventListener('pause', onVideoPause);
         }
         try {
+          a.muted = true;
           a.pause();
           a.currentTime = musicStart;
         } catch {}
       };
     } else {
       try {
+        a.muted = true;
         a.pause();
         a.currentTime = musicStart;
       } catch {}
@@ -372,7 +396,8 @@ const ReelCard: React.FC<{
             <img
               src={reel.thumbnail_url}
               alt=""
-              className="w-full h-full object-cover"
+              className={`w-full h-full ${fit === 'contain' ? 'object-contain bg-black' : 'object-cover'}`}
+              onLoad={(e) => setFit(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)}
             />
           ) : null}
         </div>
@@ -380,9 +405,9 @@ const ReelCard: React.FC<{
         <video
           ref={videoRef}
           src={reel.video_url}
-          className="absolute inset-0 w-full h-full object-cover z-0"
-          muted={muteOriginal}
-          autoPlay={isActive}
+          className={`absolute inset-0 w-full h-full z-0 bg-black ${fit === 'contain' ? 'object-contain' : 'object-cover'}`}
+          muted={muteOriginal || !isActive}
+          onLoadedMetadata={(e) => setFit(e.currentTarget.videoWidth, e.currentTarget.videoHeight)}
           loop
           playsInline
           poster={reel.thumbnail_url || undefined}
@@ -399,7 +424,11 @@ const ReelCard: React.FC<{
             if (bufferTimerRef.current) clearTimeout(bufferTimerRef.current);
             setIsBuffering(false);
             setVideoReady(true);
-            if (isActive && hasMusic && audioRef.current) {
+            if (!isActive) {
+              try { videoRef.current?.pause(); } catch {}
+              return;
+            }
+            if (hasMusic && audioRef.current) {
               try {
                 if (Math.abs(audioRef.current.currentTime - musicStart) > 1) {
                   audioRef.current.currentTime = musicStart;
@@ -447,7 +476,7 @@ const ReelCard: React.FC<{
         // Placeholder for far-away reels — thumbnail dikhate hain taki
         // scroll karte waqt kaala/khali frame na dikhe.
         <div
-          className="absolute inset-0 bg-black bg-cover bg-center"
+          className={`absolute inset-0 bg-black bg-center bg-no-repeat ${fit === 'contain' ? 'bg-contain' : 'bg-cover'}`}
           style={reel.thumbnail_url ? { backgroundImage: `url(${reel.thumbnail_url})` } : undefined}
         />
       )}
@@ -755,6 +784,7 @@ const ReelsPage: React.FC = () => {
       container.querySelectorAll<HTMLAudioElement | HTMLVideoElement>('audio, video').forEach((media) => {
         if (!activeItem || !activeItem.contains(media)) {
           try {
+            media.muted = true;
             media.pause();
             if (media.tagName === 'AUDIO') media.currentTime = 0;
           } catch {}
@@ -944,6 +974,7 @@ const ReelsPage: React.FC = () => {
       const reelItem = media.closest('[data-reel-index]');
       const reelIndex = Number(reelItem?.getAttribute('data-reel-index'));
       if (!reelItem || reelIndex !== activeIndexRef.current) {
+        media.muted = true;
         media.pause();
         return;
       }
@@ -952,13 +983,18 @@ const ReelsPage: React.FC = () => {
         if (otherMedia === media) return;
         const otherItem = otherMedia.closest('[data-reel-index]');
         if (Number(otherItem?.getAttribute('data-reel-index')) !== activeIndexRef.current) {
+          otherMedia.muted = true;
           otherMedia.pause();
         }
       });
     };
 
     container.addEventListener('play', stopInactiveMedia, true);
-    return () => container.removeEventListener('play', stopInactiveMedia, true);
+    container.addEventListener('playing', stopInactiveMedia, true);
+    return () => {
+      container.removeEventListener('play', stopInactiveMedia, true);
+      container.removeEventListener('playing', stopInactiveMedia, true);
+    };
   }, [reels.length]);
 
   // Enforce single active reel audio/video — pause all other reels immediately
