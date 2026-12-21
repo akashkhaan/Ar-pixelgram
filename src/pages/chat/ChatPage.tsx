@@ -1,5 +1,5 @@
 import ChatWallpaperModal from '@/components/chat/ChatWallpaperModal';
-import { decryptRow } from '@/services/e2ee';
+import { decryptRow, lockMediaFile, withMediaKey } from '@/services/e2ee';
 import PhotoViewer from '@/components/common/PhotoViewer';
 import StoryRing from '@/components/common/StoryRing';
 import { ChatMediaRenderer, isMediaMessage } from '@/components/chat/ChatMediaRenderer';
@@ -232,7 +232,9 @@ const ChatPage: React.FC = () => {
     };
     setProgress(1);
     try {
-      const url = await uploadChatMediaWithProgress(item.file, user.id, setProgress);
+      // E2EE: photo/video phone par hi lock, phir upload; key sirf locked message me.
+      const locked = await lockMediaFile(item.file);
+      const url = withMediaKey(await uploadChatMediaWithProgress(locked.file, user.id, setProgress), locked.fragment);
       rememberPosterForUrl(item, url);
       const newMsg = await sendMessage(receiverId, url);
       if (newMsg && newMsg.id) {
@@ -268,7 +270,9 @@ const ChatPage: React.FC = () => {
     try {
       setSending(true);
       toast.info('Sending voice message...');
-      const url = await uploadChatMedia(audioBlob, user.id, `voice_${Date.now()}.webm`);
+      const voiceName = `voice_${Date.now()}.webm`;
+      const locked = await lockMediaFile(audioBlob, voiceName);
+      const url = withMediaKey(await uploadChatMedia(locked.file, user.id, voiceName), locked.fragment);
       const durationText = `${Math.floor(durationSecs / 60)}:${durationSecs % 60 < 10 ? '0' : ''}${durationSecs % 60}`;
       const content = `🎙️ Voice message (${durationText})\n${url}`;
       await handleSendCustom(content);

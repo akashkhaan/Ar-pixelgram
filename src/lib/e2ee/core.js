@@ -61,20 +61,102 @@ export async function encryptForDevices(plaintext, sender, devices) {
   return E2EE_PREFIX + btoa(unescape(encodeURIComponent(JSON.stringify(payload))));
 }
 
-/** Returns plaintext, or null when this device has no key for the message. Plain text passes through. */
-export async function decryptContent(content, me) {
-  if (!isEncrypted(content)) return content;
+function parsePayload(content) {
   try {
-    const payload = JSON.parse(decodeURIComponent(escape(atob(content.slice(E2EE_PREFIX.length)))));
+    return JSON.parse(decodeURIComponent(escape(atob(content.slice(E2EE_PREFIX.length)))));
+  } catch {
+    return null;
+  }
+}
+
+/** Device IDs jinke liye message ki key andar hi locked hai. */
+export function payloadDeviceIds(content) {
+  if (!isEncrypted(content)) return [];
+  const payload = parsePayload(content);
+  return payload?.k ? Object.keys(payload.k) : [];
+}
+
+async function unwrapRaw(entry, privateKey, peerPublicB64, saltB64) {
+  const [wivB64, wrappedB64] = String(entry).split('.');
+  const wk = await wrapKeyFor(privateKey, peerPublicB64, fromB64(saltB64));
+  return new Uint8Array(await subtle().decrypt({ name: 'AES-GCM', iv: fromB64(wivB64) }, wk, fromB64(wrappedB64)));
+}
+
+/**
+ * Message ki AES key kholta hai: pehle message ke andar is device ki entry, warna baad me
+ * share ki gayi key (share = {wrapped, sharer_pub, salt}). Key na mile to null.
+ */
+export async function openMessageKey(content, me, share) {
+  if (!isEncrypted(content)) return null;
+  const payload = parsePayload(content);
+  if (!payload) return null;
+  try {
     const entry = payload.k?.[me.deviceId];
-    if (!entry) return null;
-    const [wivB64, wrappedB64] = entry.split('.');
-    const wk = await wrapKeyFor(me.privateKey, payload.p, fromB64(payload.salt));
-    const rawKey = await subtle().decrypt({ name: 'AES-GCM', iv: fromB64(wivB64) }, wk, fromB64(wrappedB64));
+    if (entry) return await unwrapRaw(entry, me.privateKey, payload.p, payload.salt);
+    if (share?.wrapped && share?.sharer_pub && share?.salt) {
+      return await unwrapRaw(share.wrapped, me.privateKey, share.sharer_pub, share.salt);
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export async function decryptWithRawKey(content, rawKey) {
+  const payload = parsePayload(content);
+  if (!payload || !rawKey) return null;
+  try {
     const msgKey = await subtle().importKey('raw', rawKey, 'AES-GCM', false, ['decrypt']);
     const pt = await subtle().decrypt({ name: 'AES-GCM', iv: fromB64(payload.iv) }, msgKey, fromB64(payload.ct));
     return new TextDecoder().decode(pt);
   } catch {
     return null;
   }
+}
+
+/** Already khuli message key ko naye devices ke liye lock karta hai (WhatsApp "waiting for this message" fix). */
+export async function wrapRawKeyForDevices(rawKey, sharer, devices) {
+  const salt = randomBytes(16);
+  const saltB64 = toB64(salt);
+  const out = [];
+  for (const d of devices) {
+    if (!d?.device_id || !d?.public_key) continue;
+    const wk = await wrapKeyFor(sharer.privateKey, d.public_key, salt);
+    const wiv = randomBytes(12);
+    const wrapped = await subtle().encrypt({ name: 'AES-GCM', iv: wiv }, wk, rawKey);
+    out.push({ device_id: d.device_id, wrapped: `${toB64(wiv)}.${toB64(wrapped)}`, sharer_device: sharer.deviceId, sharer_pub: sharer.publicKey, salt: saltB64 });
+  }
+  return out;
+}
+
+/** Returns plaintext, or null when this device has no key for the message. Plain text passes through. */
+export async function decryptContent(content, me, share) {
+  if (!isEncrypted(content)) return content;
+  const rawKey = await openMessageKey(content, me, share);
+  if (!rawKey) return null;
+  return decryptWithRawKey(content, rawKey);
+}
+
+// ---------- Media (photo / video / voice / file) ----------
+const b64url = (buf) => toB64(buf).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const fromB64url = (s) => fromB64(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4));
+
+/** File bytes ko ek naye AES-256-GCM key se lock karta hai. Key sirf (locked) message me jaati hai. */
+export async function encryptBytes(bytes) {
+  const rawKey = randomBytes(32);
+  const iv = randomBytes(12);
+  const key = await subtle().importKey('raw', rawKey, 'AES-GCM', false, ['encrypt']);
+  const ct = await subtle().encrypt({ name: 'AES-GCM', iv }, key, bytes);
+  return { ciphertext: new Uint8Array(ct), fragment: `e2ee=${b64url(rawKey)}.${b64url(iv)}` };
+}
+
+export function parseMediaFragment(url) {
+  const m = /#e2ee=([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)/.exec(url || '');
+  if (!m) return null;
+  return { base: url.slice(0, url.indexOf('#')), key: fromB64url(m[1]), iv: fromB64url(m[2]) };
+}
+
+export async function decryptBytes(ciphertext, keyBytes, ivBytes) {
+  const key = await subtle().importKey('raw', keyBytes, 'AES-GCM', false, ['decrypt']);
+  return new Uint8Array(await subtle().decrypt({ name: 'AES-GCM', iv: ivBytes }, key, ciphertext));
 }

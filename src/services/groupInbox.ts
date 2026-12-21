@@ -1,6 +1,7 @@
 // Messages list me group ka aakhri message, time aur unread count.
 import { supabase } from '@/db/supabase';
 import { decryptText } from '@/services/e2ee';
+import { phonePreview } from '@/services/api';
 
 export interface GroupPreview {
   content: string;
@@ -37,13 +38,14 @@ function previewText(raw: string): string {
   const text = (raw || '').trim();
   if (!text) return '📎 Attachment';
   if (text.startsWith('[UNSENT]:')) return 'Message unsent';
+  if (text.includes('#e2ee=')) return phonePreview(text);
   return text.replace(/\s+/g, ' ');
 }
 
 export async function loadGroupPreview(userId: string, groupId: string): Promise<GroupPreview | null> {
   const { data } = await supabase
     .from('group_messages')
-    .select('content, sender_id, created_at, deleted_at')
+    .select('id, content, sender_id, created_at, deleted_at')
     .eq('group_id', groupId)
     .order('created_at', { ascending: false })
     .limit(1)
@@ -68,7 +70,7 @@ export async function loadGroupPreview(userId: string, groupId: string): Promise
     unread = count || 0;
   }
 
-  const content = row.deleted_at ? 'Message deleted' : previewText(await decryptText(row.content));
+  const content = row.deleted_at ? 'Message deleted' : previewText(await decryptText(row.content, (row as { id?: string }).id));
   const name = row.sender_id === userId ? 'You' : await senderName(row.sender_id || '').catch(() => 'Member');
   return { content, senderId: row.sender_id || '', senderName: name, createdAt: row.created_at, unread };
 }

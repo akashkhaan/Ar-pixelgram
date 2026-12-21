@@ -3,8 +3,8 @@ import { Play } from 'lucide-react';
 import { getCachedPoster, posterFromUrl } from '@/lib/videoPoster';
 
 /** Chat video: pehle video ka frame + play button, tap karte hi wahi chal jaye (WhatsApp jaisa). */
-export function ChatVideo({ src }: { src: string }) {
-  const [poster, setPoster] = useState<string | null>(() => getCachedPoster(src));
+export function ChatVideo({ src, posterKey }: { src: string; posterKey?: string }) {
+  const [poster, setPoster] = useState<string | null>(() => getCachedPoster(posterKey || src));
   const [playing, setPlaying] = useState(false);
 
   useEffect(() => {

@@ -2,7 +2,7 @@ import { clearScreenCache } from '@/lib/screenCache';
 import { clearSessionMarks, heartbeat } from '@/services/loginSessions';
 import { saveCurrentAccount } from '@/lib/savedAccounts';
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
-import { ensureDevice } from '@/services/e2ee';
+import { ensureDevice, shareRecentKeys } from '@/services/e2ee';
 import type { User } from '@supabase/supabase-js';
 import { purgeLegacyMediaForUser } from '@/lib/legacyCleanup';
 import { supabase } from '@/db/supabase';
@@ -96,7 +96,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   usePushSubscription(user?.id);
   useNativeNotifications(user?.id);
   useNativePush(user?.id);
-  useEffect(() => { void ensureDevice(user?.id); }, [user?.id]);
+  useEffect(() => {
+    void ensureDevice(user?.id);
+    // Thodi der baad: naye devices ko haal ke messages ki key share (WhatsApp jaisa "waiting" khatam).
+    const t = window.setTimeout(() => shareRecentKeys(user?.id), 6000);
+    return () => window.clearTimeout(t);
+  }, [user?.id]);
 
   const refreshProfile = useCallback(async () => {
     try {

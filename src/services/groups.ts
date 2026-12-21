@@ -1,6 +1,6 @@
 import { supabase } from '@/db/supabase';
 import { createNotification, sendPushTo } from '@/services/api';
-import { decryptRows, encryptForGroup, ENCRYPTED_PREVIEW, isEncrypted } from '@/services/e2ee';
+import { decryptRows, encryptForGroup, ENCRYPTED_PREVIEW, isEncrypted, lockMediaFile, shareGroupKeys, withMediaKey } from '@/services/e2ee';
 import { getGroupNumericUid, resolveGroupId } from '@/services/groupUid';
 import type { Profile } from '@/types/types';
 import type { Group, GroupMember, GroupMedia, GroupMessage, GroupMessageReaction, GroupPinnedMessage, GroupPermissions, GroupRole, GroupSummary, GroupCall, GroupCallParticipant } from '@/types/groups';
@@ -91,6 +91,8 @@ export async function getGroupMessages(groupId: string): Promise<GroupMessage[]>
     .order('created_at', { ascending: true })
     .limit(300);
   throwIfError(error);
+  // Group kholne par: jo members/devices baad me aaye unhe key share (background).
+  if (actualId && data?.length) shareGroupKeys(actualId, data as unknown as Parameters<typeof shareGroupKeys>[1]);
   const rows = await decryptRows((data || []) as Array<GroupMessage & { group_message_reactions?: GroupMessageReaction[] }>);
   return rows.map(message => ({
     ...message,
@@ -427,21 +429,23 @@ export async function joinGroupByInvite(token: string): Promise<string> {
   return data as string;
 }
 
-export async function sendGroupFileMessage(groupId: string, file: File, onProgress?: (percent: number) => void): Promise<GroupMessage> {
+export async function sendGroupFileMessage(groupId: string, originalFile: File, onProgress?: (percent: number) => void): Promise<GroupMessage> {
   const actualId = await resolveGroupId(groupId);
   if (!actualId || !actualId.includes('-')) throw new Error('Invalid group');
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) throw new Error('Not authenticated');
+  // E2EE: file upload se pehle phone par hi lock; server/CDN ke paas sirf locked bytes.
+  const { file, fragment } = await lockMediaFile(originalFile);
   const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
   const fileName = `${auth.user.id}-${Date.now()}-${safeName}`;
-  const isImage = file.type.startsWith('image/');
+  const isImage = originalFile.type.startsWith('image/');
   const candidateBuckets = isImage ? ['posts', 'avatars', 'group-media'] : ['posts', 'group-media', 'stories'];
   let publicUrl = '';
   let storagePath = '';
   let lastError: any = null;
 
   // Photo/video: 1-100% progress ke saath (WhatsApp jaisa count)
-  if (onProgress && (file.type.startsWith('image/') || file.type.startsWith('video/'))) {
+  if (onProgress && (originalFile.type.startsWith('image/') || originalFile.type.startsWith('video/'))) {
     try {
       const { uploadToB2, makeB2Key } = await import('./b2Upload');
       publicUrl = await uploadToB2('chat', file, auth.user.id, onProgress, fileName);
@@ -489,13 +493,16 @@ export async function sendGroupFileMessage(groupId: string, file: File, onProgre
     throw lastError || new Error('File upload failed');
   }
 
-  const mediaType = file.type.startsWith('image/') ? 'photo' : file.type.startsWith('video/') ? 'video' : 'file';
-  const { data: message, error: messageError } = await supabase.from('group_messages').insert({ group_id: actualId, sender_id: auth.user.id, content: '📎 ' + file.name + '\n' + publicUrl }).select('*').single();
+  const mediaType = originalFile.type.startsWith('image/') ? 'photo' : originalFile.type.startsWith('video/') ? 'video' : 'file';
+  const plainContent = '📎 ' + originalFile.name + '\n' + withMediaKey(publicUrl, fragment);
+  const lockedContent = await encryptForGroup(plainContent, actualId);
+  const { data: message, error: messageError } = await supabase.from('group_messages').insert({ group_id: actualId, sender_id: auth.user.id, content: lockedContent }).select('*').single();
   throwIfError(messageError);
   try {
-    await supabase.from('group_media').insert({ group_id: actualId, message_id: message.id, uploader_id: auth.user.id, media_type: mediaType, storage_path: storagePath, public_url: publicUrl, file_name: file.name, mime_type: file.type || null, file_size: file.size });
+    // Naam bhi server ko nahi: sirf type (photo/video/file) gallery count ke liye.
+    await supabase.from('group_media').insert({ group_id: actualId, message_id: message.id, uploader_id: auth.user.id, media_type: mediaType, storage_path: storagePath, public_url: publicUrl, file_name: mediaType, mime_type: null, file_size: file.size });
   } catch { /* optional */ }
-  return message as GroupMessage;
+  return { ...(message as GroupMessage), content: plainContent };
 }
 
 export async function getActiveGroupCall(groupId: string): Promise<GroupCall | null> {

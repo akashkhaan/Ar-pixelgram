@@ -58,6 +58,10 @@ import CreateNoteModal from "@/components/chat/CreateNoteModal";
 import ViewNoteModal from "@/components/chat/ViewNoteModal";
 import type { GroupCall } from "@/types/groups";
 import type { Message, Profile } from "@/types/types";
+import { phonePreview } from "@/services/api";
+
+// Encrypted photo/video ki key URL me hoti hai: inbox me link nahi, "📷 Photo" jaisa dikhe.
+const inboxText = (content?: string | null) => (content && content.includes('#e2ee=') ? phonePreview(content) : content);
 import GlassSearch from '@/components/common/GlassSearch';
 import { readScreenCache, writeScreenCache } from '@/lib/screenCache';
 import { RESTRICTED_DISPLAY_NAME, isAccountRestricted } from '@/lib/accountStatus';
@@ -1887,9 +1891,9 @@ const ChatListPage: React.FC = () => {
                                   lastMessage.content?.startsWith('[UNSENT]:') ? (
                                     <em>{lastMessage.sender_id === user?.id ? 'You unsent a message' : 'Message unsent'}</em>
                                   ) : lastMessage.sender_id === user?.id ? (
-                                    <>You: {lastMessage.content}</>
+                                    <>You: {inboxText(lastMessage.content)}</>
                                   ) : (
-                                    lastMessage.content
+                                    inboxText(lastMessage.content)
                                   )
                                 ) : presence.isOnline ? (
                                   <em>Active now</em>

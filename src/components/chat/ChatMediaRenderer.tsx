@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { ChatVideo } from './ChatVideo';
+import { isLockedMediaUrl, openLockedMedia } from '@/services/e2ee';
 import { VoiceMessageBubble } from './VoiceMessageBubble';
 import { Play, FileText, Download } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -15,9 +16,9 @@ export const isDirectMediaUrl = (url: string): { isMedia: boolean; type?: 'image
   if (!url) return { isMedia: false };
   const clean = url.trim();
   // Extensions first so a video stored in an image bucket still plays as video
-  if (/\.(mp4|mov|m4v|ogv)(\?.*)?$/i.test(clean)) return { isMedia: true, type: 'video' };
-  if (/\.(jpe?g|png|webp|gif|svg|bmp|heic)(\?.*)?$/i.test(clean)) return { isMedia: true, type: 'image' };
-  if (/\.(webm|mp3|wav|ogg|m4a|aac)(\?.*)?$/i.test(clean)) return { isMedia: true, type: 'audio' };
+  if (/\.(mp4|mov|m4v|ogv)([?#].*)?$/i.test(clean)) return { isMedia: true, type: 'video' };
+  if (/\.(jpe?g|png|webp|gif|svg|bmp|heic)([?#].*)?$/i.test(clean)) return { isMedia: true, type: 'image' };
+  if (/\.(webm|mp3|wav|ogg|m4a|aac)([?#].*)?$/i.test(clean)) return { isMedia: true, type: 'audio' };
   if (/\/storage\/v1\/object\/public\/(reels|videos)\//i.test(clean)) return { isMedia: true, type: 'video' };
   if (/\/storage\/v1\/object\/public\/(posts|avatars|stories|chat_media|group-media)\//i.test(clean)) return { isMedia: true, type: 'image' };
 
@@ -31,14 +32,59 @@ export const isMediaMessage = (text: string): boolean => {
   return isDirectMediaUrl(t).isMedia;
 };
 
+/** Message me jo media URL hai (voice / 📎 file / direct link). */
+function mediaUrlOf(raw: string): string {
+  if (raw.startsWith('🎙️')) {
+    const lines = raw.split('\n');
+    return lines.length > 1 ? lines[1].trim() : lines[0].replace(/^🎙️\s*/, '').trim();
+  }
+  if (raw.startsWith('📎 ')) return raw.split('\n').slice(1).join('\n').trim();
+  return /^https?:\/\/[^\s]+$/i.test(raw) ? raw : '';
+}
+
+/** E2EE media: locked file download karke phone par hi kholta hai. Normal URL waisa hi. */
+function useOpenedMedia(url: string): { src: string; waiting: boolean; failed: boolean } {
+  const locked = isLockedMediaUrl(url);
+  const [state, setState] = useState<{ url: string; src: string; failed: boolean }>({ url: '', src: '', failed: false });
+  useEffect(() => {
+    if (!locked) return;
+    let alive = true;
+    openLockedMedia(url)
+      .then(src => { if (alive) setState({ url, src, failed: false }); })
+      .catch(() => { if (alive) setState({ url, src: '', failed: true }); });
+    return () => { alive = false; };
+  }, [url, locked]);
+  if (!locked) return { src: url, waiting: false, failed: false };
+  const mine = state.url === url;
+  return { src: mine ? state.src : '', waiting: !mine, failed: mine && state.failed };
+}
+
 export const ChatMediaRenderer: React.FC<ChatMediaRendererProps> = ({
   content,
   isMe,
   activeBubbleClass,
   onOpenMedia,
 }) => {
+  const raw = (content || '').trim();
+  const originalUrl = mediaUrlOf(raw);
+  const opened = useOpenedMedia(originalUrl);
   if (!content) return null;
-  const raw = content.trim();
+
+  if (isLockedMediaUrl(originalUrl) && !opened.src) {
+    return (
+      <div
+        className={cn(
+          'flex items-center gap-2 px-3.5 py-2.5 rounded-[18px] text-xs font-medium max-w-[260px]',
+          isMe
+            ? cn('rounded-br-[4px] text-white', activeBubbleClass || 'bg-[#0084FF]')
+            : 'bg-muted/80 dark:bg-[#242526] text-foreground rounded-bl-[4px] border border-border/40'
+        )}
+      >
+        <span>🔒</span>
+        <span>{opened.failed ? "Media can't be opened" : 'Opening encrypted media…'}</span>
+      </div>
+    );
+  }
 
   // 1. Voice Note / Audio message
   if (raw.startsWith('🎙️')) {
@@ -58,7 +104,7 @@ export const ChatMediaRenderer: React.FC<ChatMediaRendererProps> = ({
             : 'bg-muted/80 dark:bg-[#242526] text-foreground rounded-bl-[4px] border border-border/40'
         )}
       >
-        <VoiceMessageBubble audioUrl={audioUrl} durationText={durationText} isMe={isMe} />
+        <VoiceMessageBubble audioUrl={opened.src || audioUrl} durationText={durationText} isMe={isMe} />
       </div>
     );
   }
@@ -83,7 +129,7 @@ export const ChatMediaRenderer: React.FC<ChatMediaRendererProps> = ({
               : 'bg-muted/80 dark:bg-[#242526] text-foreground rounded-bl-[4px] border border-border/40'
           )}
         >
-          <VoiceMessageBubble audioUrl={fileUrl} durationText={fileName} isMe={isMe} />
+          <VoiceMessageBubble audioUrl={opened.src || fileUrl} durationText={fileName} isMe={isMe} />
         </div>
       );
     }
@@ -97,10 +143,10 @@ export const ChatMediaRenderer: React.FC<ChatMediaRendererProps> = ({
           )}
         >
           <img
-            src={fileUrl}
+            src={opened.src || fileUrl}
             alt={fileName}
             className="w-full h-auto max-h-80 object-cover cursor-pointer hover:opacity-95 transition-opacity"
-            onClick={() => onOpenMedia ? onOpenMedia(fileUrl, 'photo') : window.open(fileUrl, '_blank')}
+            onClick={() => onOpenMedia ? onOpenMedia(opened.src || fileUrl, 'photo') : window.open(opened.src || fileUrl, '_blank')}
             loading="lazy"
           />
         </div>
@@ -115,7 +161,7 @@ export const ChatMediaRenderer: React.FC<ChatMediaRendererProps> = ({
             isMe ? 'rounded-br-[4px]' : 'rounded-bl-[4px]'
           )}
         >
-          <ChatVideo src={fileUrl} />
+          <ChatVideo src={opened.src || fileUrl} posterKey={fileUrl} />
         </div>
       );
     }
@@ -123,7 +169,8 @@ export const ChatMediaRenderer: React.FC<ChatMediaRendererProps> = ({
     // Generic file fallback
     return (
       <a
-        href={fileUrl}
+        href={opened.src || fileUrl}
+        download={isLockedMediaUrl(fileUrl) ? fileName : undefined}
         target="_blank"
         rel="noopener noreferrer"
         className={cn(
@@ -158,7 +205,7 @@ export const ChatMediaRenderer: React.FC<ChatMediaRendererProps> = ({
               : 'bg-muted/80 dark:bg-[#242526] text-foreground rounded-bl-[4px] border border-border/40'
           )}
         >
-          <VoiceMessageBubble audioUrl={raw} isMe={isMe} />
+          <VoiceMessageBubble audioUrl={opened.src || raw} isMe={isMe} />
         </div>
       );
     }
@@ -172,10 +219,10 @@ export const ChatMediaRenderer: React.FC<ChatMediaRendererProps> = ({
           )}
         >
           <img
-            src={raw}
+            src={opened.src || raw}
             alt="Shared photo"
             className="w-full h-auto max-h-80 object-cover cursor-pointer hover:opacity-95 transition-opacity"
-            onClick={() => onOpenMedia ? onOpenMedia(raw, 'photo') : window.open(raw, '_blank')}
+            onClick={() => onOpenMedia ? onOpenMedia(opened.src || raw, 'photo') : window.open(opened.src || raw, '_blank')}
             loading="lazy"
           />
         </div>
@@ -190,7 +237,7 @@ export const ChatMediaRenderer: React.FC<ChatMediaRendererProps> = ({
             isMe ? 'rounded-br-[4px]' : 'rounded-bl-[4px]'
           )}
         >
-          <ChatVideo src={raw} />
+          <ChatVideo src={opened.src || raw} posterKey={raw} />
         </div>
       );
     }

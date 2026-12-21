@@ -50,6 +50,7 @@ import { cn } from '@/lib/utils';
 import { useStatusBarOverlay } from '@/lib/statusBarOverlay';
 import { markGroupSeen } from '@/services/groupInbox';
 import { uploadChatMedia } from '@/services/api';
+import { lockMediaFile, withMediaKey } from '@/services/e2ee';
 import {
   addGroupMember,
   getActiveGroupCall,
@@ -215,7 +216,9 @@ const GroupChatPage: React.FC = () => {
     setUploading(true);
     try {
       toast.info('Sending voice message...');
-      const url = await uploadChatMedia(audioBlob, user.id, `group_voice_${Date.now()}.webm`);
+      const voiceName = `group_voice_${Date.now()}.webm`;
+      const locked = await lockMediaFile(audioBlob, voiceName);
+      const url = withMediaKey(await uploadChatMedia(locked.file, user.id, voiceName), locked.fragment);
       const durationText = `${Math.floor(durationSecs / 60)}:${durationSecs % 60 < 10 ? '0' : ''}${durationSecs % 60}`;
       const content = `🎙️ Voice message (${durationText})\n${url}`;
       await sendGroupMessage(groupId, content);

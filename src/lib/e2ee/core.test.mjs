@@ -31,3 +31,28 @@ test('plain old messages pass through unchanged', async () => {
   const bob = await device('b1');
   assert.equal(await decryptContent('📞 Audio call', bob), '📞 Audio call');
 });
+
+test('new device gets the key later through a share (waiting message fix)', async () => {
+  const { openMessageKey, wrapRawKeyForDevices, decryptContent: dec, payloadDeviceIds } = await import('./core.js');
+  const alice = await device('a1'); const bob = await device('b1'); const bobNew = await device('b2'); const eve = await device('e1');
+  const locked = await encryptForDevices('later secret', alice, [{ device_id: 'a1', public_key: alice.publicKey }, { device_id: 'b1', public_key: bob.publicKey }]);
+  assert.deepEqual(payloadDeviceIds(locked).sort(), ['a1', 'b1']);
+  assert.equal(await dec(locked, bobNew), null);
+  const raw = await openMessageKey(locked, bob);
+  const [share] = await wrapRawKeyForDevices(raw, bob, [{ device_id: 'b2', public_key: bobNew.publicKey }]);
+  assert.equal(await dec(locked, bobNew, share), 'later secret');
+  assert.equal(await dec(locked, eve, share), null);
+});
+
+test('media bytes are locked and only the fragment key opens them', async () => {
+  const { encryptBytes, parseMediaFragment, decryptBytes } = await import('./core.js');
+  const bytes = new TextEncoder().encode('fake jpeg bytes 12345');
+  const { ciphertext, fragment } = await encryptBytes(bytes);
+  assert.notDeepEqual(ciphertext, bytes);
+  const parsed = parseMediaFragment(`https://media.example/chat/x.jpg#${fragment}`);
+  assert.equal(parsed.base, 'https://media.example/chat/x.jpg');
+  assert.equal(new TextDecoder().decode(await decryptBytes(ciphertext, parsed.key, parsed.iv)), 'fake jpeg bytes 12345');
+  const other = await encryptBytes(bytes);
+  const wrong = parseMediaFragment(`u#${other.fragment}`);
+  await assert.rejects(decryptBytes(ciphertext, wrong.key, wrong.iv));
+});

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { KeyRound, Lock, MessageSquareLock, Phone, UserPlus, X } from 'lucide-react';
+import { Image as ImageIcon, KeyRound, Lock, MessageSquareLock, Phone, UserPlus, X } from 'lucide-react';
 
 type InfoKind = 'direct' | 'group';
 
@@ -35,18 +35,20 @@ function E2EESheet({ kind, name, onClose }: { kind: InfoKind; name?: string; onC
   const rows = kind === 'direct'
     ? [
         { icon: MessageSquareLock, title: 'Aapke text messages', text: `Message aapke phone par hi lock hota hai. Sirf aap aur ${who} ke phone use khol sakte hain — Pixelgram ka server bhi ise nahi padh sakta.` },
+        { icon: ImageIcon, title: 'Photos, videos, voice notes aur files', text: 'Bhejne se pehle aapke phone par hi lock hote hain. Server par sirf locked file rehti hai, jise sirf is chat ke phone khol sakte hain.' },
         { icon: Phone, title: 'Audio aur video calls', text: `Call seedha aapke aur ${who} ke phone ke beech encrypted chalti hai.` },
         { icon: KeyRound, title: 'Aapki secret key', text: 'Har phone ki apni secret key hoti hai jo kabhi phone se bahar nahi jaati.' },
       ]
     : [
         { icon: MessageSquareLock, title: 'Group ke text messages', text: 'Message sirf is group ke members ke phone khol sakte hain. Jo group me nahi hai, wo — aur Pixelgram ka server bhi — inhe nahi padh sakta.' },
+        { icon: ImageIcon, title: 'Photos, videos, voice notes aur files', text: 'Group me bhejne se pehle phone par hi lock hote hain. Sirf group ke members ke phone inhe khol sakte hain.' },
         { icon: UserPlus, title: 'Naye members', text: 'Jo baad me group me judta hai, wo uske judne se pehle ke locked messages nahi padh sakta.' },
         { icon: Phone, title: 'Group calls', text: 'Group call me har member ke phone ke beech awaaz aur video encrypted chalti hai.' },
         { icon: KeyRound, title: 'Har member ki secret key', text: 'Har member ke phone ki apni secret key hoti hai jo kabhi phone se bahar nahi jaati.' },
       ];
   const note = kind === 'direct'
-    ? `Abhi photos, videos, voice notes aur files is lock me nahi aate. Agar ${who} ke phone me naya app nahi hai to message bina lock ke jaata hai.`
-    : 'Group ke messages tabhi lock hote hain jab sabhi members ke phone me naya app ho. Photos, videos, voice notes aur files abhi is lock me nahi aate.';
+    ? `Koi bhi message bina lock ke nahi jaata. Agar ${who} naye phone par ya app dobara install karke aaye, to purana message thodi der "Waiting for this message" dikha sakta hai — jaise hi aap me se kisi ka phone app kholta hai, key aa jaati hai. Is update se pehle bheje gaye kuch purane messages bina lock ke the.`
+    : 'Group me koi bhi message bina lock ke nahi jaata. Jo member naye phone par aaye, use purane message thodi der "Waiting for this message" dikh sakte hain jab tak group ka koi aur phone app na khole. Is update se pehle bheje gaye group messages bina lock ke the.';
 
   return createPortal(
     <div className="fixed inset-0 z-[400] flex items-end justify-center" role="dialog" aria-modal="true" aria-label="End-to-end encryption">

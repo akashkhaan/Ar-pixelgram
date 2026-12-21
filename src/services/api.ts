@@ -1,7 +1,7 @@
 import { publishReelsFirst } from '@/lib/reelsStartup.js';
 import { markPostDeleted, markReelDeleted, filterDeletedPosts, filterDeletedReels } from '@/lib/hiddenContent';
 import { decodeStoryText } from '@/lib/storyText';
-import { decryptRows, encryptForUsers, ENCRYPTED_PREVIEW, isEncrypted } from '@/services/e2ee';
+import { decryptRows, encryptForUsers, ENCRYPTED_PREVIEW, shareDirectKeys } from '@/services/e2ee';
 import { dropLegacyPosts, dropLegacyReels } from '@/lib/legacyCleanup';
 import { dropRestrictedRows, isAccountRestricted } from '@/lib/accountStatus';
 import { decodeStoryShare, encodeStoryShare, sharedStoryImage, type SharedStoryRef } from '@/lib/storyShare';
@@ -688,6 +688,7 @@ export async function sendMessage(
   if (error) {
     // DB guard: suspended/locked/disabled account ko message block
     const raw = `${error.message ?? ''} ${(error as { hint?: string }).hint ?? ''}`;
+    if (raw.includes('e2ee_required')) throw new Error('🔒 Secure message abhi nahi ban paya. Dobara bhejein.');
     if (raw.includes('message_not_sent') || (error as { code?: string }).code === '42501') {
       throw new Error('message_not_sent');
     }
@@ -706,8 +707,7 @@ export async function sendMessage(
   // Receiver ko notification + phone push (app band ho tab bhi).
   try {
     if (senderId && senderId !== receiverId) {
-      const preview = isEncrypted(lockedContent) ? ENCRYPTED_PREVIEW : phonePreview(content);
-      await createNotification(receiverId, 'message', senderId, undefined, undefined, preview);
+      await createNotification(receiverId, 'message', senderId, undefined, undefined, ENCRYPTED_PREVIEW);
     }
   } catch (e) {
     console.warn('message notification failed', e);
@@ -725,6 +725,8 @@ export async function getMessages(userAId: string, userBId: string, limit = 100)
     .limit(limit);
   // Newest `limit` messages fetch karo, phir screen ke liye purane se naye order me rakho.
   const rows = Array.isArray(data) ? (data as Message[]).slice().reverse() : [];
+  // Chat kholne par: naye devices (reinstall/naya phone) ko purane messages ki key share karo.
+  if (limit > 1 && rows.length) shareDirectKeys(rows as unknown as Parameters<typeof shareDirectKeys>[0]);
   return decryptRows(rows);
 }
 
@@ -1059,7 +1061,7 @@ export function phonePreview(content: string): string {
   const urls = raw.match(/https?:\/\/\S+/g) || [];
   let text = raw.replace(/https?:\/\/\S+/g, '').replace(/\s+/g, ' ').trim();
   if (!text && urls.length) {
-    const u = urls[0].toLowerCase().split('?')[0];
+    const u = (urls[0] || '').toLowerCase().split(/[?#]/)[0] || '';
     if (/\.(jpe?g|png|gif|webp|heic|bmp)$/.test(u)) text = '📷 Photo';
     else if (/\.(mp4|mov|webm|mkv|3gp)$/.test(u)) text = '🎥 Video';
     else if (/\.(mp3|m4a|aac|ogg|oga|wav|opus)$/.test(u) || u.includes('voice') || u.includes('audio')) text = '🎤 Voice message';
