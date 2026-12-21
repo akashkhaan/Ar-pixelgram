@@ -141,6 +141,7 @@ async function sendViaFcm(
   const accessToken = await getAccessToken(sa);
   const payload = buildFcmData(title, body, tag, data);
   const isCall = payload.type === 'call' || payload.type === 'group_call';
+  const isSilent = isCall || ['call_cancelled', 'call_ended', 'upload', 'incoming_call'].includes(payload.type);
 
   const results = await Promise.allSettled(tokens.map(async (row) => {
     const res = await fetch(
@@ -152,12 +153,28 @@ async function sendViaFcm(
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          message: {
+          message: isSilent ? {
             token: row.token,
             data: payload,
+            android: { priority: 'HIGH', ttl: isCall ? '45s' : '3600s' },
+          } : {
+            token: row.token,
+            // Messages/alerts also carry a "notification" block so Android shows
+            // them by itself even when the app is asleep/frozen in background
+            // (like WhatsApp). Calls stay data-only for the full-screen ring UI.
+            notification: { title: payload.title, body: payload.body },
+            data: { ...payload, notifUrl: payload.url || '/' },
             android: {
               priority: 'HIGH',
-              ttl: isCall ? '45s' : '3600s',
+              ttl: '3600s',
+              notification: {
+                channel_id: 'ar_pixelgram_alerts_v2',
+                tag: payload.tag,
+                sound: 'default',
+                default_vibrate_timings: true,
+                notification_priority: 'PRIORITY_HIGH',
+                visibility: 'PUBLIC',
+              },
             },
           },
         }),
