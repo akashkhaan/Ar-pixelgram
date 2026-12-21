@@ -35,6 +35,19 @@ function readBridgeToken(): string | undefined {
 
 async function saveToken(userId: string, token: string) {
   try {
+    // Same phone may have been logged into another account before. The token is
+    // unique, and RLS blocks taking over another user's row, so use the
+    // SECURITY DEFINER RPC that moves the token to the current account.
+    const rpc = await supabase.rpc('register_device_token' as never, {
+      p_token: token,
+      p_platform: 'android',
+      p_device_info: navigator.userAgent,
+    } as never);
+    if (!rpc.error) {
+      (window as unknown as { __arFcmActive?: boolean }).__arFcmActive = true;
+      return;
+    }
+    console.warn('register_device_token failed, falling back', rpc.error.message);
     const { error } = await supabase.from('device_tokens').upsert({
       user_id: userId,
       token,
