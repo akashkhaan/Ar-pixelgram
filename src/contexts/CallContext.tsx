@@ -95,6 +95,13 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const inviteRetryRef = useRef<number | null>(null);
   const pendingOfferRef = useRef<RTCSessionDescriptionInit | null>(null);
   const autoAcceptRef = useRef<boolean>(false);
+  const autoAcceptAtRef = useRef<number>(0);
+  // Bumping this rebuilds the incoming-call realtime channel (after background).
+  const [signalEpoch, setSignalEpoch] = useState(0);
+  const refreshSignalChannel = useCallback(() => {
+    try { if (!supabase.realtime.isConnected()) supabase.realtime.connect(); } catch { /* noop */ }
+    setSignalEpoch(e => e + 1);
+  }, []);
   const signalChannelsRef = useRef<Map<string, SignalChannel>>(new Map());
   const durationRef = useRef<number>(0);
   const startedAtRef = useRef<number | null>(null);
@@ -462,7 +469,15 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const detail = (event as CustomEvent<{ action?: string }>).detail || {};
       if (detail.action === 'answer') {
         if (stateRef.current?.status === 'ringing-in') acceptCallRef.current?.();
-        else autoAcceptRef.current = true;
+        else {
+          // App was in background / closed: the realtime socket may be stale, so
+          // the caller's invite (re-sent every 2s) never lands. Mark auto-accept
+          // and rebuild the listening channel right away so the invite arrives
+          // within a couple of seconds and the call connects by itself.
+          autoAcceptRef.current = true;
+          autoAcceptAtRef.current = Date.now();
+          refreshSignalChannel();
+        }
       } else if (detail.action === 'decline') {
         if (stateRef.current?.status === 'ringing-in') rejectCallRef.current?.('declined');
       }
@@ -790,7 +805,10 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
         // Auto-accept if the user tapped "Answer" on the phone notification.
         if (autoAcceptRef.current) {
           autoAcceptRef.current = false;
-          window.setTimeout(() => { acceptCallRef.current?.(); }, 250);
+          // Only honour an Answer tap from the last minute (not a stale one).
+          if (Date.now() - autoAcceptAtRef.current < 60000) {
+            window.setTimeout(() => { acceptCallRef.current?.(); }, 250);
+          }
         }
       });
 
@@ -851,7 +869,21 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (retryTimer) window.clearTimeout(retryTimer);
       if (channel) { try { supabase.removeChannel(channel); } catch { /* noop */ } }
     };
-  }, [user?.id, sendSignal]);
+  }, [user?.id, sendSignal, signalEpoch]);
+
+  // App back from background (notification tap, recents): rebuild the incoming
+  // call channel so a ringing call shows up immediately, like WhatsApp.
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return;
+      const st = stateRef.current?.status;
+      if (st === 'connecting' || st === 'active') return;
+      refreshSignalChannel();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [refreshSignalChannel]);
 
   // Put the phone into voice-call audio mode while a call is live, so Android's
   // echo canceller / noise suppressor run and the speaker toggle is respected.
