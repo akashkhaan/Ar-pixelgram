@@ -45,6 +45,9 @@ const StoryEditor: React.FC<StoryEditorProps> = ({
 }) => {
   const frameRef = useRef<HTMLDivElement>(null);
   const [overlays, setOverlays] = useState<StoryTextOverlay[]>([]);
+  // Khada media poori screen; aada/square ho to zoom nahi — jaisa upload hoga waisa hi dikhe
+  const [fitContain, setFitContain] = useState(false);
+  const markFit = (w: number, h: number) => { if (w > 0 && h > 0) setFitContain(w / h > 0.7); };
   const [draft, setDraft] = useState<Draft | null>(null);
   const dragRef = useRef<{ id: string; moved: boolean; startX: number; startY: number } | null>(null);
 
@@ -107,9 +110,9 @@ const StoryEditor: React.FC<StoryEditorProps> = ({
     <div className="fixed inset-0 z-[70] bg-black select-none" style={{ height: '100dvh' }}>
       <div ref={frameRef} className="absolute inset-0 overflow-hidden" style={{ containerType: 'inline-size' }}>
         {mediaType === 'video' ? (
-          <video src={mediaUrl} className="absolute inset-0 h-full w-full object-cover" autoPlay muted loop playsInline />
+          <video src={mediaUrl} className={`absolute inset-0 h-full w-full ${fitContain ? 'object-contain' : 'object-cover'}`} autoPlay muted loop playsInline onLoadedMetadata={e => markFit(e.currentTarget.videoWidth, e.currentTarget.videoHeight)} />
         ) : (
-          <img src={mediaUrl} alt="" className="absolute inset-0 h-full w-full object-cover" />
+          <img src={mediaUrl} alt="" className={`absolute inset-0 h-full w-full ${fitContain ? 'object-contain' : 'object-cover'}`} onLoad={e => markFit(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)} />
         )}
 
         {overlays.map(o => (

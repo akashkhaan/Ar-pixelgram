@@ -100,6 +100,13 @@ const StoriesPage: React.FC = () => {
   const [musicClipMs, setMusicClipMs] = useState(0);
   // Jis story ka photo/video sach me dikhne laga — tabhi timer chalu hota hai (black screen nahi)
   const [readyStoryId, setReadyStoryId] = useState<string | null>(null);
+  // Instagram jaisa: khada video/photo poori screen; aada ya square ho to zoom nahi, poora dikhe
+  const [storyFit, setStoryFit] = useState<Record<string, 'cover' | 'contain'>>({});
+  const markStoryFit = (id: string, w: number, h: number) => {
+    if (!(w > 0 && h > 0)) return;
+    const f = w / h > 0.7 ? 'contain' : 'cover';
+    setStoryFit(prev => (prev[id] === f ? prev : { ...prev, [id]: f }));
+  };
   const progressReadyKeyRef = useRef<string | null>(null);
   const [muteOriginal, setMuteOriginal] = useState(true);
   const [likedMap, setLikedMap] = useState<Record<string, boolean>>({});
@@ -798,12 +805,15 @@ const StoriesPage: React.FC = () => {
               key={currentStory.id}
               ref={videoViewerRef}
               src={currentStory.image_url}
-              className="absolute inset-0 w-full h-full object-cover"
+              className={`absolute inset-0 w-full h-full ${storyFit[currentStory.id] === 'contain' ? 'object-contain' : 'object-cover'}`}
               autoPlay
               playsInline
               preload="auto"
               muted={!!currentStory.music_preview_url && !!currentStory.mute_original}
-              onLoadedMetadata={e => setVideoDurationMs((e.currentTarget.duration || 0) * 1000)}
+              onLoadedMetadata={e => {
+                setVideoDurationMs((e.currentTarget.duration || 0) * 1000);
+                markStoryFit(currentStory.id, e.currentTarget.videoWidth, e.currentTarget.videoHeight);
+              }}
               onPlaying={() => setReadyStoryId(currentStory.id)}
               onError={() => setReadyStoryId(currentStory.id)}
               onCanPlay={e => {
@@ -819,10 +829,10 @@ const StoriesPage: React.FC = () => {
               src={currentStory.image_url}
               alt=""
               decoding="async"
-              ref={el => { if (el?.complete && el.naturalWidth > 0) setReadyStoryId(currentStory.id); }}
-              onLoad={() => setReadyStoryId(currentStory.id)}
+              ref={el => { if (el?.complete && el.naturalWidth > 0) { setReadyStoryId(currentStory.id); markStoryFit(currentStory.id, el.naturalWidth, el.naturalHeight); } }}
+              onLoad={e => { setReadyStoryId(currentStory.id); markStoryFit(currentStory.id, e.currentTarget.naturalWidth, e.currentTarget.naturalHeight); }}
               onError={() => setReadyStoryId(currentStory.id)}
-              className="absolute inset-0 w-full h-full object-cover"
+              className={`absolute inset-0 w-full h-full ${storyFit[currentStory.id] === 'contain' ? 'object-contain' : 'object-cover'}`}
             />
           )}
           <StoryTextLayer overlays={currentStory.text_overlays} />
