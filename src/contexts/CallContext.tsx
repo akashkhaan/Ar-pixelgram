@@ -3,6 +3,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { supabase } from '@/db/supabase';
+import { getIceServers, loadIceServers } from '@/lib/iceServers';
 import { useAuth } from '@/contexts/AuthContext';
 import { getProfile, createNotification, sendMessage, saveCallLog, formatCallDuration, sendPushTo } from '@/services/api';
 import { notifyPhone, dismissPhoneNotification } from '@/lib/notifyPhone';
@@ -53,10 +54,6 @@ export const useCall = () => {
   return ctx;
 };
 
-const ICE_SERVERS: RTCIceServer[] = [
-  { urls: 'stun:stun.l.google.com:19302' },
-  { urls: 'stun:stun1.l.google.com:19302' },
-];
 
 const channelName = (uid: string) => `calls:${uid}`;
 
@@ -74,6 +71,9 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     status: 'idle', kind: 'audio', peerId: null, peerProfile: null, startedAt: null,
   });
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
+  // Fetch relay (TURN) servers as soon as someone is signed in, so answering
+  // a call never waits for them.
+  useEffect(() => { if (user?.id) void loadIceServers(5000); }, [user?.id]);
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
   const [muted, setMuted] = useState(false);
   const [cameraOff, setCameraOff] = useState(false);
@@ -260,7 +260,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const buildPc = useCallback((peerId: string): RTCPeerConnection => {
     const pc = new RTCPeerConnection({
-      iceServers: ICE_SERVERS,
+      iceServers: getIceServers(),
       // Better connectivity + less "hang" via bundle & rtcp mux
       bundlePolicy: 'max-bundle',
       rtcpMuxPolicy: 'require',
@@ -340,6 +340,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       callIdRef.current = newId();
       setState({ status: 'ringing-out', kind, peerId, peerProfile, startedAt: null });
       const stream = await getMedia(kind);
+      await loadIceServers(1500);
       const pc = buildPc(peerId); pcRef.current = pc;
       videoSenderRef.current = attachCallStream(pc, stream);
       const offer = await pc.createOffer();
@@ -433,6 +434,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!state.peerId || !incomingOfferRef.current) return;
     try {
       const stream = await getMedia(state.kind);
+      await loadIceServers(800);
       const pc = buildPc(state.peerId); pcRef.current = pc;
       videoSenderRef.current = attachCallStream(pc, stream);
       await pc.setRemoteDescription(new RTCSessionDescription(incomingOfferRef.current));

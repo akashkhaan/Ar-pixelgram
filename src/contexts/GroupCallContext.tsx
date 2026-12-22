@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { supabase } from '@/db/supabase';
+import { getIceServers, loadIceServers } from '@/lib/iceServers';
 import { joinGroupCallLive } from '@/lib/groupCallLive';
 import { useAuth } from '@/contexts/AuthContext';
 import {
@@ -96,6 +97,8 @@ export const useGroupCall = () => {
 
 export const GroupCallProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, profile } = useAuth();
+  // Relay (TURN) servers ready before anyone joins a group call.
+  useEffect(() => { if (user?.id) void loadIceServers(5000); }, [user?.id]);
 
   const [groupId, setGroupId] = useState<string | null>(null);
   const [groupName, setGroupName] = useState<string>('Group Call');
@@ -200,9 +203,7 @@ export const GroupCallProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const createPeer = useCallback(
     async (peerId: string, isInitiator: boolean, activeId: string, activeKind: CallKind) => {
       if (!user || peersRef.current.has(peerId)) return;
-      const pc = new RTCPeerConnection({
-        iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }],
-      });
+      const pc = new RTCPeerConnection({ iceServers: getIceServers(), bundlePolicy: 'max-bundle', iceCandidatePoolSize: 2 });
       peersRef.current.set(peerId, pc);
 
       const person = memberFor(peerId);
@@ -618,13 +619,15 @@ export const GroupCallProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           },
         );
 
-        createNotification({
-          user_id: m.user_id,
-          type: 'call',
-          title: `Group ${requestedKind} call`,
-          content: `${callerName} started a group call in ${targetGroupName}`,
-          reference_id: targetGroupId,
-        }).catch(() => {});
+        // In-app notification (push is already sent above, not again).
+        createNotification(
+          m.user_id,
+          'group_call',
+          user.id,
+          undefined,
+          undefined,
+          `${callerName} started a group ${requestedKind} call in ${targetGroupName}`,
+        ).catch(() => {});
       });
 
       sendGroupMessage(
