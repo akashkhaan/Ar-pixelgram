@@ -823,7 +823,7 @@ export async function getNotifications(userId: string, page = 0): Promise<Notifi
       : Promise.resolve({ data: [] }),
     // For story notifications, post_id might be the story id or we can check stories
     postIds.length > 0
-      ? supabase.from('stories').select('id, user_id, image_url, media_type').in('id', postIds)
+      ? supabase.from('stories').select('id, user_id, image_url, thumbnail_url, media_type').in('id', postIds)
       : Promise.resolve({ data: [] }),
     // Long videos (Videos tab) ka cover — notification ke side me photo
     videoIds.length > 0
@@ -889,7 +889,7 @@ export async function getNotifications(userId: string, page = 0): Promise<Notifi
           media_item = {
             id: story.id,
             image_url: story.image_url,
-            thumbnail_url: story.image_url,
+            thumbnail_url: story.thumbnail_url || story.image_url,
             media_type: story.media_type || 'image',
             kind: 'story',
           };

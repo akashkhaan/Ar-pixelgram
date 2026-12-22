@@ -123,19 +123,23 @@ const MediaThumbnail: React.FC<{
     notif.type === 'new_story' ||
     notif.media_item?.kind === 'story';
 
-  const imageUrl = !imgError
-    ? (notif.media_item?.thumbnail_url ||
-       notif.media_item?.image_url ||
-       notif.post?.image_url ||
-       null)
-    : null;
+  // Video post/story ka image_url asal me .mp4 hota hai — use <img> me nahi, video frame se photo banao
+  const looksVideo = (u?: string | null) => !!u && /\.(mp4|mov|m4v|webm|3gp)(\?|#|$)/i.test(u);
+  const rawImage =
+    notif.media_item?.thumbnail_url ||
+    notif.media_item?.image_url ||
+    notif.post?.image_url ||
+    null;
+  const imageUrl = !imgError && rawImage && !looksVideo(rawImage) ? rawImage : null;
 
   const videoUrl =
     notif.media_item?.video_url ||
-    (isReel ? notif.media_item?.video_url : null);
+    [notif.media_item?.image_url, notif.post?.image_url, notif.media_item?.thumbnail_url].find(looksVideo) ||
+    null;
 
-  // Jiska photo/video hi nahi (jaise delete ho chuki story) uske liye khaali dabba mat dikhao
-  if (!imageUrl && !videoUrl) return null;
+  // Pehle jaisa: jis notification ka post/story/reel hai uska dabba hamesha dikhe
+  const hasAnyMedia = !!(imageUrl || videoUrl || notif.post_id || notif.media_item || notif.post);
+  if (!hasAnyMedia) return null;
 
   const handleClick = (e: React.MouseEvent) => {
     e.stopPropagation();

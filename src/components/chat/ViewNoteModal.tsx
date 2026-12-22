@@ -189,11 +189,7 @@ export const ViewNoteModal: React.FC<Props> = ({
         : "";
       const textWithContext = `Replying to your note "${note.text}"${musicInfo}: ${replyText.trim()}`;
 
-      await sendMessage({
-        sender_id: currentUserId,
-        receiver_id: note.user_id,
-        content: textWithContext,
-      });
+      await sendMessage(note.user_id, textWithContext);
 
       toast.success("Reply bheja gaya! 💬");
       setReplyText("");
