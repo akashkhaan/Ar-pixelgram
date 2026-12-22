@@ -81,6 +81,13 @@
     (function(){
       var root=document.getElementById("pg-launch"),phone=document.getElementById("pg-launch-phone"),bg=document.getElementById("pg-launch-bg"),cv=document.getElementById("pg-launch-cv");
       if(!root||!phone||!bg||!cv)return;
+      // Account switch ke baad reload: launch logo animation mat dikhao, seedha app kholo
+      try{if(sessionStorage.getItem("pg_skip_launch")==="1"){sessionStorage.removeItem("pg_skip_launch");
+        if(root.parentNode)root.parentNode.removeChild(root);var st0=document.getElementById("pg-launch-style");if(st0&&st0.parentNode)st0.parentNode.removeChild(st0);
+        window.__pgLaunchAnimDone=true;window.__pgLaunchDone=true;
+        try{window.AndroidStatusBar&&window.AndroidStatusBar.setLaunchDone&&window.AndroidStatusBar.setLaunchDone()}catch(e){}
+        (function rel0(n){try{if(window.AndroidNotification&&window.AndroidNotification.setWebReady){window.AndroidNotification.setWebReady();return}}catch(e){}if(n<80)setTimeout(function(){rel0(n+1)},50)})(0);
+        return}}catch(e){}
       // Launch chal raha hai: tab tak koi video/reel na chale (app isse padhta hai)
       window.__pgLaunchDone=false;
       var done=false,raf=0,pt=0,stopAnim=function(){};

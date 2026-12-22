@@ -212,7 +212,8 @@ export async function switchToAccount(
       localStorage.setItem(SUPABASE_STORAGE_KEY, JSON.stringify(targetSession));
       localStorage.setItem(`pixelgram_sess_${account.user_id}`, JSON.stringify(targetSession));
 
-      // Reload page into clean state with the new active user
+      // Reload page into clean state with the new active user (launch logo skip)
+      try { sessionStorage.setItem('pg_skip_launch', '1'); } catch {}
       window.location.reload();
       return { success: true };
     }

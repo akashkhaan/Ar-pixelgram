@@ -269,7 +269,7 @@ function formatTimeAgo(dateStr: string): string {
 
 // Notification tag badge on avatar bottom-right corner
 const TagIcon: React.FC<{ type: Notification['type'] }> = ({ type }) => {
-  if (type === 'like' || type === 'reel_like' || type === 'story_like' || type === 'comment_like' || type === 'reel_comment_like' || type === 'video_comment_like') {
+  if (type === 'like' || type === 'reel_like' || type === 'story_like' || type === 'comment_like' || type === 'reel_comment_like' || type === 'video_comment_like' || type === 'video_like') {
     return (
       <span className="tag like" title="Like">
         <svg viewBox="0 0 24 24" className="w-[11px] h-[11px]">
@@ -514,6 +514,8 @@ const NotificationsPage: React.FC = () => {
         else navigate('/reels');
         return;
       case 'new_video':
+      case 'video_like':
+      case 'video_comment':
       case 'video_comment_like':
       case 'video_mention':
         if (notif.post_id) {
@@ -719,6 +721,8 @@ const NotificationsPage: React.FC = () => {
           {notif.type === 'new_reel' && ' shared a new reel.'}
           {notif.type === 'new_post' && ' shared a new post.'}
           {notif.type === 'new_video' && ' uploaded a new video.'}
+          {notif.type === 'video_like' && ' liked your video.'}
+          {notif.type === 'video_comment' && ' commented on your video:'}
           {notif.type === 'message' && ' sent you a message:'}
           {notif.type === 'group_message' && ' sent a group message:'}
           {notif.type === 'group_call' && ' started a group call.'}
@@ -740,6 +744,8 @@ const NotificationsPage: React.FC = () => {
             notif.type !== 'new_reel' &&
             notif.type !== 'new_post' &&
             notif.type !== 'new_video' &&
+            notif.type !== 'video_like' &&
+            notif.type !== 'video_comment' &&
             notif.type !== 'message' &&
             notif.type !== 'group_message' &&
             notif.type !== 'group_call' &&

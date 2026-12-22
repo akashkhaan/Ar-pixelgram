@@ -497,6 +497,9 @@ const WatchVideoPage: React.FC = () => {
     setLikesCount((c) => (was ? Math.max(0, c - 1) : c + 1));
     try {
       await toggleVideoLike(video.id, user.id, was);
+      if (!was && video.user_id && video.user_id !== user.id) {
+        createNotification(video.user_id, 'video_like', user.id, video.id).catch(() => {});
+      }
     } catch {
       setLiked(was);
       setLikesCount((c) => (was ? c + 1 : Math.max(0, c - 1)));
@@ -689,6 +692,9 @@ const WatchVideoPage: React.FC = () => {
     setPosting(true);
     try {
       await addVideoComment(video.id, commentText.trim());
+      if (video.user_id && video.user_id !== user.id) {
+        createNotification(video.user_id, 'video_comment', user.id, video.id, undefined, commentText.trim().slice(0, 120)).catch(() => {});
+      }
       setCommentText('');
       const updated = await getVideoComments(video.id);
       setComments(updated);

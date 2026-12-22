@@ -963,7 +963,8 @@ export async function createNotification(
     comment_id: commentId || null,
     message: message || null,
   });
-  if (error) throw error;
+  // Video like/comment: DB me naya type abhi allow na ho tab bhi phone notification jaye
+  if (error && type !== 'video_like' && type !== 'video_comment') throw error;
 
   const actor = actorId ? await getProfile(actorId) : null;
   const who = actor?.username || 'Someone';
@@ -992,6 +993,8 @@ export async function createNotification(
     mention: `${who} mentioned you in a comment`,
     reel_mention: `${who} mentioned you in a comment on a reel`,
     video_mention: `${who} mentioned you in a comment on a video`,
+    video_like: `${who} liked your video`,
+    video_comment: `${who} commented on your video`,
   };
   const title = titles[type];
   if (!title || message?.startsWith('📞') || message?.startsWith('📵')) return;
@@ -1022,6 +1025,8 @@ export async function createNotification(
       : type === 'video_comment_like' ? `${who} liked your video comment${message ? `: "${message}"` : '.'}`
       : type === 'mention' ? `${who} mentioned you in a comment${message ? `: "${message}"` : '.'}`
       : type === 'reel_mention' ? `${who} mentioned you in a reel comment${message ? `: "${message}"` : '.'}`
+      : type === 'video_like' ? `${who} liked your video.`
+      : type === 'video_comment' ? `${who} commented on your video${message ? `: "${message}"` : '.'}`
       : type === 'video_mention' ? `${who} mentioned you in a video comment${message ? `: "${message}"` : '.'}`
       : `${who} sent you a notification.`);
 
@@ -1036,7 +1041,7 @@ export async function createNotification(
           ? (postId ? `/post/${postId}${commentId ? `?comment=${commentId}` : ''}` : '/notifications')
           : type === 'reel_comment_like' || type === 'reel_mention'
             ? (postId ? `/reels?r=${postId}&comments=1${commentId ? `&c=${commentId}` : ''}` : '/reels')
-            : type === 'video_comment_like' || type === 'video_mention'
+            : type === 'video_comment_like' || type === 'video_mention' || type === 'video_like' || type === 'video_comment'
               ? (postId ? `/videos/${postId}${commentId ? `?comment=${commentId}` : ''}` : '/videos')
               : type === 'message' && actorId
           ? `/chat/${actorId}`
