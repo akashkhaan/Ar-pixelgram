@@ -232,19 +232,7 @@ const WalletSwitchSheet: React.FC<Props> = ({ isOpen, onClose }) => {
     stackRef.current?.scrollTo({ top: stackRef.current.scrollHeight, behavior: 'smooth' });
 
     setTimeout(async () => {
-      const wv = wvRef.current, el = cardRefs.current[a.user_id];
-      const h = hueOf(a.user_id);
-      if (wv && el) {
-        const R = Math.hypot(innerWidth, innerHeight) + 80;
-        const r0 = el.querySelector('.cav')!.getBoundingClientRect();
-        const sx = r0.left + r0.width / 2, sy = r0.top + r0.height / 2;
-        wv.style.background = `linear-gradient(140deg,hsl(${h} 88% 62%),hsl(${h + 40} 82% 48%))`;
-        wv.style.visibility = 'visible'; wv.style.opacity = '1';
-        wv.style.transition = 'none'; wv.style.clipPath = `circle(0px at ${sx}px ${sy}px)`; void wv.offsetWidth;
-        wv.style.transition = 'clip-path .65s cubic-bezier(.6,0,.3,1)';
-        wv.style.clipPath = `circle(${R}px at ${sx}px ${sy}px)`;
-      }
-      await new Promise((r) => setTimeout(r, 680));
+      const wv = wvRef.current;
       const res = await switchToAccount(a);
       if (res.success) return; // page reloads into the new account
       if (wv) { wv.style.transition = 'opacity .25s'; wv.style.opacity = '0'; setTimeout(() => { wv.style.visibility = 'hidden'; }, 300); }
