@@ -346,15 +346,30 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       await pc.setLocalDescription(offer);
       if (!hasActiveHelloTune) playRingtone();
       pendingOfferRef.current = offer;
-      await sendSignal(peerId, 'call-invite', { kind, offer, callId: callIdRef.current });
+      // Caller's own name/photo travel with the invite so the other phone shows
+      // them instantly (no "Pixelgram User" while the profile loads).
+      const me = {
+        callerName: profile?.username || (user.user_metadata?.username as string | undefined) || '',
+        callerFullName: profile?.full_name || '',
+        callerAvatar: profile?.avatar_url || '',
+      };
+      // Retries carry the current local description, which already contains
+      // the gathered network candidates. A phone that opens late (from the
+      // notification) missed the early ICE messages, so without this it got
+      // stuck on "Connecting…".
+      const latestOffer = (): RTCSessionDescriptionInit => {
+        const ld = pcRef.current?.localDescription;
+        return ld && ld.sdp ? { type: ld.type, sdp: ld.sdp } : (pendingOfferRef.current as RTCSessionDescriptionInit);
+      };
+      await sendSignal(peerId, 'call-invite', { kind, offer, callId: callIdRef.current, ...me });
       // Retry every 2s until answer/reject/timeout — lets the receiver pick
       // up the invite when they open the app after tapping the push.
       if (inviteRetryRef.current) clearInterval(inviteRetryRef.current);
       inviteRetryRef.current = window.setInterval(() => {
         if (pendingOfferRef.current) {
-          sendSignal(peerId, 'call-invite', { kind, offer: pendingOfferRef.current, callId: callIdRef.current }).catch(() => {});
+          sendSignal(peerId, 'call-invite', { kind, offer: latestOffer(), callId: callIdRef.current, ...me }).catch(() => {});
         }
-      }, 2000);
+      }, 1500);
       // No answer after 45s → end the call and alert the caller locally.
       if (missedTimerRef.current) clearTimeout(missedTimerRef.current);
       missedTimerRef.current = window.setTimeout(() => {
@@ -764,17 +779,24 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       channel = ch;
 
       ch.on('broadcast', { event: 'call-invite' }, async ({ payload }) => {
-        const { from, kind, offer, callId } = payload as {
+        const { from, kind, offer, callId, callerName, callerFullName, callerAvatar } = payload as {
           from: string;
           kind: CallKind;
           offer: RTCSessionDescriptionInit;
           callId?: string;
+          callerName?: string;
+          callerFullName?: string;
+          callerAvatar?: string;
         };
         if (!from || from === myId) return;
         const cur = stateRef.current;
         const busy = !!cur && cur.status !== 'idle' && cur.status !== 'ended';
         // Same caller ringing again (invite retry every 2s) — already handled.
-        if (ringingFromRef.current === from) return;
+        if (ringingFromRef.current === from) {
+          // Not answered yet: keep the newest offer (it has more candidates).
+          if (stateRef.current?.status === 'ringing-in' && offer?.sdp) incomingOfferRef.current = offer;
+          return;
+        }
         if (busy) {
           if (cur?.peerId === from) return;
           await sendSignal(from, 'call-end', { reason: 'busy' });
@@ -788,26 +810,35 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
         callIdRef.current = callId || newId();
         // Ring immediately with whatever profile we already have, then fill the
         // profile in so the ringtone never waits on a network round-trip.
+        const quickProfile = (callerName || callerFullName || callerAvatar)
+          ? ({ user_id: from, username: callerName || callerFullName || '', full_name: callerFullName || null, avatar_url: callerAvatar || null } as unknown as Profile)
+          : null;
         setState(prev => ({
           status: 'ringing-in',
           kind,
           peerId: from,
-          peerProfile: prev.peerId === from ? prev.peerProfile : null,
+          peerProfile: prev.peerId === from && prev.peerProfile ? prev.peerProfile : quickProfile,
           startedAt: null,
         }));
         playRingtoneRef.current();
-        void getProfile(from)
-          .then(peerProfile => {
-            if (disposed || ringingFromRef.current !== from) return;
-            setState(prev => (prev.peerId === from ? { ...prev, peerProfile } : prev));
-          })
-          .catch(() => { /* keep the call ringing without a profile */ });
+        // Fill in the full profile. Answering clears ringingFromRef, so check
+        // the current call's peer instead (that check used to drop the result
+        // and left "Pixelgram User" with no photo on screen).
+        const loadPeer = (attempt: number) => {
+          void getProfile(from)
+            .then(peerProfile => {
+              if (disposed || !peerProfile || stateRef.current?.peerId !== from) return;
+              setState(prev => (prev.peerId === from ? { ...prev, peerProfile } : prev));
+            })
+            .catch(() => { if (attempt < 3) window.setTimeout(() => loadPeer(attempt + 1), 1500); });
+        };
+        loadPeer(1);
         // Auto-accept if the user tapped "Answer" on the phone notification.
         if (autoAcceptRef.current) {
           autoAcceptRef.current = false;
           // Only honour an Answer tap from the last minute (not a stale one).
           if (Date.now() - autoAcceptAtRef.current < 60000) {
-            window.setTimeout(() => { acceptCallRef.current?.(); }, 250);
+            window.setTimeout(() => { acceptCallRef.current?.(); }, 0);
           }
         }
       });
