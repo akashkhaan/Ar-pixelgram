@@ -133,6 +133,14 @@ export const GroupCallProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const screenStreamRef = useRef<MediaStream | null>(null);
   const activeCallRef = useRef<string | null>(null);
   const channelReadyRef = useRef<boolean>(false);
+  // ICE candidates that arrive before the peer / its remote description exists.
+  const pendingIceRef = useRef<Map<string, RTCIceCandidateInit[]>>(new Map());
+  const flushIce = async (peerId: string, pc: RTCPeerConnection) => {
+    const list = pendingIceRef.current.get(peerId);
+    if (!list || !pc.remoteDescription) return;
+    pendingIceRef.current.delete(peerId);
+    for (const c of list) { try { await pc.addIceCandidate(c); } catch { /* noop */ } }
+  };
 
   const send = useCallback((signal: Signal) => {
     if (!channelRef.current || !channelReadyRef.current) return;
@@ -156,6 +164,7 @@ export const GroupCallProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   );
 
   const closePeer = useCallback((peerId: string) => {
+    pendingIceRef.current.delete(peerId);
     const pc = peersRef.current.get(peerId);
     if (pc) {
       pc.close();
@@ -200,13 +209,14 @@ export const GroupCallProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       if (person) {
         setRemoteLabels(current => new Map(current).set(peerId, person.username || person.full_name || 'Participant'));
         setRemoteAvatars(current => new Map(current).set(peerId, person.avatar_url || null));
-      } else {
+      }
+      if (!person || !person.avatar_url) {
         supabase.from('profiles').select('username, full_name, avatar_url').eq('user_id', peerId).maybeSingle().then(({ data }) => {
           if (data) {
             setRemoteLabels(current => new Map(current).set(peerId, data.username || data.full_name || 'Participant'));
             setRemoteAvatars(current => new Map(current).set(peerId, data.avatar_url || null));
           }
-        }).catch(() => {});
+        }, () => { /* keep placeholder */ });
       }
 
       // Add local audio and video tracks to peer connection
@@ -248,8 +258,13 @@ export const GroupCallProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           return new Map(current).set(peerId, stream);
         });
 
-        setRemoteLabels(current => new Map(current).set(peerId, matchedPerson?.username || matchedPerson?.full_name || 'Participant'));
-        setRemoteAvatars(current => new Map(current).set(peerId, matchedPerson?.avatar_url || null));
+        // Never overwrite a known name/photo with the placeholder.
+        if (matchedPerson) {
+          setRemoteLabels(current => new Map(current).set(peerId, matchedPerson.username || matchedPerson.full_name || current.get(peerId) || 'Participant'));
+          if (matchedPerson.avatar_url) setRemoteAvatars(current => new Map(current).set(peerId, matchedPerson.avatar_url || null));
+        } else {
+          setRemoteLabels(current => current.has(peerId) ? current : new Map(current).set(peerId, 'Participant'));
+        }
 
         if (track.kind === 'video') {
           setRemoteCameraOff(c => new Map(c).set(peerId, false));
@@ -263,8 +278,18 @@ export const GroupCallProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         }
       };
 
+      let dropTimer: number | null = null;
       pc.onconnectionstatechange = () => {
-        if (['failed', 'closed', 'disconnected'].includes(pc.connectionState)) closePeer(peerId);
+        const st = pc.connectionState;
+        if (st === 'connected' && dropTimer) { window.clearTimeout(dropTimer); dropTimer = null; }
+        if (st === 'failed' || st === 'closed') closePeer(peerId);
+        // A short network blip is not a hang-up: wait before dropping the person.
+        if (st === 'disconnected' && !dropTimer) {
+          dropTimer = window.setTimeout(() => {
+            dropTimer = null;
+            if (pc.connectionState === 'disconnected' || pc.connectionState === 'failed') closePeer(peerId);
+          }, 10000);
+        }
       };
 
       if (isInitiator) {
@@ -309,6 +334,7 @@ export const GroupCallProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         } catch {}
 
         await pc.setRemoteDescription(signal.offer);
+        await flushIce(signal.from, pc);
         const answer = await pc.createAnswer();
         await pc.setLocalDescription(answer);
         send({ type: 'answer', callId: signal.callId, from: user.id, to: signal.from, answer });
@@ -317,13 +343,24 @@ export const GroupCallProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
       if (signal.type === 'answer' && signal.answer) {
         const pc = peersRef.current.get(signal.from);
-        if (pc) await pc.setRemoteDescription(signal.answer);
+        if (pc) {
+          await pc.setRemoteDescription(signal.answer);
+          await flushIce(signal.from, pc);
+        }
         return;
       }
 
       if (signal.type === 'ice' && signal.candidate) {
         const pc = peersRef.current.get(signal.from);
-        if (pc) await pc.addIceCandidate(signal.candidate);
+        if (pc && pc.remoteDescription) {
+          try { await pc.addIceCandidate(signal.candidate); } catch { /* noop */ }
+        } else {
+          // Peer not ready yet — keep it instead of losing it (that caused
+          // the long "Connecting…" when joining from the notification).
+          const list = pendingIceRef.current.get(signal.from) || [];
+          list.push(signal.candidate);
+          pendingIceRef.current.set(signal.from, list);
+        }
         return;
       }
 
