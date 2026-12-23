@@ -1,5 +1,5 @@
 {
-  "build": 566,
-  "published": 565,
+  "build": 567,
+  "published": 566,
   "note": "published = jo APK abhi release me hai (app isi se update dikhata hai). build = agla number. Workflow release ke baad published=build, build=build+1 karta hai."
 }
