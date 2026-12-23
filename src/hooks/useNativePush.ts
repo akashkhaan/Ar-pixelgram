@@ -74,7 +74,20 @@ export function useNativePush(userId: string | undefined) {
       if (token) void saveToken(userId, token);
     };
     window.addEventListener('appFcmToken', onToken);
-    return () => window.removeEventListener('appFcmToken', onToken);
+    // App background se wapas aaye to token dobara save karo, taaki server ke
+    // paas hamesha is phone ka latest token rahe (app kai din khula rahe tab bhi).
+    let lastSync = Date.now();
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible' || Date.now() - lastSync < 60_000) return;
+      lastSync = Date.now();
+      const t = readBridgeToken();
+      if (t) void saveToken(userId, t);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('appFcmToken', onToken);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [userId]);
 
   // Notification taps / call buttons
