@@ -59,6 +59,8 @@ public class ArFirebaseMessagingService extends FirebaseMessagingService {
 
     @Override
     public void onMessageReceived(@NonNull RemoteMessage remoteMessage) {
+        // High-priority push aate hi "Pixelgram active" service wapas chalu karo.
+        KeepAliveService.start(getApplicationContext());
         Map<String, String> data = remoteMessage.getData();
 
         String type = value(data, "type", "");

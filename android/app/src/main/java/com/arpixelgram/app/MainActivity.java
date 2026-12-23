@@ -171,6 +171,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onResume() {
         super.onResume();
+        KeepAliveService.start(this);
         forceDarkNavBar();
         flushPendingWebEvents();
     }
