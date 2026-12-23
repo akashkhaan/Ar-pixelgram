@@ -23,6 +23,7 @@ import { IncomingGroupCallModal } from "@/components/call/IncomingGroupCallModal
 import GroupCallOverlay from "@/components/call/GroupCallOverlay";
 import UploadProgressOverlay from "@/components/common/UploadProgressOverlay";
 import AppUpdateSheet from "@/components/common/AppUpdateSheet";
+import BackgroundPushSetup from "@/components/common/BackgroundPushSetup";
 import MiniVideoPlayer from "@/components/videos/MiniVideoPlayer";
 import { routes } from "./routes";
 import { useVisitTracker } from "@/hooks/useVisitTracker";
@@ -138,6 +139,7 @@ const App: React.FC = () => {
               <MiniVideoPlayer />
               <InAppBrowserModal />
               <AppUpdateSheet />
+              <BackgroundPushSetup />
               <PixelgramAssistant />
             </GroupCallProvider>
           </CallProvider>
