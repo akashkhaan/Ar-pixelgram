@@ -431,11 +431,16 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // ---- Accept incoming
   const acceptCall = useCallback(async () => {
-    if (!state.peerId || !incomingOfferRef.current) return;
+    // Live state (ref) — notification se "Answer" par purana closure peerId null deta tha.
+    const live = stateRef.current;
+    const peerId = live?.peerId || state.peerId;
+    const kind = live?.kind || state.kind;
+    if (!peerId || !incomingOfferRef.current) return;
+    if (live && live.status !== 'ringing-in') return; // already answered / not ringing
     try {
-      const stream = await getMedia(state.kind);
+      const stream = await getMedia(kind);
       await loadIceServers(800);
-      const pc = buildPc(state.peerId); pcRef.current = pc;
+      const pc = buildPc(peerId); pcRef.current = pc;
       videoSenderRef.current = attachCallStream(pc, stream);
       await pc.setRemoteDescription(new RTCSessionDescription(incomingOfferRef.current));
       // flush queued ICE
@@ -443,7 +448,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       pendingIceRef.current = [];
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
-      await sendSignal(state.peerId, 'call-answer', { answer });
+      await sendSignal(peerId, 'call-answer', { answer });
       if (ringAudioRef.current) { ringAudioRef.current.pause(); ringAudioRef.current = null; }
       // Drop the ringing notification on this phone right away so only the
       // single ongoing-call notification remains once connected.
@@ -800,7 +805,16 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
           return;
         }
         if (busy) {
-          if (cur?.peerId === from) return;
+          if (cur?.peerId === from) {
+            // Caller abhi bhi invite bhej raha hai = usko hamara answer nahi mila
+            // (isi wajah se "Connecting…" par atak jata tha). Answer dobara bhejo,
+            // poore network candidates ke saath.
+            const ld = pcRef.current?.localDescription;
+            if (cur.status === 'connecting' && ld?.type === 'answer' && ld.sdp) {
+              void sendSignal(from, 'call-answer', { answer: { type: ld.type, sdp: ld.sdp } });
+            }
+            return;
+          }
           await sendSignal(from, 'call-end', { reason: 'busy' });
           void sendMissedAlertRef.current?.(
             from, kind, profileRef.current?.username, 'busy',
@@ -848,7 +862,9 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       ch.on('broadcast', { event: 'call-answer' }, async ({ payload }) => {
         const { answer } = payload as { answer: RTCSessionDescriptionInit };
         const pc = pcRef.current;
-        if (!pc) return;
+        if (!pc || !answer?.sdp) return;
+        // Answer dobara aaya (resend) to sirf pehla lagao.
+        if (pc.signalingState !== 'have-local-offer') return;
         try {
           await pc.setRemoteDescription(new RTCSessionDescription(answer));
           for (const c of pendingIceRef.current) { try { await pc.addIceCandidate(new RTCIceCandidate(c)); } catch { /* noop */ } }

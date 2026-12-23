@@ -154,6 +154,26 @@ export const GroupCallProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     });
   }, []);
 
+  // "join" ek hi baar jaata tha; channel abhi ready na ho to kho jaata tha aur
+  // call "Connecting…" par atak jaati thi. 20 sec tak har 2 sec me dobara bhejo,
+  // jab tak sab log connect na ho jayein.
+  const joinRetryRef = useRef<number | null>(null);
+  const repeatJoin = (joinCallId: string, joinKind: CallKind) => {
+    if (joinRetryRef.current) window.clearInterval(joinRetryRef.current);
+    let tries = 0;
+    joinRetryRef.current = window.setInterval(() => {
+      tries += 1;
+      const peers = Array.from(peersRef.current.values());
+      const allConnected = peers.length > 0 && peers.every(pc => pc.connectionState === 'connected');
+      if (tries > 10 || activeCallRef.current !== joinCallId || allConnected || !user) {
+        if (joinRetryRef.current) window.clearInterval(joinRetryRef.current);
+        joinRetryRef.current = null;
+        return;
+      }
+      send({ type: 'join', callId: joinCallId, from: user.id, kind: joinKind });
+    }, 2000);
+  };
+
   const waitForChannel = async (timeoutMs = 8000) => {
     const deadline = Date.now() + timeoutMs;
     while (!(channelRef.current && channelReadyRef.current) && Date.now() < deadline) {
@@ -317,6 +337,16 @@ export const GroupCallProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
       if (signal.type === 'join') {
         if (active && signal.callId === activeCallRef.current) {
+          // Join dobara aaya = us member tak hamara offer/answer nahi pahucha.
+          // Pehle wala offer dobara bhejo (warna "Connecting…" par atka rehta tha).
+          const existing = peersRef.current.get(signal.from);
+          if (existing && existing.connectionState !== 'connected') {
+            const ld = existing.localDescription;
+            if (existing.signalingState === 'have-local-offer' && ld?.sdp) {
+              send({ type: 'offer', callId: signal.callId, from: user.id, to: signal.from, kind: signal.kind || kind, offer: { type: ld.type, sdp: ld.sdp } });
+              return;
+            }
+          }
           await createPeer(signal.from, true, signal.callId, signal.kind || kind);
         }
         return;
@@ -324,6 +354,13 @@ export const GroupCallProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
       if (signal.type === 'offer' && signal.offer) {
         if (signal.callId !== activeCallRef.current) return;
+        // Wahi offer dobara aaya (hamara answer kho gaya tha) — answer phir se bhejo.
+        const already = peersRef.current.get(signal.from);
+        const prevAnswer = already?.localDescription;
+        if (already && already.remoteDescription?.sdp === signal.offer.sdp && prevAnswer?.type === 'answer' && prevAnswer.sdp) {
+          send({ type: 'answer', callId: signal.callId, from: user.id, to: signal.from, answer: { type: prevAnswer.type, sdp: prevAnswer.sdp } });
+          return;
+        }
         await createPeer(signal.from, false, signal.callId, signal.kind || kind);
         const pc = peersRef.current.get(signal.from);
         if (!pc) return;
@@ -344,7 +381,7 @@ export const GroupCallProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
       if (signal.type === 'answer' && signal.answer) {
         const pc = peersRef.current.get(signal.from);
-        if (pc) {
+        if (pc && pc.signalingState === 'have-local-offer') {
           await pc.setRemoteDescription(signal.answer);
           await flushIce(signal.from, pc);
         }
@@ -581,6 +618,7 @@ export const GroupCallProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         setStartedAt(existingStart || Date.now());
         await waitForChannel();
         send({ type: 'join', callId: newCallId, from: user.id, kind: dbCall.kind });
+        repeatJoin(newCallId, dbCall.kind);
         toast.success('Joined group call');
         return;
       }
@@ -694,6 +732,7 @@ export const GroupCallProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         from: user.id,
         kind: requestedKind,
       });
+      repeatJoin(effectiveCallId || 'active', requestedKind);
 
       toast.success('Joined group call');
     } catch (err: any) {
