@@ -488,10 +488,39 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const onAction = (event: Event) => {
-      const detail = (event as CustomEvent<{ action?: string }>).detail || {};
+      const detail = (event as CustomEvent<{ action?: string; peerId?: string; kind?: string; callerName?: string; callerAvatar?: string }>).detail || {};
       if (detail.action === 'answer') {
         if (stateRef.current?.status === 'ringing-in') acceptCallRef.current?.();
         else {
+          // Call screen turant dikhao (naam + photo ke saath), app ka home nahi.
+          const cur = stateRef.current;
+          const idle = !cur || cur.status === 'idle' || cur.status === 'ended';
+          if (idle && detail.peerId) {
+            const pre: CallState = {
+              status: 'connecting',
+              kind: detail.kind === 'video' ? 'video' : 'audio',
+              peerId: detail.peerId,
+              peerProfile: (detail.callerName || detail.callerAvatar)
+                ? ({ user_id: detail.peerId, username: detail.callerName || '', full_name: null, avatar_url: detail.callerAvatar || null } as unknown as Profile)
+                : null,
+              startedAt: null,
+            };
+            stateRef.current = pre;
+            setState(pre);
+            const pid = detail.peerId;
+            void getProfile(pid).then(p => {
+              if (p && stateRef.current?.peerId === pid) setState(prev => (prev.peerId === pid ? { ...prev, peerProfile: p } : prev));
+            }).catch(() => {});
+            // Caller ne beech me hi kaat diya ho / invite na aaye to 25s baad screen band.
+            window.setTimeout(() => {
+              const now = stateRef.current;
+              if (now?.status === 'connecting' && now.peerId === pid && !pcRef.current) {
+                autoAcceptRef.current = false;
+                setState(prev => ({ ...prev, status: 'ended', endedReason: 'Call ended' }));
+                window.setTimeout(() => setState({ status: 'idle', kind: 'audio', peerId: null, peerProfile: null, startedAt: null }), 1500);
+              }
+            }, 25000);
+          }
           // App was in background / closed: the realtime socket may be stale, so
           // the caller's invite (re-sent every 2s) never lands. Mark auto-accept
           // and rebuild the listening channel right away so the invite arrives
@@ -767,6 +796,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const playRingtoneRef = useRef(playRingtone); playRingtoneRef.current = playRingtone;
   const profileRef = useRef(profile); profileRef.current = profile;
 
+  const sendSignalRef = useRef(sendSignal); sendSignalRef.current = sendSignal;
   // ---- Global signaling listener
   //
   // Subscribed ONCE per signed-in user. It used to depend on state.status /
@@ -781,7 +811,17 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     let retryTimer: number | null = null;
     let channel: RealtimeChannel | null = null;
 
-    const attach = () => {
+    const attach = async () => {
+      // Isi naam ka purana channel abhi band ho raha ho to library wahi mara hua
+      // channel wapas de deti thi -> call-invite / call-answer kabhi nahi aate the
+      // (samne wale ke phone pe "Ringing" chalta rehta, yahan "Connecting…").
+      // Pehle purana poora hatao, phir naya banao.
+      const topic = `realtime:${channelName(myId)}`;
+      for (const old of supabase.getChannels().filter(c => c.topic === topic)) {
+        try { await supabase.removeChannel(old); } catch { /* noop */ }
+        try { (supabase.realtime as unknown as { _remove?: (c: RealtimeChannel) => void })._remove?.(old); } catch { /* noop */ }
+      }
+      if (disposed) return;
       const ch = supabase.channel(channelName(myId));
       channel = ch;
 
@@ -797,7 +837,11 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
         };
         if (!from || from === myId) return;
         const cur = stateRef.current;
-        const busy = !!cur && cur.status !== 'idle' && cur.status !== 'ended';
+        // Notification se "Answer" dabaya tha: screen pehle se "Connecting…" pe hai,
+        // abhi tak koi connection nahi bana — ye invite isi call ka hai, seedha uthao.
+        const preAnswered = !!cur && cur.status === 'connecting' && cur.peerId === from
+          && !pcRef.current && autoAcceptRef.current;
+        const busy = !preAnswered && !!cur && cur.status !== 'idle' && cur.status !== 'ended';
         // Same caller ringing again (invite retry every 2s) — already handled.
         if (ringingFromRef.current === from) {
           // Not answered yet: keep the newest offer (it has more candidates).
@@ -811,11 +855,11 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
             // poore network candidates ke saath.
             const ld = pcRef.current?.localDescription;
             if (cur.status === 'connecting' && ld?.type === 'answer' && ld.sdp) {
-              void sendSignal(from, 'call-answer', { answer: { type: ld.type, sdp: ld.sdp } });
+              void sendSignalRef.current(from, 'call-answer', { answer: { type: ld.type, sdp: ld.sdp } });
             }
             return;
           }
-          await sendSignal(from, 'call-end', { reason: 'busy' });
+          await sendSignalRef.current(from, 'call-end', { reason: 'busy' });
           void sendMissedAlertRef.current?.(
             from, kind, profileRef.current?.username, 'busy',
           );
@@ -829,14 +873,16 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const quickProfile = (callerName || callerFullName || callerAvatar)
           ? ({ user_id: from, username: callerName || callerFullName || '', full_name: callerFullName || null, avatar_url: callerAvatar || null } as unknown as Profile)
           : null;
+        const keepProfile = cur?.peerId === from && cur.peerProfile ? cur.peerProfile : quickProfile;
+        const ringingState: CallState = { status: 'ringing-in', kind, peerId: from, peerProfile: keepProfile, startedAt: null };
+        // Turant ref bhi update karo, warna auto-accept purani (idle) state dekh ke ruk jata tha.
+        stateRef.current = ringingState;
         setState(prev => ({
-          status: 'ringing-in',
-          kind,
-          peerId: from,
-          peerProfile: prev.peerId === from && prev.peerProfile ? prev.peerProfile : quickProfile,
-          startedAt: null,
+          ...ringingState,
+          peerProfile: prev.peerId === from && prev.peerProfile ? prev.peerProfile : keepProfile,
         }));
-        playRingtoneRef.current();
+        // Answer pehle hi dab chuka ho to ringtone mat bajao.
+        if (!autoAcceptRef.current) playRingtoneRef.current();
         // Fill in the full profile. Answering clears ringingFromRef, so check
         // the current call's peer instead (that check used to drop the result
         // and left "Pixelgram User" with no photo on screen).
@@ -907,18 +953,18 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
           // Rebuild the channel so calls keep landing after a network blip.
           try { supabase.removeChannel(ch); } catch { /* noop */ }
           if (retryTimer) window.clearTimeout(retryTimer);
-          retryTimer = window.setTimeout(() => { if (!disposed) attach(); }, 1500);
+          retryTimer = window.setTimeout(() => { if (!disposed) void attach(); }, 1500);
         }
       });
     };
 
-    attach();
+    void attach();
     return () => {
       disposed = true;
       if (retryTimer) window.clearTimeout(retryTimer);
       if (channel) { try { supabase.removeChannel(channel); } catch { /* noop */ } }
     };
-  }, [user?.id, sendSignal, signalEpoch]);
+  }, [user?.id, signalEpoch]);
 
   // App back from background (notification tap, recents): rebuild the incoming
   // call channel so a ringing call shows up immediately, like WhatsApp.

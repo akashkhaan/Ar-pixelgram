@@ -83,7 +83,9 @@
       if(!root||!phone||!bg||!cv)return;
       // Account switch ke baad reload: launch logo animation mat dikhao, seedha app kholo
       // Logo animation sirf app ke pehle launch par: is session me ek baar chal chuka ho to beech ke reload/link par dobara mat dikhao
-      try{var pgSeen=sessionStorage.getItem("pg_launch_seen")==="1";sessionStorage.setItem("pg_launch_seen","1");if(pgSeen||sessionStorage.getItem("pg_skip_launch")==="1"){sessionStorage.removeItem("pg_skip_launch");
+      try{var pgSeen=sessionStorage.getItem("pg_launch_seen")==="1";sessionStorage.setItem("pg_launch_seen","1");var pgCall=false;try{pgCall=!!(window.AndroidNotification&&window.AndroidNotification.isCallLaunch&&window.AndroidNotification.isCallLaunch())}catch(e){}
+        // Call ke Answer/Join se app khula: logo mat dikhao, seedha call screen
+        if(pgSeen||pgCall||sessionStorage.getItem("pg_skip_launch")==="1"){sessionStorage.removeItem("pg_skip_launch");
         if(root.parentNode)root.parentNode.removeChild(root);var st0=document.getElementById("pg-launch-style");if(st0&&st0.parentNode)st0.parentNode.removeChild(st0);
         window.__pgLaunchAnimDone=true;window.__pgLaunchDone=true;
         try{window.AndroidStatusBar&&window.AndroidStatusBar.setLaunchDone&&window.AndroidStatusBar.setLaunchDone()}catch(e){}
@@ -92,6 +94,11 @@
       // Launch chal raha hai: tab tak koi video/reel na chale (app isse padhta hai)
       window.__pgLaunchDone=false;
       var done=false,raf=0,pt=0,stopAnim=function(){};
+      // Phone ka bridge thoda der se aaye to bhi: call se khula ho to logo turant hatao
+      (function pgCallSkip(n){var c=false;try{c=!!(window.AndroidNotification&&window.AndroidNotification.isCallLaunch&&window.AndroidNotification.isCallLaunch())}catch(e){}
+        if(c){done=true;try{cancelAnimationFrame(raf)}catch(e){}try{stopAnim()}catch(e){}if(root.parentNode)root.parentNode.removeChild(root);var st1=document.getElementById("pg-launch-style");if(st1&&st1.parentNode)st1.parentNode.removeChild(st1);
+          window.__pgLaunchAnimDone=true;window.__pgLaunchDone=true;try{window.AndroidStatusBar&&window.AndroidStatusBar.setLaunchDone&&window.AndroidStatusBar.setLaunchDone()}catch(e){}try{window.dispatchEvent(new Event("pg-launch-done"))}catch(e){}return}
+        if(n<60&&!done)setTimeout(function(){pgCallSkip(n+1)},50)})(0);
       // Purana native splash turant hatao, taaki ye naya launch dikhe
       (function rel(n){try{if(window.AndroidNotification&&window.AndroidNotification.setWebReady){window.AndroidNotification.setWebReady();return}}catch(e){}if(n<80)setTimeout(function(){rel(n+1)},50)})(0);
       var img=new Image(),T0=0,TPOP=2200,TEND=TPOP+1900;

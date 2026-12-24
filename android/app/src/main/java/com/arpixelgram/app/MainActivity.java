@@ -115,6 +115,8 @@ public class MainActivity extends BridgeActivity {
 
     /** Turns a notification tap / Answer / Decline into a web event. */
     static volatile String lastNotificationAction = null;
+    /** Call "Answer"/"Join" se app khula: logo animation skip karne ke liye. */
+    static volatile long callLaunchAt = 0L;
 
     private void handleNotificationIntent(Intent intent) {
         if (intent == null) return;
@@ -128,9 +130,12 @@ public class MainActivity extends BridgeActivity {
             + "\"peerId\":" + jsString(intent.getStringExtra("peerId")) + ","
             + "\"groupId\":" + jsString(intent.getStringExtra("groupId")) + ","
             + "\"callId\":" + jsString(intent.getStringExtra("callId")) + ","
+            + "\"callerName\":" + jsString(intent.getStringExtra("callerName")) + ","
+            + "\"callerAvatar\":" + jsString(intent.getStringExtra("callerAvatar")) + ","
             + "\"ts\":" + System.currentTimeMillis()
             + "}";
         lastNotificationAction = pendingNotificationAction;
+        if ("answer".equals(action) || "join".equals(action)) callLaunchAt = System.currentTimeMillis();
         boolean ringingOpen = (action == null || "open".equals(action)) && intent.getStringExtra("callId") != null;
         if (!ringingOpen) try {
             NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
@@ -572,6 +577,20 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public boolean isNativeApp() {
             return true;
+        }
+
+        /** True jab app abhi-abhi call ke Answer/Join se khula ho (logo mat dikhao). */
+        @JavascriptInterface
+        public boolean isCallLaunch() {
+            if (MainActivity.callLaunchAt > 0 && System.currentTimeMillis() - MainActivity.callLaunchAt < 15000) return true;
+            try {
+                MainActivity a = MainActivity.instance;
+                if (a != null && a.getIntent() != null) {
+                    String ca = a.getIntent().getStringExtra("callAction");
+                    return "answer".equals(ca) || "join".equals(ca);
+                }
+            } catch (Exception ignored) {}
+            return false;
         }
 
         @JavascriptInterface

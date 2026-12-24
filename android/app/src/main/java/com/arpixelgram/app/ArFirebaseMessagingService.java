@@ -57,6 +57,10 @@ public class ArFirebaseMessagingService extends FirebaseMessagingService {
         MainActivity.deliverFcmTokenToWeb(token);
     }
 
+    private String lastCallerName = "";
+    private String lastCallerAvatar = "";
+    private String lastIconUrl = "";
+
     @Override
     public void onMessageReceived(@NonNull RemoteMessage remoteMessage) {
         // High-priority push aate hi "Pixelgram active" service wapas chalu karo.
@@ -119,6 +123,7 @@ public class ArFirebaseMessagingService extends FirebaseMessagingService {
                 markCallShown(callKey);
             }
             Bitmap avatar = loadBitmap(icon);
+            lastIconUrl = icon;
             showIncomingCall(title, body, callerName, groupName, kind, peerId, groupId, callId, url, avatar, isGroupCall);
             return;
         }
@@ -189,6 +194,8 @@ public class ArFirebaseMessagingService extends FirebaseMessagingService {
             : "Incoming " + label;
         if (!TextUtils.isEmpty(body) && !isGroupCall) contentText = body;
 
+        lastCallerName = who;
+        lastCallerAvatar = lastIconUrl;
         PendingIntent open = actionIntent("open", url, kind, peerId, groupId, callId, 501);
         PendingIntent answer = actionIntent(isGroupCall ? "join" : "answer", url, kind, peerId, groupId, callId, 502);
         PendingIntent decline = actionIntent("decline", url, kind, peerId, groupId, callId, 503);
@@ -239,6 +246,9 @@ public class ArFirebaseMessagingService extends FirebaseMessagingService {
         intent.putExtra("peerId", peerId);
         intent.putExtra("groupId", groupId);
         intent.putExtra("callId", callId);
+        // Call screen turant naam + photo ke saath dikhe (app khulte hi).
+        intent.putExtra("callerName", lastCallerName);
+        intent.putExtra("callerAvatar", lastCallerAvatar);
         int flags = PendingIntent.FLAG_UPDATE_CURRENT
             | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0);
         return PendingIntent.getActivity(this, requestCode, intent, flags);

@@ -101,7 +101,9 @@ export const IncomingGroupCallModal: React.FC = () => {
   useEffect(() => {
     if (!user) return;
 
-    const channel = supabase.channel(`calls:${user.id}`);
+    // Alag naam rakha: `calls:` channel 1:1 call ka hai; har page change pe ye
+    // band hota tha aur saath me 1:1 call ka channel bhi band kar deta tha.
+    const channel = supabase.channel(`group-call-alerts-modal:${user.id}`);
     channel
       .on('broadcast', { event: 'group-call-invite' }, payload => {
         const data = payload.payload as IncomingGroupCallData;

@@ -295,7 +295,9 @@ export function useNativeNotifications(userId: string | undefined) {
 
     // 4. Listen directly to Realtime group call invites for instant Android notification with Receive & End buttons
     const callSignalChannel = supabase
-      .channel(`calls:${userId}`)
+      // Alag naam: `calls:` wala channel CallContext ka hai; same naam se library
+      // ek hi channel share karti thi aur ye band hote hi 1:1 call ke signal bhi band ho jate the.
+      .channel(`group-call-alerts:${userId}`)
       .on('broadcast', { event: 'group-call-invite' }, (payload) => {
         if (cancelled) return;
         const data = payload.payload as {
