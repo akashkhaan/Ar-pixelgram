@@ -29,7 +29,7 @@ import {
   X,
 } from 'lucide-react';
 // चैट पेज — seen status, block/unblock, online status, avatar→profile click, Messenger settings & theme
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import ChatComposerInput from '@/components/chat/ChatComposerInput';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -72,6 +72,10 @@ import GlassSearch from '@/components/common/GlassSearch';
 
 const EMOJI_LIST = ['😀', '😂', '❤️', '👍', '🎉', '😍', '🔥', '✨', '😎', '🙏', '💯', '🤔', '😭', '😘', '💪'];
 
+// Khuli hui chat ke messages sirf memory me (phone storage me nahi, E2EE):
+// dobara kholne par turant dikhen, khaali screen na aaye.
+const chatMemCache = new Map<string, Message[]>();
+
 const ChatPage: React.FC = () => {
   const { receiverId } = useParams<{ receiverId: string }>();
   const { user } = useAuth();
@@ -84,7 +88,9 @@ const ChatPage: React.FC = () => {
     else navigate('/messages', { replace: true });
   };
   const { startCall } = useCall();
-  const [messages, setMessages] = useState<Message[]>([]);
+  const [messages, setMessages] = useState<Message[]>(() => (receiverId && chatMemCache.get(receiverId)) || []);
+  // Server se messages aa gaye? Tab tak "Wave to start chatting" mat dikhao.
+  const [messagesLoaded, setMessagesLoaded] = useState<boolean>(() => !!(receiverId && chatMemCache.has(receiverId)));
   const [otherProfile, setOtherProfile] = useState<Profile | null>(null);
   const [content, setContent] = useState('');
   const [sending, setSending] = useState(false);
@@ -368,14 +374,41 @@ const ChatPage: React.FC = () => {
     return () => { clearInterval(iv); document.removeEventListener('visibilitychange', onVis); };
   }, [receiverId]);
 
+  // Chat khulte hi seedha neeche (aakhri message) — pehle upar dikha ke phir
+  // neeche kudna nahi. Paint se pehle hi bina animation scroll.
+  const initialScrollDoneRef = useRef(false);
+  const shownReceiverRef = useRef(receiverId);
   useEffect(() => {
+    if (shownReceiverRef.current === receiverId) return;
+    shownReceiverRef.current = receiverId;
+    initialScrollDoneRef.current = false;
+    const cached = receiverId ? chatMemCache.get(receiverId) : undefined;
+    setMessages(cached || []);
+    setMessagesLoaded(!!cached);
+  }, [receiverId]);
+  useEffect(() => {
+    if (receiverId && messagesLoaded) chatMemCache.set(receiverId, messages);
+  }, [receiverId, messages, messagesLoaded]);
+  useLayoutEffect(() => {
+    if (!initialScrollDoneRef.current) {
+      if (messages.length === 0) return;
+      initialScrollDoneRef.current = true;
+      const jump = () => bottomRef.current?.scrollIntoView({ behavior: 'auto', block: 'end' });
+      jump();
+      // Photo/video ki height baad me aati hai: thodi der tak neeche hi tike raho.
+      [60, 180, 400, 800].forEach(ms => window.setTimeout(jump, ms));
+      return;
+    }
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, otherTyping]);
 
   const loadMessages = async () => {
     if (!user || !receiverId) return;
+    const forId = receiverId;
     const msgs = await getMessages(user.id, receiverId);
+    if (forId !== receiverId) return;
     setMessages(msgs);
+    setMessagesLoaded(true);
     await markConversationSeen(receiverId, user.id);
   };
 
@@ -1041,7 +1074,7 @@ const ChatPage: React.FC = () => {
               </div>
             </div>
           )}
-          {visibleMessages.length === 0 && (
+          {visibleMessages.length === 0 && (messagesLoaded || !!searchQuery) && (
             <div className="flex flex-col items-center justify-center h-full text-center px-4 py-8">
               {searchQuery ? (
                 <p className="text-muted-foreground text-sm">No matching messages found</p>

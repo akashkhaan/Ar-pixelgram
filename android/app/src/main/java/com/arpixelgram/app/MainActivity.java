@@ -269,6 +269,8 @@ public class MainActivity extends BridgeActivity {
             getWindow().getDecorView().setBackgroundColor(Color.parseColor("#0B0B0F"));
         } catch (Exception ignored) {}
         instance = this;
+        // User ne app khud khola: "Pixelgram active" dobara dikh sakti hai.
+        KeepAliveService.start(this, true);
         createNotificationChannels();
         // App band ho tab bhi naya update aate hi notification aaye
         UpdateCheckWorker.schedule(this);

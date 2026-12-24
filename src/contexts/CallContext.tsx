@@ -96,6 +96,16 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const pendingOfferRef = useRef<RTCSessionDescriptionInit | null>(null);
   const autoAcceptRef = useRef<boolean>(false);
   const autoAcceptAtRef = useRef<number>(0);
+  const forceAcceptRef = useRef<boolean>(false);
+  // Notification pe Answer dabate hi mic/camera chalu kar lete hain, taaki invite aate hi call jud jaye.
+  const earlyMediaRef = useRef<{ kind: CallKind; p: Promise<MediaStream | null> } | null>(null);
+  const dropEarlyMediaRef = useRef<() => void>(() => {});
+  const dropEarlyMedia = () => {
+    const early = earlyMediaRef.current;
+    earlyMediaRef.current = null;
+    if (early) void early.p.then(st => st?.getTracks().forEach(t => t.stop())).catch(() => {});
+  };
+  dropEarlyMediaRef.current = dropEarlyMedia;
   // Bumping this rebuilds the incoming-call realtime channel (after background).
   const [signalEpoch, setSignalEpoch] = useState(0);
   const refreshSignalChannel = useCallback(() => {
@@ -436,9 +446,17 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const peerId = live?.peerId || state.peerId;
     const kind = live?.kind || state.kind;
     if (!peerId || !incomingOfferRef.current) return;
-    if (live && live.status !== 'ringing-in') return; // already answered / not ringing
+    // Notification se Answer: screen "Connecting…" pe hi rehti hai (dobara Accept nahi dikhana).
+    const forced = forceAcceptRef.current && !pcRef.current;
+    forceAcceptRef.current = false;
+    if (live && live.status !== 'ringing-in' && !forced) return; // already answered / not ringing
     try {
-      const stream = await getMedia(kind);
+      const early = earlyMediaRef.current;
+      earlyMediaRef.current = null;
+      let stream: MediaStream | null = null;
+      if (early && early.kind === kind) stream = await early.p;
+      else if (early) void early.p.then(st => st?.getTracks().forEach(t => t.stop())).catch(() => {});
+      if (!stream || stream.getTracks().every(t => t.readyState === 'ended')) stream = await getMedia(kind);
       await loadIceServers(800);
       const pc = buildPc(peerId); pcRef.current = pc;
       videoSenderRef.current = attachCallStream(pc, stream);
@@ -490,7 +508,14 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const onAction = (event: Event) => {
       const detail = (event as CustomEvent<{ action?: string; peerId?: string; kind?: string; callerName?: string; callerAvatar?: string }>).detail || {};
       if (detail.action === 'answer') {
-        if (stateRef.current?.status === 'ringing-in') acceptCallRef.current?.();
+        if (stateRef.current?.status === 'ringing-in') {
+          // Accept wali screen dobara mat dikhao: seedha "Connecting…" aur call uthao.
+          const answering: CallState = { ...stateRef.current, status: 'connecting' };
+          stateRef.current = answering;
+          setState(answering);
+          forceAcceptRef.current = true;
+          void acceptCallRef.current?.();
+        }
         else {
           // Call screen turant dikhao (naam + photo ke saath), app ka home nahi.
           const cur = stateRef.current;
@@ -507,6 +532,9 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
             };
             stateRef.current = pre;
             setState(pre);
+            if (!earlyMediaRef.current) {
+              earlyMediaRef.current = { kind: pre.kind, p: getMedia(pre.kind).catch(() => null) };
+            }
             const pid = detail.peerId;
             void getProfile(pid).then(p => {
               if (p && stateRef.current?.peerId === pid) setState(prev => (prev.peerId === pid ? { ...prev, peerProfile: p } : prev));
@@ -516,6 +544,8 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
               const now = stateRef.current;
               if (now?.status === 'connecting' && now.peerId === pid && !pcRef.current) {
                 autoAcceptRef.current = false;
+                dropEarlyMedia();
+                setLocalStream(null);
                 setState(prev => ({ ...prev, status: 'ended', endedReason: 'Call ended' }));
                 window.setTimeout(() => setState({ status: 'idle', kind: 'audio', peerId: null, peerProfile: null, startedAt: null }), 1500);
               }
@@ -874,7 +904,8 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
           ? ({ user_id: from, username: callerName || callerFullName || '', full_name: callerFullName || null, avatar_url: callerAvatar || null } as unknown as Profile)
           : null;
         const keepProfile = cur?.peerId === from && cur.peerProfile ? cur.peerProfile : quickProfile;
-        const ringingState: CallState = { status: 'ringing-in', kind, peerId: from, peerProfile: keepProfile, startedAt: null };
+        const answerNow = autoAcceptRef.current && Date.now() - autoAcceptAtRef.current < 60000;
+        const ringingState: CallState = { status: answerNow ? 'connecting' : 'ringing-in', kind, peerId: from, peerProfile: keepProfile, startedAt: null };
         // Turant ref bhi update karo, warna auto-accept purani (idle) state dekh ke ruk jata tha.
         stateRef.current = ringingState;
         setState(prev => ({
@@ -899,8 +930,9 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (autoAcceptRef.current) {
           autoAcceptRef.current = false;
           // Only honour an Answer tap from the last minute (not a stale one).
-          if (Date.now() - autoAcceptAtRef.current < 60000) {
-            window.setTimeout(() => { acceptCallRef.current?.(); }, 0);
+          if (answerNow) {
+            forceAcceptRef.current = true;
+            void acceptCallRef.current?.();
           }
         }
       });
@@ -942,6 +974,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const { reason } = payload as { reason?: string };
         stopInviteRetryRef.current();
         ringingFromRef.current = null;
+        dropEarlyMediaRef.current();
         cleanupRef.current();
         setState(prev => (prev.status === 'idle' ? prev : { ...prev, status: 'ended', endedReason: reason || 'Call ended' }));
         window.setTimeout(() => setState({ status: 'idle', kind: 'audio', peerId: null, peerProfile: null, startedAt: null }), 1500);

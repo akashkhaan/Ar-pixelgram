@@ -183,7 +183,7 @@ export const CallOverlay: React.FC = () => {
   const isConnected = call.status === 'active';
   const isEnded = call.status === 'ended';
   const badgeClass = isEnded ? 'pcall-badge end' : isConnected ? 'pcall-badge on' : 'pcall-badge';
-  const badgeText = isEnded ? 'Ended' : isConnected ? 'Connected' : 'Ringing';
+  const badgeText = isEnded ? 'Ended' : isConnected ? 'Connected' : call.status === 'connecting' ? 'Connecting' : 'Ringing';
 
   // Minimized floating Messenger-style Call Bubble
   if (call.minimized) {

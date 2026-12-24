@@ -125,7 +125,7 @@ export function useNativePush(userId: string | undefined) {
         const raw = bridge?.getPendingNotificationAction?.();
         if (raw) onAction(new CustomEvent('appNotificationAction', { detail: JSON.parse(raw) }));
       } catch { /* ignore */ }
-    }, 800);
+    }, 30);
     return () => { window.clearTimeout(pickup); window.removeEventListener('appNotificationAction', onAction); };
   }, []);
 }

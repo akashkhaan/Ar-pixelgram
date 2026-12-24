@@ -25,7 +25,7 @@ import {
   Video,
   X,
 } from 'lucide-react';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import ChatComposerInput from '@/components/chat/ChatComposerInput';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -505,8 +505,18 @@ const GroupChatPage: React.FC = () => {
     return () => { void channel.unsubscribe(); };
   }, [groupId]);
 
-  // Auto-scroll on new messages
-  useEffect(() => {
+  // Auto-scroll on new messages. Group khulte hi pehli baar seedha neeche
+  // (bina animation, paint se pehle) — upar dikha ke phir neeche kudna nahi.
+  const initialScrollDoneRef = useRef(false);
+  useLayoutEffect(() => {
+    if (!initialScrollDoneRef.current) {
+      if (messages.length === 0) return;
+      initialScrollDoneRef.current = true;
+      const jump = () => bottomRef.current?.scrollIntoView({ behavior: 'auto', block: 'end' });
+      jump();
+      [60, 180, 400, 800].forEach(ms => window.setTimeout(jump, ms));
+      return;
+    }
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages.length, loading]);
 

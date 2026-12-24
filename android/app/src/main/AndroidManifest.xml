@@ -93,6 +93,10 @@
             android:foregroundServiceType="remoteMessaging" />
 
         <receiver
+            android:name=".KeepAliveDismissReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".KeepAliveBootReceiver"
             android:exported="true">
             <intent-filter>

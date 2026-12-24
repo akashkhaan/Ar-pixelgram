@@ -81,6 +81,8 @@ interface ConversationItem {
   profile: Profile;
   lastMessage: Message | null;
   unreadCount: number;
+  /** Aakhri message ka sirf time (text nahi) — cache se bhi sahi kram turant dikhe. */
+  lastAt?: string | null;
 }
 
 type InboxCache = { conversations: ConversationItem[]; groups: Awaited<ReturnType<typeof getMyGroups>> };
@@ -97,6 +99,8 @@ const ChatListPage: React.FC = () => {
   // Pichhli baar ka inbox turant dikhao; naya data peeche se aakar badal deta hai.
   const [cachedInbox] = useState(() => readScreenCache<InboxCache>(user ? `chats:${user.id}` : null));
   const [conversations, setConversations] = useState<ConversationItem[]>(cachedInbox?.conversations ?? []);
+  const conversationsRef = useRef<ConversationItem[]>(conversations);
+  conversationsRef.current = conversations;
   // Maine kin ko block kiya hai (long-press menu me Block/Unblock ke liye)
   const [blockedIds, setBlockedIds] = useState<Set<string>>(new Set());
   // Jinhone mujhe block kiya — unka naam mere phone par "Pixelgram User"
@@ -296,11 +300,14 @@ const ChatListPage: React.FC = () => {
       setAllContacts(combined);
 
       // Naam turant dikhao; aakhri message peeche se aakar jud jaata hai.
+      const knownTimes = conversationsRef.current.some(c => c.lastAt || c.lastMessage);
       setConversations(prev => {
         const byId = new Map(prev.map(c => [c.profile.id, c]));
         return combined.map(p => byId.get(p.id) ?? { profile: p, lastMessage: null, unreadCount: 0 });
       });
-      setLoading(false);
+      // Pehli baar (koi time pata nahi): list tab dikhao jab sahi kram ban jaye,
+      // warna pehle group upar aur baad me chats neeche-upar kudte the.
+      if (knownTimes) setLoading(false);
 
       // Load last message and unread count for each profile
       const convs: ConversationItem[] = await Promise.all(
@@ -320,7 +327,7 @@ const ChatListPage: React.FC = () => {
           } catch {
             /* ignore individual errors */
           }
-          return { profile: p, lastMessage, unreadCount };
+          return { profile: p, lastMessage, unreadCount, lastAt: lastMessage?.created_at ?? null };
         })
       );
 
@@ -339,7 +346,7 @@ const ChatListPage: React.FC = () => {
       writeScreenCache<InboxCache>(
         `chats:${user.id}`,
         { conversations: convs, groups: groupList },
-        { conversations: convs.map(c => ({ ...c, lastMessage: null })), groups: groupList },
+        { conversations: convs.map(c => ({ ...c, lastMessage: null, lastAt: c.lastMessage?.created_at ?? c.lastAt ?? null })), groups: groupList },
       );
 
       setLoading(false);
@@ -772,11 +779,12 @@ const ChatListPage: React.FC = () => {
     if (chatFilter !== "all" || searchQuery) return dms;
     const time = (r: InboxRow) => {
       if (r.kind === "dm") {
-        const raw = r.conv.lastMessage?.created_at;
-        const t = raw ? new Date(raw).getTime() : NaN;
-        return Number.isFinite(t) ? t : -Infinity;
+        const ts = [r.conv.lastMessage?.created_at, r.conv.lastAt]
+          .map((raw) => (raw ? new Date(raw).getTime() : NaN))
+          .filter((t) => Number.isFinite(t));
+        return ts.length ? Math.max(...ts) : -Infinity;
       }
-      const times = [groupLastAt[r.group.id], r.group.updated_at, r.group.created_at]
+      const times = [groupLastAt[r.group.id], groupPreview[r.group.id]?.createdAt, r.group.updated_at, r.group.created_at]
         .map((raw) => (raw ? new Date(raw).getTime() : NaN))
         .filter((t) => Number.isFinite(t));
       return times.length ? Math.max(...times) : -Infinity;
@@ -786,7 +794,7 @@ const ChatListPage: React.FC = () => {
       .map((r, i) => ({ r, i, t: time(r) }))
       .sort((a, b) => (b.t === a.t ? a.i - b.i : b.t - a.t))
       .map((x) => x.r);
-  }, [chatFilter, unreadConversations, filteredConversations, filteredGroups, searchQuery, groupLastAt]);
+  }, [chatFilter, unreadConversations, filteredConversations, filteredGroups, searchQuery, groupLastAt, groupPreview]);
 
   const renderGroupRow = ({ group }: { group: (typeof filteredGroups)[number]["group"] }) => {
     const activeCall = activeGroupCalls[group.id];
