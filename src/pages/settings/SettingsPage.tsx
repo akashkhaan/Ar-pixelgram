@@ -2,7 +2,7 @@ import WalletSwitchSheet from '@/components/profile/WalletSwitchSheet';
 import { logInToAnotherAccount } from '@/lib/savedAccounts';
 import InstagramIcon from "@/components/icons/InstagramIcon";
 import YoutubeIcon from "@/components/icons/YoutubeIcon";
-import { ArrowLeft, AtSign, BadgeCheck, Sparkles, ChevronDown, ChevronRight, Flag, UserPlus, Globe, KeyRound, LayoutDashboard, Loader2, LogOut, Moon, Music2, Trash2 } from 'lucide-react';
+import { ArrowLeft, AtSign, BadgeCheck, Sparkles, ChevronDown, ChevronRight, Flag, UserPlus, Globe, KeyRound, LayoutDashboard, Loader2, LogOut, Moon, Music2, Trash2, Coins } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -14,6 +14,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/contexts/AuthContext';
 import useGoBack from '@/hooks/use-go-back';
 import { getMyVerificationRequest, submitVerificationRequest } from '@/services/api';
+import { BLUE_TICK_COINS, getMyLatestCoinRequest, getWallet, requestBlueTickWithCoins, type CoinVerificationRequest } from '@/services/games';
 import type { VerificationRequest } from '@/types/types';
 import ReportProblemSection from './ReportProblemSection';
 
@@ -30,12 +31,20 @@ const SettingsPage: React.FC = () => {
   const [showSwitchModal, setShowSwitchModal] = useState(false);
   const [ownerOpen, setOwnerOpen] = useState(false);
   const [verificationRequest, setVerificationRequest] = useState<VerificationRequest | null>(null);
+  // Games ke coins se Blue Tick (likh kar wali request se alag)
+  const [gameCoins, setGameCoins] = useState<number | null>(null);
+  const [coinRequest, setCoinRequest] = useState<CoinVerificationRequest | null>(null);
+  const [coinBusy, setCoinBusy] = useState(false);
   const [verifyReason, setVerifyReason] = useState('');
   const [loading, setLoading] = useState(false);
   const [now, setNow] = useState(Date.now());
 
   useEffect(() => {
     if (user) getMyVerificationRequest(user.id).then(setVerificationRequest);
+    if (user) {
+      getWallet().then(w => setGameCoins(w.coins)).catch(() => {});
+      getMyLatestCoinRequest(user.id).then(setCoinRequest).catch(() => {});
+    }
   }, [user]);
 
   // Live timer for real-time countdown
@@ -155,6 +164,54 @@ const SettingsPage: React.FC = () => {
     navigate('/login');
   };
 
+  const handleCoinTick = async () => {
+    if (!user) return;
+    setCoinBusy(true);
+    try {
+      const r = await requestBlueTickWithCoins();
+      setGameCoins(r.coins);
+      setCoinRequest(await getMyLatestCoinRequest(user.id));
+      toast.success('5000 coins se Blue Tick request bhej di!');
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setCoinBusy(false);
+    }
+  };
+
+  const coinTickCard = !isVerifiedActive ? (
+    <div className="rounded-xl border border-amber-300/60 dark:border-amber-700/50 bg-amber-50 dark:bg-amber-900/15 p-4 space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 font-semibold text-sm text-foreground">
+          <Coins className="w-4 h-4 text-amber-500" /> Coins se Blue Tick
+        </div>
+        <span className="text-sm font-black text-amber-600 dark:text-amber-400 tabular-nums">
+          {gameCoins === null ? '…' : gameCoins.toLocaleString('en-IN')} / {BLUE_TICK_COINS.toLocaleString('en-IN')}
+        </span>
+      </div>
+      {coinRequest?.status === 'pending' ? (
+        <p className="text-sm text-muted-foreground">Aapki 5000 coins wali request review me hai ⏳</p>
+      ) : (
+        <>
+          {coinRequest?.status === 'rejected' && (
+            <p className="text-xs text-red-600 dark:text-red-400">Pichli coins request reject hui, coins wapas mil gaye.</p>
+          )}
+          <Button
+            className="w-full h-11 font-semibold bg-amber-500 hover:bg-amber-600 text-black"
+            disabled={coinBusy || gameCoins === null || gameCoins < BLUE_TICK_COINS}
+            onClick={handleCoinTick}
+          >
+            {coinBusy ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <BadgeCheck className="w-4 h-4 mr-2" />}
+            Review Blue Tick · 5000 coins
+          </Button>
+          <button type="button" onClick={() => navigate('/games')} className="w-full text-xs font-semibold text-amber-700 dark:text-amber-400">
+            Coins kamane ke liye Games khelo →
+          </button>
+        </>
+      )}
+    </div>
+  ) : null;
+
   const handleSubmitVerification = async () => {
     if (!verifyReason.trim()) { toast.error('Please explain why you should be verified'); return; }
     setLoading(true);
@@ -221,6 +278,8 @@ const SettingsPage: React.FC = () => {
           </button>
           <h2 className="text-xl font-bold text-foreground mb-2">Verification Request</h2>
           <p className="text-sm text-muted-foreground mb-5 text-pretty">Get a blue checkmark to show your account is authentic.</p>
+
+          {coinTickCard && <div className="mb-5">{coinTickCard}</div>}
 
           {isVerifiedActive ? (
             <div className="flex flex-col items-center py-12 text-center">

@@ -1,7 +1,7 @@
 import BottomNav from "@/components/layouts/BottomNav";
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Home, Video, BookOpen, MessageCircle, User, Bell, Globe } from 'lucide-react';
+import { Home, Video, BookOpen, MessageCircle, User, Bell, Globe, Gamepad2 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useUnreadNotifications } from '@/hooks/useUnreadNotifications';
@@ -94,6 +94,10 @@ const MobileLayout: React.FC<MobileLayoutProps> = ({ children, hideNav = false, 
 
         <div className="flex items-center justify-end gap-2 flex-1 min-w-0">
           {headerAction && <div className="flex-1 min-w-0 flex justify-end">{headerAction}</div>}
+          {/* Games (sirf coins) — notification ke bagal me */}
+          <Link to="/games" aria-label="Games" className="relative w-9 h-9 shrink-0 flex items-center justify-center rounded-full hover:bg-muted/60 transition-colors">
+            <Gamepad2 className="w-5 h-5 text-foreground" />
+          </Link>
           {/* Notifications */}
           <Link to="/notifications" className="relative w-9 h-9 shrink-0 flex items-center justify-center rounded-full hover:bg-muted/60 transition-colors">
             <Bell className="w-5 h-5 text-foreground" />

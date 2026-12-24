@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, Users, FileImage, ShieldCheck, Flag,
-  Megaphone, BarChart3, Globe2, KeyRound, LogOut, Menu, X, ChevronRight, Loader2, Wifi
+  Megaphone, BarChart3, Globe2, KeyRound, LogOut, Menu, X, ChevronRight, Loader2, Wifi, Coins
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { cn } from '@/lib/utils';
@@ -13,6 +13,7 @@ const adminNavItems = [
   { path: '/admin/users', icon: Users, label: 'User Management' },
   { path: '/admin/content', icon: FileImage, label: 'Content Moderation' },
   { path: '/admin/verification', icon: ShieldCheck, label: 'Verification Requests' },
+  { path: '/admin/coin-verification', icon: Coins, label: 'Coins Blue Tick Requests' },
   { path: '/admin/reports', icon: Flag, label: 'Reports' },
   { path: '/admin/broadcast', icon: Megaphone, label: 'Broadcast' },
   { path: '/admin/analytics', icon: BarChart3, label: 'Analytics' },

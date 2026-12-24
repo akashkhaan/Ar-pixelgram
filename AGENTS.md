@@ -42,3 +42,5 @@
 - Story uploads show progress only in StoryUploadBubbles beside the story plus; animate toward reported progress and allow 100 only after publishing succeeds, so fast uploads remain visible without delaying the upload. Other upload kinds retain their floating banner.
 
 - Keep video presentation refinements scoped to pgv styles and list spacing; preserve existing playback, action handlers and assistant behavior.
+
+- Pixelgram Games use coins only: no real money in or out. All results and coin balances are decided server-side in Supabase RPCs (game_* functions); 5000 coins buy a Blue Tick request in coin_verification_requests, reviewed in its own admin page separate from written verification requests, with a refund on reject.

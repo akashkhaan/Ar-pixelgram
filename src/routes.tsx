@@ -87,6 +87,8 @@ const AdminDashboard = safeLazy(() => import('./pages/admin/AdminDashboard'));
 const AdminUsers = safeLazy(() => import('./pages/admin/AdminUsers'));
 const AdminContent = safeLazy(() => import('./pages/admin/AdminContent'));
 const AdminVerification = safeLazy(() => import('./pages/admin/AdminVerification'));
+const AdminCoinVerification = safeLazy(() => import('./pages/admin/AdminCoinVerification'));
+const GamesPage = safeLazy(() => import('./pages/games/GamesPage'));
 const AdminReports = safeLazy(() => import('./pages/admin/AdminReports'));
 const AdminBroadcast = safeLazy(() => import('./pages/admin/AdminBroadcast'));
 const AdminAnalytics = safeLazy(() => import('./pages/admin/AdminAnalytics'));
@@ -139,6 +141,7 @@ export const routes: RouteConfig[] = [
   { name: 'Messages Group Chat', path: '/messages/group/:groupId', element: <GroupChatPage /> },
   { name: 'Join Group', path: '/group/join/:inviteToken', element: <GroupJoinPage /> },
   { name: 'Notifications', path: '/notifications', element: <NotificationsPage /> },
+  { name: 'Games', path: '/games', element: <GamesPage /> },
   { name: 'Profile', path: '/profile', element: <ProfilePage /> },
   { name: 'User Profile', path: '/profile/:userId', element: <ProfilePage /> },
   { name: 'Profile Facebook URL', path: '/profile.php', element: <ProfilePage /> },
@@ -159,6 +162,7 @@ export const routes: RouteConfig[] = [
   { name: 'Admin Users', path: '/admin/users', element: <AdminUsers /> },
   { name: 'Admin Content', path: '/admin/content', element: <AdminContent /> },
   { name: 'Admin Verification', path: '/admin/verification', element: <AdminVerification /> },
+  { name: 'Admin Coin Verification', path: '/admin/coin-verification', element: <AdminCoinVerification /> },
   { name: 'Admin Reports', path: '/admin/reports', element: <AdminReports /> },
   { name: 'Admin Broadcast', path: '/admin/broadcast', element: <AdminBroadcast /> },
   { name: 'Admin Analytics', path: '/admin/analytics', element: <AdminAnalytics /> },
