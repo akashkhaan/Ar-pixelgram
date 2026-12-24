@@ -29,7 +29,8 @@ import {
   X,
 } from 'lucide-react';
 // चैट पेज — seen status, block/unblock, online status, avatar→profile click, Messenger settings & theme
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useChatBottomPin } from '@/hooks/useChatBottomPin';
 import ChatComposerInput from '@/components/chat/ChatComposerInput';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -338,6 +339,7 @@ const ChatPage: React.FC = () => {
   }, [receiverId]);
 
   const bottomRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const activeTheme = useMemo(
@@ -389,22 +391,28 @@ const ChatPage: React.FC = () => {
   useEffect(() => {
     if (receiverId && messagesLoaded) chatMemCache.set(receiverId, messages);
   }, [receiverId, messages, messagesLoaded]);
-  useLayoutEffect(() => {
+  const pinnedRef = useChatBottomPin(scrollRef, messagesLoaded && messages.length > 0, receiverId, [messages.length]);
+  useEffect(() => {
     if (!initialScrollDoneRef.current) {
-      if (messages.length === 0) return;
-      initialScrollDoneRef.current = true;
-      const jump = () => bottomRef.current?.scrollIntoView({ behavior: 'auto', block: 'end' });
-      jump();
-      // Photo/video ki height baad me aati hai: thodi der tak neeche hi tike raho.
-      [60, 180, 400, 800].forEach(ms => window.setTimeout(jump, ms));
+      // Pehla scroll useChatBottomPin karta hai (bina animation)
+      if (pinnedRef.current) initialScrollDoneRef.current = true;
       return;
     }
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const el = scrollRef.current;
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
   }, [messages, otherTyping]);
 
   const loadMessages = async () => {
     if (!user || !receiverId) return;
     const forId = receiverId;
+    // Pehli baar: pehle aakhri 30 message (jaldi), phir purane bhi.
+    if (!chatMemCache.has(forId)) {
+      const recent = await getMessages(user.id, forId, 30).catch(() => null);
+      if (recent && forId === receiverId && !chatMemCache.has(forId)) {
+        setMessages(recent);
+        setMessagesLoaded(true);
+      }
+    }
     const msgs = await getMessages(user.id, receiverId);
     if (forId !== receiverId) return;
     setMessages(msgs);
@@ -1010,11 +1018,13 @@ const ChatPage: React.FC = () => {
 
         {/* Messages Canvas */}
         <div
+          ref={scrollRef}
           className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3.5 pb-3 pt-[68px] space-y-2.5 relative bg-transparent"
         >
 
           {/* Messenger Hero Profile Section (from Screenshot 2) */}
-          {!searchQuery && (
+          {/* Messages aane se pehle profile wala hissa nahi — warna chat khaali dikhti thi */}
+          {!searchQuery && messagesLoaded && (
             <div className="flex flex-col items-center justify-center pt-8 pb-5 text-center select-none animate-in fade-in duration-300">
               <div className="relative mb-3">
                 {otherProfile?.avatar_url ? (

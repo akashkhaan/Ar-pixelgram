@@ -99,8 +99,6 @@ const ChatListPage: React.FC = () => {
   // Pichhli baar ka inbox turant dikhao; naya data peeche se aakar badal deta hai.
   const [cachedInbox] = useState(() => readScreenCache<InboxCache>(user ? `chats:${user.id}` : null));
   const [conversations, setConversations] = useState<ConversationItem[]>(cachedInbox?.conversations ?? []);
-  const conversationsRef = useRef<ConversationItem[]>(conversations);
-  conversationsRef.current = conversations;
   // Maine kin ko block kiya hai (long-press menu me Block/Unblock ke liye)
   const [blockedIds, setBlockedIds] = useState<Set<string>>(new Set());
   // Jinhone mujhe block kiya — unka naam mere phone par "Pixelgram User"
@@ -121,6 +119,12 @@ const ChatListPage: React.FC = () => {
   const pressStart = useRef<{ x: number; y: number } | null>(null);
   const longPressFired = useRef(false);
   const [loading, setLoading] = useState(!cachedInbox);
+  // Kram (kaun upar) pata hai ya nahi. Jab tak pata nahi, list nahi dikhate —
+  // warna pehle group upar aur phir chats kud ke upar aati hain.
+  const [orderReady, setOrderReady] = useState<boolean>(() => {
+    const convs = cachedInbox?.conversations ?? [];
+    return !!cachedInbox && (convs.length === 0 || convs.some(c => c.lastAt || c.lastMessage));
+  });
   const navType = useNavigationType();
   useEffect(() => {
     // Sirf back karke aaye ho tab purani jagah; naya khola to upar se
@@ -251,6 +255,44 @@ const ChatListPage: React.FC = () => {
         10000
       );
 
+      // Sirf time (text nahi) ek hi baar me: kis chat/group me aakhri baat kab hui.
+      // Isse list pehli hi baar sahi kram me dikhti hai, decrypt ka intezaar kiye bina.
+      const [dmTimes, groupTimes] = await withTimeout(Promise.all([
+        Promise.resolve(supabase
+          .from("messages")
+          .select("sender_id, receiver_id, created_at")
+          .or(`sender_id.eq.${user.id},receiver_id.eq.${user.id}`)
+          .order("created_at", { ascending: false })
+          .limit(1000))
+          .then(({ data }) => {
+            const m: Record<string, string> = {};
+            for (const r of (data || []) as { sender_id: string; receiver_id: string; created_at: string }[]) {
+              const other = r.sender_id === user.id ? r.receiver_id : r.sender_id;
+              if (other && !m[other]) m[other] = r.created_at;
+            }
+            return m;
+          })
+          .catch(() => ({} as Record<string, string>)),
+        Promise.all(groupList.map(({ group }) =>
+          Promise.resolve(supabase
+            .from("group_messages")
+            .select("created_at")
+            .eq("group_id", group.id)
+            .order("created_at", { ascending: false })
+            .limit(1)
+            .maybeSingle())
+            .then(({ data }) => [group.id, (data as { created_at?: string } | null)?.created_at] as const)
+            .catch(() => [group.id, undefined] as const)
+        )),
+      ]), 5000).catch(() => [{} as Record<string, string>, [] as (readonly [string, string | undefined])[]] as const);
+      setGroupLastAt((prev) => {
+        const next = { ...prev };
+        for (const [id, at] of groupTimes) {
+          if (at && (!next[id] || new Date(at).getTime() > new Date(next[id]).getTime())) next[id] = at;
+        }
+        return next;
+      });
+
       setBlockedIds(new Set<string>(blocked as string[]));
       void getBlockedByUserIds(user.id).then((ids) => setBlockedByIds(new Set(ids))).catch(() => {});
 
@@ -300,14 +342,16 @@ const ChatListPage: React.FC = () => {
       setAllContacts(combined);
 
       // Naam turant dikhao; aakhri message peeche se aakar jud jaata hai.
-      const knownTimes = conversationsRef.current.some(c => c.lastAt || c.lastMessage);
       setConversations(prev => {
         const byId = new Map(prev.map(c => [c.profile.id, c]));
-        return combined.map(p => byId.get(p.id) ?? { profile: p, lastMessage: null, unreadCount: 0 });
+        return combined.map(p => {
+          const old = byId.get(p.id) ?? { profile: p, lastMessage: null, unreadCount: 0 };
+          const at = dmTimes[p.user_id];
+          return at ? { ...old, profile: p, lastAt: at } : { ...old, profile: p };
+        });
       });
-      // Pehli baar (koi time pata nahi): list tab dikhao jab sahi kram ban jaye,
-      // warna pehle group upar aur baad me chats neeche-upar kudte the.
-      if (knownTimes) setLoading(false);
+      setOrderReady(true);
+      setLoading(false);
 
       // Load last message and unread count for each profile
       const convs: ConversationItem[] = await Promise.all(
@@ -327,7 +371,7 @@ const ChatListPage: React.FC = () => {
           } catch {
             /* ignore individual errors */
           }
-          return { profile: p, lastMessage, unreadCount, lastAt: lastMessage?.created_at ?? null };
+          return { profile: p, lastMessage, unreadCount, lastAt: lastMessage?.created_at ?? dmTimes[p.user_id] ?? null };
         })
       );
 
@@ -375,6 +419,7 @@ const ChatListPage: React.FC = () => {
     } catch {
       /* ignore */
     } finally {
+      setOrderReady(true);
       setLoading(false);
     }
   }, [user, loadNotes]);
@@ -784,9 +829,12 @@ const ChatListPage: React.FC = () => {
           .filter((t) => Number.isFinite(t));
         return ts.length ? Math.max(...ts) : -Infinity;
       }
-      const times = [groupLastAt[r.group.id], groupPreview[r.group.id]?.createdAt, r.group.updated_at, r.group.created_at]
+      const toMs = (list: (string | null | undefined)[]) => list
         .map((raw) => (raw ? new Date(raw).getTime() : NaN))
         .filter((t) => Number.isFinite(t));
+      // Group ka kram uske aakhri message se; message na ho tabhi bante waqt ka time.
+      const msgTimes = toMs([groupLastAt[r.group.id], groupPreview[r.group.id]?.createdAt]);
+      const times = msgTimes.length ? msgTimes : toMs([r.group.created_at]);
       return times.length ? Math.max(...times) : -Infinity;
     };
     const rows: InboxRow[] = [...dms, ...filteredGroups.map(({ group }) => ({ kind: "group" as const, group }))];
@@ -1799,7 +1847,7 @@ const ChatListPage: React.FC = () => {
               ) : (
                 /* ALL & UNREAD VIEW */
                 <div>
-                  {loading && filteredConversations.length === 0 ? (
+                  {(loading && filteredConversations.length === 0) || (!orderReady && chatFilter === "all" && !searchQuery) ? (
                     <div className="flex flex-col items-center justify-center py-20 gap-3">
                       <div className="w-9 h-9 rounded-full border-3 border-[#FF3D7F]/30 border-t-[#FF3D7F] animate-spin" />
                       <span className="text-xs text-muted-foreground dark:text-[#A99FD2] font-medium">Loading messages...</span>

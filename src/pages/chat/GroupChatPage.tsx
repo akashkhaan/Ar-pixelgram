@@ -25,7 +25,8 @@ import {
   Video,
   X,
 } from 'lucide-react';
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useChatBottomPin } from '@/hooks/useChatBottomPin';
 import ChatComposerInput from '@/components/chat/ChatComposerInput';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -306,6 +307,7 @@ const GroupChatPage: React.FC = () => {
   };
 
   const bottomRef = useRef<HTMLDivElement>(null);
+  const groupMsgsRef = useRef<HTMLDivElement>(null);
   const callPanelRef = useRef<GroupCallPanelHandle>(null);
   const groupCall = useGroupCall();
 
@@ -508,16 +510,14 @@ const GroupChatPage: React.FC = () => {
   // Auto-scroll on new messages. Group khulte hi pehli baar seedha neeche
   // (bina animation, paint se pehle) — upar dikha ke phir neeche kudna nahi.
   const initialScrollDoneRef = useRef(false);
-  useLayoutEffect(() => {
+  const pinnedRef = useChatBottomPin(groupMsgsRef, messages.length > 0, groupId, [messages.length]);
+  useEffect(() => {
     if (!initialScrollDoneRef.current) {
-      if (messages.length === 0) return;
-      initialScrollDoneRef.current = true;
-      const jump = () => bottomRef.current?.scrollIntoView({ behavior: 'auto', block: 'end' });
-      jump();
-      [60, 180, 400, 800].forEach(ms => window.setTimeout(jump, ms));
+      if (pinnedRef.current) initialScrollDoneRef.current = true;
       return;
     }
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const el = groupMsgsRef.current;
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
   }, [messages.length, loading]);
 
   // Auto-join call if navigated with autoJoin=1
@@ -1180,6 +1180,7 @@ const GroupChatPage: React.FC = () => {
         {/* MESSAGES LIST */}
         <div
           id="group-msgs"
+          ref={groupMsgsRef}
           className="bg-transparent"
         >
           <div className="tm">
