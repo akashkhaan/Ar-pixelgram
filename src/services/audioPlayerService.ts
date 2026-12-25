@@ -71,13 +71,11 @@ class AudioPlayerService {
     });
 
     this.audio.addEventListener('error', (e) => {
-      console.warn('Audio playback error, attempting next:', e);
+      // Jo gaana tap kiya wahi rahe — error par apne aap dusra gaana mat chalao
+      console.warn('Audio playback error:', e);
+      if (!this.audio || !this.audio.getAttribute('src')) return;
       this.state.isPlaying = false;
       this.notify();
-      // Try next track after brief pause if available
-      if (this.state.queue.length > 1) {
-        setTimeout(() => this.playNext(true), 800);
-      }
     });
   }
 

@@ -86,7 +86,16 @@ const MusicPickerSheet: React.FC<Props> = ({ open, onClose, onSelect, preload = 
   const [tab, setTab] = useState<Tab>('foryou');
   const [query, setQuery] = useState('');
   const [tracks, setTracks] = useState<MusicTrack[]>([]);
-  const [trendingTracks, setTrendingTracks] = useState<MusicTrack[]>([]);
+  const [trendingTracks, setTrendingTracks] = useState<MusicTrack[]>(() => {
+    try {
+      const raw = localStorage.getItem('pg_trending_music_v1');
+      const list = raw ? JSON.parse(raw) : [];
+      return Array.isArray(list) ? list : [];
+    } catch {
+      return [];
+    }
+  });
+  const [trendingLoading, setTrendingLoading] = useState(false);
   const [saved, setSaved] = useState<MusicTrack[]>([]);
   const [realReelCounts, setRealReelCounts] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(false);
@@ -153,15 +162,29 @@ const MusicPickerSheet: React.FC<Props> = ({ open, onClose, onSelect, preload = 
   useEffect(() => {
     if (!warm) return;
     const ac = new AbortController();
-    getTrendingMusic(ac.signal, locale).then((list) => {
-      if (!ac.signal.aborted) {
-        setTrendingTracks(list);
-        if (!query.trim()) {
-          setTracks(list);
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    // Network/server ek baar fail ho to khali "unavailable" na dikhe — 3 baar try karo
+    const load = (attempt: number) => {
+      setTrendingLoading(true);
+      getTrendingMusic(ac.signal, locale).then((list) => {
+        if (ac.signal.aborted) return;
+        if (list.length > 0) {
+          setTrendingTracks(list);
+          if (!query.trim()) setTracks(list);
+          try { localStorage.setItem('pg_trending_music_v1', JSON.stringify(list.slice(0, 80))); } catch {}
+          setTrendingLoading(false);
+        } else if (attempt < 3) {
+          retryTimer = setTimeout(() => load(attempt + 1), 1500 * attempt);
+        } else {
+          setTrendingLoading(false);
         }
-      }
-    });
-    return () => ac.abort();
+      });
+    };
+    load(1);
+    return () => {
+      ac.abort();
+      if (retryTimer) clearTimeout(retryTimer);
+    };
   }, [warm, locale]);
 
   // Debounced search (unlimited results from A to Z)
@@ -324,7 +347,7 @@ const MusicPickerSheet: React.FC<Props> = ({ open, onClose, onSelect, preload = 
   } else if (tab === 'trending') {
     displayList = trendingTracks;
   } else {
-    displayList = tracks;
+    displayList = tracks.length ? tracks : trendingTracks;
   }
 
   const featured = trendingTracks.slice(0, 5);
@@ -527,7 +550,7 @@ const MusicPickerSheet: React.FC<Props> = ({ open, onClose, onSelect, preload = 
         )}
 
         {/* Loading Spinner */}
-        {loading && (
+        {(loading || (trendingLoading && !query.trim() && displayList.length === 0)) && (
           <div className="flex flex-col items-center justify-center py-12 gap-2">
             <Loader2 className="w-6 h-6 animate-spin text-primary" />
             <p className="text-xs text-white/50">Loading songs…</p>
@@ -535,7 +558,7 @@ const MusicPickerSheet: React.FC<Props> = ({ open, onClose, onSelect, preload = 
         )}
 
         {/* Empty State */}
-        {!loading && displayList.length === 0 && (
+        {!loading && !(trendingLoading && !query.trim()) && displayList.length === 0 && (
           <div className="flex flex-col items-center justify-center py-16 gap-3 text-center px-6">
             <div className="w-12 h-12 rounded-full bg-white/10 flex items-center justify-center">
               <Music2 className="w-6 h-6 text-white/50" />

@@ -530,14 +530,28 @@ function mapSaavnTracks(items: any[]): MusicTrack[] {
   return out;
 }
 
+const DEFAULT_MUSIC_API = 'https://ar-pixelgram-music-api.onrender.com';
+
+/** Ek source atka ho to der tak na ruke — kuch second baad agla source try ho. */
+function timeoutSignal(signal: AbortSignal | undefined, ms: number): AbortSignal {
+  const ac = new AbortController();
+  const t = setTimeout(() => ac.abort(), ms);
+  if (signal) {
+    if (signal.aborted) ac.abort();
+    else signal.addEventListener('abort', () => ac.abort(), { once: true });
+  }
+  ac.signal.addEventListener('abort', () => clearTimeout(t), { once: true });
+  return ac.signal;
+}
+
 async function fetchSaavn(query: string, signal?: AbortSignal): Promise<MusicTrack[]> {
   const q = query.trim();
   if (!q) return [];
 
   // Strategy 1: Dedicated backend (Render) or serverless API route (Vercel).
   try {
-    const apiBase = (import.meta.env.VITE_MUSIC_API_URL || '').replace(/\/+$/, '');
-    const res = await fetch(`${apiBase}/api/music-search?q=${encodeURIComponent(q)}`, { signal });
+    const apiBase = (import.meta.env.VITE_MUSIC_API_URL || DEFAULT_MUSIC_API).replace(/\/+$/, '');
+    const res = await fetch(`${apiBase}/api/music-search?q=${encodeURIComponent(q)}`, { signal: timeoutSignal(signal, 7000) });
     if (res.ok) {
       const json = (await res.json()) as any;
       if (Array.isArray(json?.results) && json.results.length > 0) {
@@ -557,6 +571,8 @@ async function fetchSaavn(query: string, signal?: AbortSignal): Promise<MusicTra
       const capRes = await CapacitorHttp.get({
         url: saavnUrl,
         headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
+        connectTimeout: 7000,
+        readTimeout: 7000,
       });
       if (capRes.status === 200) {
         const data = typeof capRes.data === 'string' ? JSON.parse(capRes.data) : capRes.data;
@@ -570,7 +586,7 @@ async function fetchSaavn(query: string, signal?: AbortSignal): Promise<MusicTra
   try {
     const publicApiUrl = new URL('https://saavn.sumit.co/api/search/songs');
     publicApiUrl.searchParams.set('query', q);
-    const res = await fetch(publicApiUrl.toString(), { signal });
+    const res = await fetch(publicApiUrl.toString(), { signal: timeoutSignal(signal, 7000) });
     if (res.ok) {
       const json = (await res.json()) as any;
       const tracks = mapSaavnTracks(json?.data?.results || json?.results || []);
@@ -606,7 +622,7 @@ async function itunes(
   });
   if (countryCode) params.set('country', countryCode);
   const url = ITUNES + '?' + params.toString();
-  const res = await fetch(url, { signal });
+  const res = await fetch(url, { signal: timeoutSignal(signal, 8000) });
   if (!res.ok) return [];
   const json = (await res.json()) as { results?: ItunesResult[] };
   return mapTracks(json.results || []);
