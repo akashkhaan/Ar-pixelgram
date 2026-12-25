@@ -33,7 +33,7 @@ import {
   type MusicTrack,
 } from '@/services/music';
 import { getSavedSongs, saveSong, unsaveSong } from '@/services/savedSongs';
-import { hasFullAudio } from '@/services/musicAvailability';
+import { hasFullAudio, preferFullSongs } from '@/services/musicAvailability';
 import { toast } from 'sonner';
 import { useAudioPlayer } from '@/hooks/useAudioPlayer';
 import { audioPlayerService } from '@/services/audioPlayerService';
@@ -90,7 +90,7 @@ const MusicPickerSheet: React.FC<Props> = ({ open, onClose, onSelect, preload = 
     try {
       const raw = localStorage.getItem('pg_trending_music_v1');
       const list = raw ? JSON.parse(raw) : [];
-      return Array.isArray(list) ? list : [];
+      return Array.isArray(list) ? preferFullSongs(list) : [];
     } catch {
       return [];
     }

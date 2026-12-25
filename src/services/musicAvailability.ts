@@ -33,6 +33,12 @@ export function mergeMusicTracks<T extends AvailableTrack>(tracks: T[]): T[] {
     });
 }
 
+/** Full gaane mile hon to 30 second wale preview list me na dikhe; sirf tab dikhe jab koi full gaana na mile. */
+export function preferFullSongs<T extends AvailableTrack>(tracks: T[]): T[] {
+  const full = tracks.filter(hasFullAudio);
+  return full.length > 0 ? full : tracks;
+}
+
 export function playableDurationSeconds(track: AvailableTrack): number {
   return Number.isFinite(track.durationMs) && track.durationMs > 0 ? track.durationMs / 1000 : 30;
 }

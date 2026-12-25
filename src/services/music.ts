@@ -1,7 +1,7 @@
 import CryptoJS from 'crypto-js';
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { supabase } from '@/db/supabase';
-import { mergeMusicTracks } from './musicAvailability';
+import { mergeMusicTracks, preferFullSongs } from './musicAvailability';
 // ===================== MUSIC (Songs for Stories, Reels & Posts) =====================
 // Full-length Saavn tracks plus short iTunes previews for catalog fallback.
 // The Render music API proxies Saavn because the upstream endpoint does not allow browser CORS.
@@ -647,7 +647,7 @@ export async function searchMusic(
       itunes(q, 60, signal, country).catch(() => [] as MusicTrack[]),
     ]);
 
-    return mergeMusicTracks([...saavnResults, ...itunesGlobal, ...itunesCountry]);
+    return preferFullSongs(mergeMusicTracks([...saavnResults, ...itunesGlobal, ...itunesCountry]));
   } catch {
     return [];
   }
@@ -673,7 +673,7 @@ export async function getTrendingMusic(signal?: AbortSignal, locale?: MusicLocal
       Promise.all(terms.slice(0, 3).map((term) => itunes(term, 20, signal, loc.countryCode).catch(() => [] as MusicTrack[]))),
     ]);
 
-    return mergeMusicTracks([...saavnLists.flat(), ...itunesLists.flat()]);
+    return preferFullSongs(mergeMusicTracks([...saavnLists.flat(), ...itunesLists.flat()]));
   } catch {
     return [];
   }
