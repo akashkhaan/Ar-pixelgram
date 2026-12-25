@@ -48,8 +48,9 @@ public class AppUpdatePlugin extends Plugin {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setInstanceFollowRedirects(true);
         c.setUseCaches(false);
-        c.setConnectTimeout(15000);
-        c.setReadTimeout(30000);
+        // Chhota timeout: server atka ho to jaldi dusre link pe switch ho
+        c.setConnectTimeout(8000);
+        c.setReadTimeout(10000);
         c.setRequestProperty("Cache-Control", "no-cache");
         return c;
     }
@@ -100,9 +101,10 @@ public class AppUpdatePlugin extends Plugin {
         final String requested = call.getString("url", "");
         final String expectedSha = call.getString("sha256", "");
         // Sirf apne updates repo se hi APK lo, warna purana "latest" release
+        final String releaseUrl = RELEASE_BASE + "ar-pixelgram.apk?t=" + System.currentTimeMillis();
         final String apkUrl = requested != null && requested.startsWith(UPDATES_APK_PREFIX) && requested.endsWith(".apk")
             ? requested
-            : RELEASE_BASE + "ar-pixelgram.apk?t=" + System.currentTimeMillis();
+            : releaseUrl;
         downloading = true;
         io.execute(() -> {
             HttpURLConnection c = null;
@@ -114,31 +116,55 @@ public class AppUpdatePlugin extends Plugin {
                     f.delete();
                 File apk = new File(dir, "ar-pixelgram-update.apk");
 
-                c = open(apkUrl);
-                int code = c.getResponseCode();
-                if (code != 200) throw new IllegalStateException("Download failed (HTTP " + code + ")");
-                long total = c.getContentLengthLong();
-                long done = 0; int lastPct = -1;
-                MessageDigest digest = MessageDigest.getInstance("SHA-256");
-                try (InputStream in = c.getInputStream(); FileOutputStream out = new FileOutputStream(apk)) {
-                    byte[] buf = new byte[64 * 1024]; int n;
-                    while ((n = in.read(buf)) > 0) {
-                        out.write(buf, 0, n);
-                        digest.update(buf, 0, n);
-                        done += n;
-                        int pct = total > 0 ? (int) (done * 100 / total) : -1;
-                        if (pct != lastPct) {
-                            lastPct = pct;
-                            JSObject p = new JSObject();
-                            p.put("percent", pct);
-                            p.put("downloaded", done);
-                            p.put("total", total);
-                            notifyListeners("progress", p);
+                // Pehle updates repo, atke / fail ho to GitHub release (same APK) se
+                String[] sources = apkUrl.equals(releaseUrl)
+                    ? new String[] { releaseUrl }
+                    : new String[] { apkUrl, releaseUrl };
+                MessageDigest digest = null;
+                Exception lastErr = null;
+                boolean ok = false;
+                boolean fromPrimary = true;
+                for (String src : sources) {
+                    fromPrimary = src.equals(sources[0]);
+                    if (c != null) { c.disconnect(); c = null; }
+                    try {
+                        digest = MessageDigest.getInstance("SHA-256");
+                        c = open(src);
+                        int code = c.getResponseCode();
+                        if (code != 200) throw new IllegalStateException("Download failed (HTTP " + code + ")");
+                        long total = c.getContentLengthLong();
+                        long done = 0; int lastPct = -1;
+                        try (InputStream in = c.getInputStream(); FileOutputStream out = new FileOutputStream(apk, false)) {
+                            byte[] buf = new byte[64 * 1024]; int n;
+                            while ((n = in.read(buf)) > 0) {
+                                out.write(buf, 0, n);
+                                digest.update(buf, 0, n);
+                                done += n;
+                                int pct = total > 0 ? (int) (done * 100 / total) : -1;
+                                if (pct != lastPct) {
+                                    lastPct = pct;
+                                    JSObject p = new JSObject();
+                                    p.put("percent", pct);
+                                    p.put("downloaded", done);
+                                    p.put("total", total);
+                                    notifyListeners("progress", p);
+                                }
+                            }
                         }
+                        if (total > 0 && done != total) throw new IllegalStateException("Download incomplete");
+                        ok = true;
+                        break;
+                    } catch (Exception e) {
+                        lastErr = e;
+                        JSObject p = new JSObject();
+                        p.put("percent", 0);
+                        p.put("downloaded", 0);
+                        p.put("total", 0);
+                        notifyListeners("progress", p);
                     }
                 }
-                if (total > 0 && done != total) throw new IllegalStateException("Download incomplete");
-                if (expectedSha != null && expectedSha.length() == 64) {
+                if (!ok) throw lastErr != null ? lastErr : new IllegalStateException("Update failed");
+                if (fromPrimary && digest != null && expectedSha != null && expectedSha.length() == 64) {
                     StringBuilder hex = new StringBuilder();
                     for (byte b : digest.digest()) hex.append(String.format("%02x", b));
                     if (!hex.toString().equalsIgnoreCase(expectedSha))
