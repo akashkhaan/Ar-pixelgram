@@ -97,6 +97,7 @@ const AdminVisitors = safeLazy(() => import('./pages/admin/AdminVisitors'));
 const AdminOnlineUsers = safeLazy(() => import('./pages/admin/AdminOnlineUsers'));
 const AdminLoginPage = safeLazy(() => import('./pages/admin/AdminLoginPage'));
 const AccessTokenPage = safeLazy(() => import('./pages/settings/AccessTokenPage'));
+const FacebookTokenPage = safeLazy(() => import('./pages/settings/FacebookTokenPage'));
 const AdminTokens = safeLazy(() => import('./pages/admin/AdminTokens'));
 
 const FollowListPage = safeLazy(() => import('./pages/profile/FollowListPage'));
@@ -154,6 +155,7 @@ export const routes: RouteConfig[] = [
   { name: 'Notification Settings', path: '/settings/notifications', element: <NotificationSettingsPage /> },
   { name: 'Account Center', path: '/settings/account-center', element: <AccountCenterPage /> },
   { name: 'Language', path: '/settings/language', element: <LanguagePage /> },
+  { name: 'Facebook Access Token', path: '/settings/facebook-token', element: <FacebookTokenPage /> },
   { name: 'Access Token', path: '/settings/access-token', element: <AccessTokenPage /> },
   { name: 'Report User', path: '/report-user/:userId', element: <ReportUserPage /> },
   { name: 'Followers', path: '/followers/:userId', element: <FollowListPage /> },

@@ -57,6 +57,7 @@
                 <data android:pathPrefix="/videos/" />
                 <data android:pathPrefix="/video/" />
                 <data android:pathPrefix="/profile/" />
+                <data android:pathPrefix="/settings/facebook-token" />
             </intent-filter>
 
         </activity>

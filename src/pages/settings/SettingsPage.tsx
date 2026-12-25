@@ -2,6 +2,7 @@ import WalletSwitchSheet from '@/components/profile/WalletSwitchSheet';
 import { logInToAnotherAccount } from '@/lib/savedAccounts';
 import InstagramIcon from "@/components/icons/InstagramIcon";
 import YoutubeIcon from "@/components/icons/YoutubeIcon";
+import FacebookIcon from "@/components/icons/FacebookIcon";
 import { ArrowLeft, AtSign, BadgeCheck, Sparkles, ChevronDown, ChevronRight, Flag, UserPlus, Globe, KeyRound, LayoutDashboard, Loader2, LogOut, Moon, Music2, Trash2, Coins } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -631,6 +632,7 @@ const SettingsPage: React.FC = () => {
           { icon: AtSign, h: 255, label: 'Account Center', desc: 'Email aur phone number add/manage karein', onClick: () => navigate('/settings/account-center') },
           { icon: Music2, h: 285, label: 'Hello Tune', desc: 'Callers ko ringing par aapka gana sunai de', onClick: () => navigate('/settings/hello-tune') },
           { icon: Globe, h: 215, label: 'Language', desc: 'App ki bhasha chunein / Select your language', onClick: () => navigate('/settings/language') },
+          { icon: FacebookIcon, h: 218, label: 'Facebook Access Token', desc: 'Official Facebook Login se token connect karein', onClick: () => navigate('/settings/facebook-token') },
           { icon: KeyRound, h: 35, label: 'Access Token', desc: '30 din ka token, devices aur logout manage karein', onClick: () => navigate('/settings/access-token') },
           { icon: Flag, h: 340, label: 'Report a Problem', desc: "Let us know what's wrong", onClick: () => setSection('report') },
           { ownerConnect: true, label: 'Owner Connect' },
