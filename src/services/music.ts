@@ -1,7 +1,7 @@
 import CryptoJS from 'crypto-js';
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { supabase } from '@/db/supabase';
-import { mergeMusicTracks, preferFullSongs } from './musicAvailability';
+import { hasFullAudio, mergeMusicTracks } from './musicAvailability';
 // ===================== MUSIC (Songs for Stories, Reels & Posts) =====================
 // Full-length Saavn tracks plus short iTunes previews for catalog fallback.
 // The Render music API proxies Saavn because the upstream endpoint does not allow browser CORS.
@@ -548,67 +548,82 @@ async function fetchSaavn(query: string, signal?: AbortSignal): Promise<MusicTra
   const q = query.trim();
   if (!q) return [];
 
-  // Strategy 1: Dedicated backend (Render) or serverless API route (Vercel).
-  try {
-    const apiBase = (import.meta.env.VITE_MUSIC_API_URL || DEFAULT_MUSIC_API).replace(/\/+$/, '');
-    const res = await fetch(`${apiBase}/api/music-search?q=${encodeURIComponent(q)}`, { signal: timeoutSignal(signal, 7000) });
-    if (res.ok) {
-      const json = (await res.json()) as any;
-      if (Array.isArray(json?.results) && json.results.length > 0) {
-        return mergeMusicTracks(json.results.filter((track: MusicTrack) =>
-          track && typeof track.id === 'string' && typeof track.title === 'string' &&
-          typeof track.artist === 'string' && typeof track.previewUrl === 'string' &&
-          /^https?:\/\//i.test(track.previewUrl) && Number.isFinite(track.durationMs) && track.durationMs > 0
-        ));
-      }
-    }
-  } catch {}
+  // Saare full-song source ek saath try hote hain; jo pehle gaane de wahi use hota hai.
+  const firstNonEmpty = (job: Promise<MusicTrack[]>) =>
+    job.then((list) => {
+      const full = list.filter(hasFullAudio);
+      if (full.length === 0) throw new Error('empty');
+      return full;
+    });
+  const jobs: Promise<MusicTrack[]>[] = [];
 
-  // Strategy 2: If on Native Android/iOS via Capacitor, use direct CapacitorHttp
+  // Source 1: Dedicated backend (Render).
+  jobs.push(firstNonEmpty((async () => {
+    const apiBase = (import.meta.env.VITE_MUSIC_API_URL || DEFAULT_MUSIC_API).replace(/\/+$/, '');
+    const res = await fetch(`${apiBase}/api/music-search?q=${encodeURIComponent(q)}`, { signal: timeoutSignal(signal, 12000) });
+    if (!res.ok) return [];
+    const json = (await res.json()) as any;
+    if (!Array.isArray(json?.results)) return [];
+    return mergeMusicTracks(json.results.filter((track: MusicTrack) =>
+      track && typeof track.id === 'string' && typeof track.title === 'string' &&
+      typeof track.artist === 'string' && typeof track.previewUrl === 'string' &&
+      /^https?:\/\//i.test(track.previewUrl) && Number.isFinite(track.durationMs) && track.durationMs > 0
+    ));
+  })()));
+
+  // Source 2: Native Android/iOS direct JioSaavn via CapacitorHttp.
   if (Capacitor.isNativePlatform()) {
-    try {
+    jobs.push(firstNonEmpty((async () => {
       const saavnUrl = 'https://www.jiosaavn.com/api.php?__call=search.getResults&_format=json&n=35&p=1&_marker=0&ctx=android&q=' + encodeURIComponent(q);
       const capRes = await CapacitorHttp.get({
         url: saavnUrl,
         headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
-        connectTimeout: 7000,
-        readTimeout: 7000,
+        connectTimeout: 10000,
+        readTimeout: 10000,
       });
-      if (capRes.status === 200) {
-        const data = typeof capRes.data === 'string' ? JSON.parse(capRes.data) : capRes.data;
-        const tracks = mapSaavnTracks(data?.results || []);
-        if (tracks.length > 0) return tracks;
-      }
-    } catch {}
+      if (capRes.status !== 200) return [];
+      const data = typeof capRes.data === 'string' ? JSON.parse(capRes.data) : capRes.data;
+      return mapSaavnTracks(data?.results || []);
+    })()));
   }
 
-  // Strategy 3: Public CORS-enabled Saavn API for static browser deployments.
-  try {
+  // Source 3: Public CORS-enabled Saavn API.
+  jobs.push(firstNonEmpty((async () => {
     const publicApiUrl = new URL('https://saavn.sumit.co/api/search/songs');
     publicApiUrl.searchParams.set('query', q);
-    const res = await fetch(publicApiUrl.toString(), { signal: timeoutSignal(signal, 7000) });
-    if (res.ok) {
-      const json = (await res.json()) as any;
-      const tracks = mapSaavnTracks(json?.data?.results || json?.results || []);
-      if (tracks.length > 0) return tracks;
-    }
-  } catch {}
+    publicApiUrl.searchParams.set('limit', '40');
+    const res = await fetch(publicApiUrl.toString(), { signal: timeoutSignal(signal, 12000) });
+    if (!res.ok) return [];
+    const json = (await res.json()) as any;
+    return mapSaavnTracks(json?.data?.results || json?.results || []);
+  })()));
 
-  // Strategy 4: Vite dev proxy or Vercel rewrite /api/saavn/...
-  try {
-    const saavnUrl = '/api/saavn/api.php?__call=search.getResults&_format=json&n=35&p=1&_marker=0&ctx=android&q=' + encodeURIComponent(q);
-    const res = await fetch(saavnUrl, { signal });
-    if (res.ok) {
+  // Source 4: Vite dev proxy or Vercel rewrite /api/saavn/...
+  if (!Capacitor.isNativePlatform()) {
+    jobs.push(firstNonEmpty((async () => {
+      const saavnUrl = '/api/saavn/api.php?__call=search.getResults&_format=json&n=35&p=1&_marker=0&ctx=android&q=' + encodeURIComponent(q);
+      const res = await fetch(saavnUrl, { signal: timeoutSignal(signal, 12000) });
+      if (!res.ok) return [];
       const data = (await res.json()) as any;
-      const tracks = mapSaavnTracks(data?.results || []);
-      if (tracks.length > 0) return tracks;
-    }
-  } catch {}
+      return mapSaavnTracks(data?.results || []);
+    })()));
+  }
 
-  return [];
+  return new Promise<MusicTrack[]>((resolve) => {
+    let pending = jobs.length;
+    let done = false;
+    for (const job of jobs) {
+      job.then((list) => {
+        if (!done) { done = true; resolve(list); }
+      }).catch(() => {
+        pending -= 1;
+        if (pending === 0 && !done) { done = true; resolve([]); }
+      });
+    }
+  });
 }
 
-async function itunes(
+export async function itunes(
   term: string,
   limit: number,
   signal?: AbortSignal,
@@ -639,15 +654,9 @@ export async function searchMusic(
   const q = query.trim();
   if (!q) return [];
   try {
-    const country = locale?.countryCode || 'IN';
-    // Query JioSaavn (Full 320kbps songs + regional hits) and iTunes in parallel
-    const [saavnResults, itunesGlobal, itunesCountry] = await Promise.all([
-      fetchSaavn(q, signal).catch(() => [] as MusicTrack[]),
-      itunes(q, 80, signal).catch(() => [] as MusicTrack[]),
-      itunes(q, 60, signal, country).catch(() => [] as MusicTrack[]),
-    ]);
-
-    return preferFullSongs(mergeMusicTracks([...saavnResults, ...itunesGlobal, ...itunesCountry]));
+    void locale;
+    // Sirf poore gaane — 30 second wale preview kahin nahi.
+    return mergeMusicTracks(await fetchSaavn(q, signal)).filter(hasFullAudio);
   } catch {
     return [];
   }
@@ -668,12 +677,9 @@ export async function getTrendingMusic(signal?: AbortSignal, locale?: MusicLocal
       'viral reels songs',
     ]).slice(0, 5);
 
-    const [saavnLists, itunesLists] = await Promise.all([
-      Promise.all(terms.map((term) => fetchSaavn(term, signal).catch(() => [] as MusicTrack[]))),
-      Promise.all(terms.slice(0, 3).map((term) => itunes(term, 20, signal, loc.countryCode).catch(() => [] as MusicTrack[]))),
-    ]);
-
-    return preferFullSongs(mergeMusicTracks([...saavnLists.flat(), ...itunesLists.flat()]));
+    const saavnLists = await Promise.all(terms.map((term) => fetchSaavn(term, signal).catch(() => [] as MusicTrack[])));
+    // Sirf poore gaane — 30 second wale preview kahin nahi.
+    return mergeMusicTracks(saavnLists.flat()).filter(hasFullAudio);
   } catch {
     return [];
   }
