@@ -24,7 +24,7 @@ const mocks = {
   '@/services/musicAvailability': { hasFullAudio: track => track.isFullSong === true },
   '@/services/audioPlayerService': { audioPlayerService },
   '@/hooks/useAudioPlayer': { useAudioPlayer: () => ({ currentTrack: null, isPlaying: false, currentTime: 0, duration: 0, playTrack: noOp, pause: noOp, resume: noOp, playNext: noOp, stop: audioPlayerService.stop }) },
-  '@/services/music': { getDefaultMusicLocale: () => locale, detectMusicLocale: async () => locale, getTrendingMusic: async () => [], getRealReelsCounts: async () => ({}), searchMusic: async () => [], ORIGINAL_AUDIOS: [], INDIAN_REGION_TERMS: {}, COUNTRY_TERMS: {}, getCountryTerms: () => [], getCountryName: () => 'India', formatMusicDuration: () => '0:30', saveMusicLocale: noOp },
+  '@/services/music': { getDefaultMusicLocale: () => locale, detectMusicLocale: async () => locale, getTrendingMusic: async () => [], getRealReelsCounts: async () => ({}), searchMusic: async () => [], searchMusicPage: async () => ({ tracks: [], hasMore: false }), ORIGINAL_AUDIOS: [], INDIAN_REGION_TERMS: {}, COUNTRY_TERMS: {}, getCountryTerms: () => [], getCountryName: () => 'India', formatMusicDuration: () => '0:30', saveMusicLocale: noOp },
   '@/services/savedSongs': { getSavedSongs: async () => [], saveSong: async () => {}, unsaveSong: async () => {} },
   'sonner': { toast: { success: noOp, error: noOp } },
 };

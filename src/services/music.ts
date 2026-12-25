@@ -18,6 +18,7 @@ export interface MusicTrack {
   durationMs: number;
   reelsCount?: string;
   isOriginalAudio?: boolean;
+  year?: number;
 }
 
 export interface MusicLocale {
@@ -41,7 +42,7 @@ export function decryptSaavnMediaUrl(encUrl: string): string {
     );
     const dec = decrypted.toString(CryptoJS.enc.Utf8);
     if (!dec || !dec.startsWith('http')) return '';
-    return dec.replace('_96.', '_160.');
+    return dec.replace(/_(96|160)\./, '_320.');
   } catch {
     return '';
   }
@@ -474,9 +475,9 @@ function extractSaavnImage(img: any): string {
 function extractSaavnAudio(downloadUrl: any): string {
   if (Array.isArray(downloadUrl)) {
     const best =
+      downloadUrl.find((d: any) => d.quality === '320kbps') ||
       downloadUrl.find((d: any) => d.quality === '160kbps') ||
       downloadUrl.find((d: any) => d.quality === '96kbps') ||
-      downloadUrl.find((d: any) => d.quality === '320kbps') ||
       downloadUrl[downloadUrl.length - 1];
     return best?.url || best?.link || '';
   }
@@ -525,6 +526,7 @@ function mapSaavnTracks(items: any[]): MusicTrack[] {
       previewUrl: audioUrl,
       durationMs,
       isFullSong: true,
+      year: Number(r.year) || undefined,
     });
   }
   return out;
@@ -641,6 +643,88 @@ export async function itunes(
   if (!res.ok) return [];
   const json = (await res.json()) as { results?: ItunesResult[] };
   return mapTracks(json.results || []);
+}
+
+const SAAVN_PUBLIC = 'https://saavn.sumit.co/api';
+const normName = (v: string) => decodeHtml(v || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+
+async function getJson(url: string, signal?: AbortSignal): Promise<any> {
+  const res = await fetch(url, { signal: timeoutSignal(signal, 12000) });
+  if (!res.ok) throw new Error('http ' + res.status);
+  return res.json();
+}
+
+/** Query kisi singer ka naam ho to us singer ka id do. */
+async function findArtistId(q: string, signal?: AbortSignal): Promise<string | null> {
+  const want = normName(q);
+  if (want.length < 3) return null;
+  try {
+    const json = await getJson(`${SAAVN_PUBLIC}/search/artists?query=${encodeURIComponent(q)}&limit=5`, signal);
+    const list: any[] = json?.data?.results || [];
+    const hit = list.find((a) => normName(a?.name) === want);
+    return hit?.id ? String(hit.id) : null;
+  } catch {
+    return null;
+  }
+}
+
+export interface MusicSearchPage {
+  tracks: MusicTrack[];
+  hasMore: boolean;
+  /** Agla page lane ke liye. */
+  next?: { artistId: string | null; page: number };
+}
+
+const ARTIST_PAGES_PER_LOAD = 5; // 10 gaane per page -> 50 gaane ek baar me
+const SONG_PAGE_LIMIT = 40;
+
+/**
+ * Search ka ek page. Singer ka naam ho to uske saare gaane (latest sabse upar), warna
+ * normal song search; scroll karne par aage ke page aate rehte hain.
+ */
+export async function searchMusicPage(
+  query: string,
+  cursor: { artistId: string | null; page: number } | null,
+  signal?: AbortSignal,
+): Promise<MusicSearchPage> {
+  const q = query.trim();
+  if (!q) return { tracks: [], hasMore: false };
+  const artistId = cursor ? cursor.artistId : await findArtistId(q, signal);
+  const page = cursor?.page ?? 0;
+
+  if (artistId) {
+    const pages = Array.from({ length: ARTIST_PAGES_PER_LOAD }, (_, i) => page + i);
+    const lists = await Promise.all(pages.map((p) =>
+      getJson(`${SAAVN_PUBLIC}/artists/${artistId}/songs?page=${p}&sortBy=latest&sortOrder=desc`, signal)
+        .then((json) => ({ songs: mapSaavnTracks(json?.data?.songs || []), total: Number(json?.data?.total) || 0 }))
+        .catch(() => ({ songs: [] as MusicTrack[], total: 0 })),
+    ));
+    let tracks = lists.flatMap((l) => l.songs);
+    const total = Math.max(...lists.map((l) => l.total));
+    if (page === 0) {
+      // Agar singer wala source na chale to normal search se gaane do
+      if (tracks.length === 0) return searchMusicPage(q, { artistId: null, page: 1 }, signal);
+    }
+    const nextPage = page + ARTIST_PAGES_PER_LOAD;
+    const hasMore = lists[lists.length - 1].songs.length > 0 && nextPage * 10 < total;
+    return { tracks: mergeMusicTracks(tracks).filter(hasFullAudio), hasMore, next: { artistId, page: nextPage } };
+  }
+
+  const songPage = Math.max(1, page);
+  let tracks: MusicTrack[] = [];
+  let total = 0;
+  try {
+    const json = await getJson(`${SAAVN_PUBLIC}/search/songs?query=${encodeURIComponent(q)}&page=${songPage}&limit=${SONG_PAGE_LIMIT}`, signal);
+    tracks = mapSaavnTracks(json?.data?.results || []);
+    total = Number(json?.data?.total) || 0;
+  } catch {}
+  if (songPage === 1) {
+    const extra = await fetchSaavn(q, signal).catch(() => [] as MusicTrack[]);
+    tracks = [...tracks, ...extra];
+  }
+  const nextPage = songPage + 1;
+  const hasMore = tracks.length > 0 && (songPage * SONG_PAGE_LIMIT) < total;
+  return { tracks: mergeMusicTracks(tracks).filter(hasFullAudio), hasMore, next: { artistId: null, page: nextPage } };
 }
 
 /**

@@ -11,8 +11,26 @@ export interface AudioPlayerState {
 
 type Listener = (state: AudioPlayerState) => void;
 
+/** Inke gaane CORS allow karte hain, to inka awaz Web Audio se 2x (200%) kiya ja sakta hai. */
+function canBoost(url: string): boolean {
+  if (!url) return false;
+  if (url.startsWith('blob:') || url.startsWith('data:')) return true;
+  try {
+    const u = new URL(url, window.location.href);
+    if (u.origin === window.location.origin) return true;
+    return /(^|\.)saavncdn\.com$|(^|\.)freesound\.org$|(^|\.)itunes\.apple\.com$/i.test(u.hostname);
+  } catch {
+    return false;
+  }
+}
+
+const BOOST_GAIN = 2.0; // 200% awaz
+
 class AudioPlayerService {
   private audio: HTMLAudioElement | null = null;
+  private plainAudio: HTMLAudioElement | null = null;
+  private boostAudio: HTMLAudioElement | null = null;
+  private audioCtx: AudioContext | null = null;
   private state: AudioPlayerState = {
     currentTrack: null,
     isPlaying: false,
@@ -33,23 +51,69 @@ class AudioPlayerService {
 
   private initAudio() {
     if (this.audio) return;
-    this.audio = new Audio();
-    this.audio.preload = 'auto';
-    (this.audio as any).playsInline = true;
+    this.plainAudio = this.createAudio();
+    this.audio = this.plainAudio;
+  }
 
-    this.audio.addEventListener('play', () => {
+  /** Tej awaz wala player: gaana Web Audio se 2x gain + limiter (phatne se bachane ke liye). */
+  private getBoostAudio(): HTMLAudioElement | null {
+    if (this.boostAudio) return this.boostAudio;
+    try {
+      const Ctx = (window.AudioContext || (window as any).webkitAudioContext) as typeof AudioContext | undefined;
+      if (!Ctx) return null;
+      const el = this.createAudio();
+      el.crossOrigin = 'anonymous';
+      const ctx = this.audioCtx || new Ctx();
+      this.audioCtx = ctx;
+      const source = ctx.createMediaElementSource(el);
+      const gain = ctx.createGain();
+      gain.gain.value = BOOST_GAIN;
+      const limiter = ctx.createDynamicsCompressor();
+      limiter.threshold.value = -3;
+      limiter.knee.value = 0;
+      limiter.ratio.value = 20;
+      limiter.attack.value = 0.003;
+      limiter.release.value = 0.25;
+      source.connect(gain);
+      gain.connect(limiter);
+      limiter.connect(ctx.destination);
+      this.boostAudio = el;
+      return el;
+    } catch (err) {
+      console.warn('Audio boost unavailable:', err);
+      return null;
+    }
+  }
+
+  private createAudio(): HTMLAudioElement {
+    const el = new Audio();
+    el.preload = 'auto';
+    (el as any).playsInline = true;
+    this.attachListeners(el);
+    return el;
+  }
+
+  private attachListeners(el: HTMLAudioElement) {
+    // Sirf jo player abhi chal raha hai uske events state badlein
+    const on = (type: string, fn: (e: Event) => void) => {
+      el.addEventListener(type, (e) => {
+        if (this.audio !== el) return;
+        fn(e);
+      });
+    };
+    on('play', () => {
       this.state.isPlaying = true;
       this.updateMediaSessionPlayback('playing');
       this.notify();
     });
 
-    this.audio.addEventListener('pause', () => {
+    on('pause', () => {
       this.state.isPlaying = false;
       this.updateMediaSessionPlayback('paused');
       this.notify();
     });
 
-    this.audio.addEventListener('timeupdate', () => {
+    on('timeupdate', () => {
       if (this.audio) {
         this.state.currentTime = this.audio.currentTime || 0;
         this.state.duration = this.audio.duration || this.state.duration || 0;
@@ -58,19 +122,19 @@ class AudioPlayerService {
       }
     });
 
-    this.audio.addEventListener('loadedmetadata', () => {
+    on('loadedmetadata', () => {
       if (this.audio && this.audio.duration) {
         this.state.duration = this.audio.duration;
         this.notify();
       }
     });
 
-    this.audio.addEventListener('ended', () => {
+    on('ended', () => {
       // Automatic continuous playback: play next song in queue
       this.playNext(true);
     });
 
-    this.audio.addEventListener('error', (e) => {
+    on('error', (e) => {
       // Jo gaana tap kiya wahi rahe — error par apne aap dusra gaana mat chalao
       console.warn('Audio playback error:', e);
       if (!this.audio || !this.audio.getAttribute('src')) return;
@@ -188,6 +252,17 @@ class AudioPlayerService {
 
     try {
       this.audio.pause();
+      // CORS wale gaane tej (200%) player par, baaki normal player par
+      const boosted = canBoost(track.previewUrl) ? this.getBoostAudio() : null;
+      const next = boosted || this.plainAudio || this.audio;
+      if (next !== this.audio) {
+        this.audio.removeAttribute('src');
+        this.audio.load();
+        this.audio = next;
+      }
+      if (boosted && this.audioCtx && this.audioCtx.state !== 'running') {
+        await this.audioCtx.resume().catch(() => {});
+      }
       this.audio.src = track.previewUrl;
       this.audio.currentTime = 0;
       this.audio.load();
@@ -222,6 +297,9 @@ class AudioPlayerService {
 
   public resume(): void {
     if (this.audio && this.state.currentTrack) {
+      if (this.audio === this.boostAudio && this.audioCtx && this.audioCtx.state !== 'running') {
+        this.audioCtx.resume().catch(() => {});
+      }
       this.audio.play().catch(() => {});
       this.state.isPlaying = true;
       this.updateMediaSessionPlayback('playing');

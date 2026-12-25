@@ -17,7 +17,7 @@ import {
   SkipForward,
 } from 'lucide-react';
 import {
-  searchMusic,
+  searchMusicPage,
   getTrendingMusic,
   formatMusicDuration,
   getDefaultMusicLocale,
@@ -187,11 +187,22 @@ const MusicPickerSheet: React.FC<Props> = ({ open, onClose, onSelect, preload = 
     };
   }, [warm, locale]);
 
-  // Debounced search (unlimited results from A to Z)
+  // Debounced search: singer ka naam ho to uske saare gaane (latest upar), scroll par aur gaane
+  const searchCursorRef = useRef<{ artistId: string | null; page: number } | null>(null);
+  const searchMoreRef = useRef(false);
+  const searchLoadingMoreRef = useRef(false);
+  const searchAbortRef = useRef<AbortController | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+
   useEffect(() => {
     if (!open) return;
     const q = query.trim();
     const ac = new AbortController();
+    searchAbortRef.current = ac;
+    searchCursorRef.current = null;
+    searchMoreRef.current = false;
+    searchLoadingMoreRef.current = false;
+    setLoadingMore(false);
 
     if (!q) {
       setTracks(trendingTracks);
@@ -200,9 +211,15 @@ const MusicPickerSheet: React.FC<Props> = ({ open, onClose, onSelect, preload = 
 
     setLoading(true);
     const timer = setTimeout(() => {
-      searchMusic(q, ac.signal, locale)
-        .then((list) => {
-          if (!ac.signal.aborted) setTracks(list);
+      searchMusicPage(q, null, ac.signal)
+        .then((res) => {
+          if (ac.signal.aborted) return;
+          setTracks(res.tracks);
+          searchCursorRef.current = res.next || null;
+          searchMoreRef.current = res.hasMore;
+        })
+        .catch(() => {
+          if (!ac.signal.aborted) setTracks([]);
         })
         .finally(() => {
           if (!ac.signal.aborted) setLoading(false);
@@ -214,6 +231,35 @@ const MusicPickerSheet: React.FC<Props> = ({ open, onClose, onSelect, preload = 
       ac.abort();
     };
   }, [query, open, locale, trendingTracks]);
+
+  const loadMoreSearch = () => {
+    const q = query.trim();
+    const ac = searchAbortRef.current;
+    if (!q || !ac || ac.signal.aborted || loading) return;
+    if (!searchMoreRef.current || searchLoadingMoreRef.current || !searchCursorRef.current) return;
+    searchLoadingMoreRef.current = true;
+    setLoadingMore(true);
+    searchMusicPage(q, searchCursorRef.current, ac.signal)
+      .then((res) => {
+        if (ac.signal.aborted) return;
+        setTracks((prev) => {
+          const ids = new Set(prev.map((t) => t.id));
+          return [...prev, ...res.tracks.filter((t) => !ids.has(t.id))];
+        });
+        searchCursorRef.current = res.next || null;
+        searchMoreRef.current = res.hasMore;
+      })
+      .catch(() => {})
+      .finally(() => {
+        searchLoadingMoreRef.current = false;
+        if (!ac.signal.aborted) setLoadingMore(false);
+      });
+  };
+
+  const handleListScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    const el = e.currentTarget;
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 600) loadMoreSearch();
+  };
 
   // Handle Carousel auto-scroll
   useEffect(() => {
@@ -479,7 +525,7 @@ const MusicPickerSheet: React.FC<Props> = ({ open, onClose, onSelect, preload = 
       </div>
 
       {/* Main Content Area */}
-      <div className="flex-1 overflow-y-auto pb-24">
+      <div className="flex-1 overflow-y-auto pb-24" onScroll={handleListScroll}>
         {/* Featured Carousel Banner (Only on For You tab when not searching) */}
         {!query && tab === 'foryou' && featured.length > 0 && (
           <div className="p-4 pb-2">
@@ -670,6 +716,11 @@ const MusicPickerSheet: React.FC<Props> = ({ open, onClose, onSelect, preload = 
                 </div>
               );
             })}
+          </div>
+        )}
+        {query.trim() && loadingMore && (
+          <div className="flex items-center justify-center py-4 text-xs text-white/55">
+            Aur gaane aa rahe hain...
           </div>
         )}
       </div>
