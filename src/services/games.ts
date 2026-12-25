@@ -108,3 +108,57 @@ export async function reviewCoinVerification(req: CoinVerificationRequest, appro
     );
   } catch { /* notification optional */ }
 }
+
+// ================= v2: Daman-style games (sirf coins) =================
+export type LotteryGame = 'wingo' | 'k3' | 'd5' | 'moto';
+export const LOTTERY_MODES: Record<LotteryGame, number[]> = {
+  wingo: [30, 60, 180, 300],
+  k3: [60, 180, 300, 600],
+  d5: [60, 180, 300, 600],
+  moto: [60, 180, 300],
+};
+export interface LotteryBet {
+  id: string; period: number; mode: number; choice: string; amount: number;
+  payout: number; status: 'pending' | 'won' | 'lost'; result: any; created_at: string;
+}
+export interface LotteryState {
+  now: number; period: number; ends_at: number; mode: number; coins: number;
+  history: Array<{ period: number; result: any }>;
+  my_bets: LotteryBet[];
+}
+export const lotteryState = (game: LotteryGame, mode: number, limit = 10) =>
+  rpc<LotteryState>('lottery_state', { p_game: game, p_mode: mode, p_limit: limit });
+export const lotteryBet = (game: LotteryGame, mode: number, choice: string, amount: number) =>
+  rpc<{ id: string; period: number; coins: number }>('lottery_bet', { p_game: game, p_mode: mode, p_choice: choice, p_amount: amount });
+
+export interface AviatorBet {
+  id: string; round_id: number | null; slot: 1 | 2; amount: number; auto_cashout: number | null;
+  cashout_mult: number | null; payout: number; status: 'queued' | 'placed' | 'cashed' | 'lost' | 'cancelled';
+}
+export interface AviatorState {
+  now: number;
+  round: { id: number; starts_at: number };
+  prev: { id: number; crash: number; crashed_at: number } | null;
+  history: number[];
+  my: AviatorBet[];
+  bets: Array<{ user: string; amount: number; mult: number | null; payout: number; me?: boolean }>;
+  bets_count: number;
+  top: Array<{ user: string; amount: number; mult: number; payout: number }>;
+  my_history: Array<{ amount: number; mult: number | null; payout: number; status: string; at: string }>;
+  coins: number;
+}
+export const AVIATOR_K = 0.00006; // multiplier = e^(K * ms)
+export const aviatorState = () => rpc<AviatorState>('aviator_state');
+export const aviatorBet = (slot: 1 | 2, amount: number, auto: number | null) =>
+  rpc<{ id: string; status: string; coins: number }>('aviator_bet', { p_slot: slot, p_amount: amount, p_auto: auto });
+export const aviatorCancel = (betId: string) => rpc<{ coins: number }>('aviator_cancel', { p_bet: betId });
+export const aviatorCashout = (betId: string) => rpc<{ mult: number; payout: number; coins: number }>('aviator_cashout', { p_bet: betId });
+
+export type InstantV2 = 'dice' | 'limbo' | 'plinko' | 'dragontiger' | 'andarbahar' | 'slot' | 'vortex';
+export const playV2 = (game: InstantV2, bet: number, opts: Record<string, unknown> = {}) =>
+  rpc<PlayResult>('game_play_v2', { p_game: game, p_bet: bet, p_opts: opts });
+
+export const chickenStart = (bet: number, level: string) =>
+  rpc<{ round_id: string; coins: number; lanes: number[] }>('game_chicken_start', { p_bet: bet, p_level: level });
+export const chickenStep = (roundId: string) => rpc<any>('game_chicken_step', { p_round: roundId });
+export const chickenCashout = (roundId: string) => rpc<any>('game_chicken_cashout', { p_round: roundId });

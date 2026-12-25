@@ -44,3 +44,4 @@
 - Keep video presentation refinements scoped to pgv styles and list spacing; preserve existing playback, action handlers and assistant behavior.
 
 - Pixelgram Games use coins only: no real money in or out. All results and coin balances are decided server-side in Supabase RPCs (game_* functions); 5000 coins buy a Blue Tick request in coin_verification_requests, reviewed in its own admin page separate from written verification requests, with a refund on reject.
+- Games v2 (Daman-style lobby at /games, each game at /games/:gameId): Win Go/K3/5D/MotoRace are shared timed periods (lottery_state/lottery_bet, results only after a period ends, last 5s locked); Aviator is one shared live round (aviator_state/bet/cancel/cashout, multiplier e^(0.00006*ms)); Dice/Limbo/Plinko/Dragon Tiger/Andar Bahar/Money Coming/Vortex use game_play_v2; Chicken Road uses game_chicken_*. Migration 20261225090000_daman_style_games.sql.
